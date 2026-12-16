@@ -1,4 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
+import { OTA_PUBLIC_KEY_PKCS1_PEM } from './src/environments/ota-public-key';
+
+// Seguro por defecto (producción). Solo con CAPACITOR_DEV=true se habilita HTTP local/debug.
+const esDesarrollo = process.env['CAPACITOR_DEV'] === 'true';
 
 const config: CapacitorConfig = {
   appId: 'com.donapaty.tienda',
@@ -7,12 +11,12 @@ const config: CapacitorConfig = {
 
   server: {
     androidScheme: 'https',
-    cleartext: true
+    cleartext: esDesarrollo,
   },
 
   android: {
-    allowMixedContent: true,
-    webContentsDebuggingEnabled: true
+    allowMixedContent: esDesarrollo,
+    webContentsDebuggingEnabled: esDesarrollo,
   },
   plugins: {
     CapacitorSQLite: {
@@ -30,16 +34,18 @@ const config: CapacitorConfig = {
     },
     CapacitorUpdater: {
       autoUpdate: false,
-      resetWhenUpdate: true
+      resetWhenUpdate: true,
+      // Clave pública PKCS#1: obliga a que cada descarga OTA incluya checksum SHA-256 válido.
+      publicKey: OTA_PUBLIC_KEY_PKCS1_PEM,
     },
     StatusBar: {
       style: 'LIGHT',
-      backgroundColor: '#fff7fc'
+      backgroundColor: '#fff7fc',
     },
     SocialLogin: {
-      providers: { google: true, facebook: false, apple: false, twitter: false }
-    }
-  }
+      providers: { google: true, facebook: false, apple: false, twitter: false },
+    },
+  },
 };
 
 export default config;

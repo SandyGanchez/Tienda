@@ -1,7 +1,7 @@
 # Plan maestro por fases — Endurecimiento, refactor y evolución (Tienda Doña Paty)
 
 > Fecha: 2026-12-16
-> Estado: aprobado. **Fase 0 (respaldos verificados) y Fase 1 (línea base, lint/format, CI) completadas el 2026-12-16.** Línea base en tag `baseline-20261216` (PR #33). **Fase 2 (identidad/sesión offline/SQLite cifrado) implementada en el PR de la rama `feat/fase2-auth-segura`** — ver `docs/adr/0002-identidad-offline-y-sesion-segura.md`. Siguiente: Fase 3.
+> Estado: aprobado. **Fase 0 (respaldos verificados) y Fase 1 (línea base, lint/format, CI) completadas el 2026-12-16.** Línea base en tag `baseline-20261216` (PR #33). **Fase 2 (identidad/sesión offline/SQLite cifrado) implementada en el PR de la rama `feat/fase2-auth-segura`** — ver `docs/adr/0002-identidad-offline-y-sesion-segura.md`. **Fase 3 (APK release firmado, hardening Android y OTA firmado) implementada en la rama `feat/fase3-apk-release-ota`** — ver `docs/adr/0003-apk-release-y-ota-firmado.md` y `docs/runbook-apk-release.md`; build release v1.1.0 (build 2) compilado y verificado localmente (firma v2, no-debuggable, sin backup/cleartext), pendiente validación funcional en dispositivo real y corte operativo debug→release. Siguiente: Fase 4. Recordatorio Fase 4: rotar `JWT_SECRET` y `HASHIDS_SALT`.
 > Regla de oro: ninguna fase avanza si la anterior no cumple su Definition of Done (DoD) y no existe backup verificado. Cada PR es pequeño, reversible y con tests.
 > Protección de ramas: reglas versionadas en `.github/branch-protection.json` (checks de CI, PR obligatorio, sin force-push). Pendiente de aplicar en `develop`/`main` con un token con permiso de administrador del repo; el token actual solo tiene permiso `WRITE` y GitHub responde 404 al endpoint de protección.
 
@@ -96,6 +96,8 @@ Objetivo: copia verificada y portable de DynamoDB, de uploads y de configuració
 - OTA: SHA-256 en `version.json`, firma del bundle/manifiesto con clave privada fuera del repo + clave pública en config Capgo; versión con segundos/build; validar antes de `next`; no hacer `reload` con carrito/caja abiertos (solo al reiniciar o sin operación); limpieza de bundles viejos; probar rechazo de bundle manipulado.
 
 **DoD:** APK release firmado no debuggable sin backup/cleartext; sin APK debug público; OTA íntegro y rechaza manipulación; reload no interrumpe operación; migración ejecutada.
+
+> **Estado Fase 3 (implementación):** rama `feat/fase3-apk-release-ota`; ver `docs/adr/0003-apk-release-y-ota-firmado.md` y `docs/runbook-apk-release.md`. Verificado localmente: `assembleRelease` con R8/firma (v1.1.0/build 2, esquema v2, no-debuggable, `allowBackup=false`, `usesCleartextTraffic=false`), `package-ota.js` con `sha256` + firma RSA-PSS verificada, 94 tests Karma (incluye rechazo de manifiesto/URL/checksum manipulados) y `npm run verify` verde. **Pendiente operativo:** ejecutar `deploy:apk`/`deploy:frontend` (reemplazar el APK debug público y publicar OTA firmado), coordinación del corte debug→release (sync total de colas, desinstalar debug, instalar release) y checklist de validación en dispositivo real (sección 7 del runbook). No se publicó nada en AWS desde esta fase.
 
 ---
 

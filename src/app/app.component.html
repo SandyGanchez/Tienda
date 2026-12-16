@@ -172,7 +172,7 @@
               <span class="font-sans text-xs font-bold text-primary">{{ estado.progreso }}%</span>
             </div>
             <p class="font-sans text-xs text-on-surface-variant mt-0.5">
-              Instalando v{{ estado.version || '...' }} en segundo plano
+              Descargando v{{ estado.version || '...' }} en segundo plano
             </p>
           </div>
         </div>
@@ -197,7 +197,7 @@
           <div class="flex-1 min-w-0">
             <h4 class="font-heading font-bold text-sm text-on-surface">¡Actualización lista!</h4>
             <p class="font-sans text-xs text-on-surface-variant mt-0.5">
-              La versión {{ estado.version }} se descargó con éxito.
+              La versión {{ estado.version }} está verificada y se aplicará al cerrar y volver a abrir la aplicación.
             </p>
           </div>
           <button
@@ -221,11 +221,11 @@
           </button>
           <button
             type="button"
-            (click)="liveUpdate.aplicarActualizacion()"
+            (click)="liveUpdate.descartarAviso()"
             class="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary-hover rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
           >
-            <span class="material-symbols-outlined text-sm">restart_alt</span>
-            <span>Reiniciar app</span>
+            <span class="material-symbols-outlined text-sm">check</span>
+            <span>Entendido</span>
           </button>
         </div>
       </div>
