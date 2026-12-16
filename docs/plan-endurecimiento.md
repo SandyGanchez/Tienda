@@ -1,8 +1,9 @@
 # Plan maestro por fases — Endurecimiento, refactor y evolución (Tienda Doña Paty)
 
 > Fecha: 2026-12-16
-> Estado: aprobado. **Fase 0 completada y verificada (2026-12-16)** — evidencia en `docs/runbook-backups.md`. Siguiente: Fase 1.
+> Estado: aprobado. **Fase 0 (respaldos verificados) y Fase 1 (línea base, lint/format, CI) completadas el 2026-12-16.** Línea base en tag `baseline-20261216` (PR #33). Siguiente: Fase 2.
 > Regla de oro: ninguna fase avanza si la anterior no cumple su Definition of Done (DoD) y no existe backup verificado. Cada PR es pequeño, reversible y con tests.
+> Protección de ramas: reglas versionadas en `.github/branch-protection.json` (checks de CI, PR obligatorio, sin force-push). Pendiente de aplicar en `develop`/`main` con un token con permiso de administrador del repo; el token actual solo tiene permiso `WRITE` y GitHub responde 404 al endpoint de protección.
 
 > **RECORDATORIO FASE 4 (no olvidar):** al llegar a Fase 4, el dueño debe rotar manualmente `JWT_SECRET` y `HASHIDS_SALT` (están activos desde los defaults de `terraform/variables.tf` en el repo) y mover las credenciales FCM a SSM SecureString.
 
