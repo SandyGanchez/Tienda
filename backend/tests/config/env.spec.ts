@@ -4,6 +4,7 @@ const ENV_VALIDO: NodeJS.ProcessEnv = {
   NODE_ENV: 'test',
   PORT: '3000',
   CLIENT_URL: 'https://test.example.com',
+  DEFAULT_SUCURSAL_ID: '1',
   JWT_SECRET: 'test-jwt-secret-solo-para-pruebas-unitarias-1234567890',
   HASHIDS_SALT: 'test-hashids-salt-solo-pruebas',
   AWS_REGION: 'us-east-1',
@@ -24,6 +25,7 @@ describe('cargarEnv (fail-fast)', () => {
 
   it.each([
     'CLIENT_URL',
+    'DEFAULT_SUCURSAL_ID',
     'JWT_SECRET',
     'HASHIDS_SALT',
     'AWS_REGION',
@@ -63,5 +65,12 @@ describe('cargarEnv (fail-fast)', () => {
     );
     expect(() => cargarEnv({ ...ENV_VALIDO, CLIENT_URL: 'no-es-url' })).toThrow('CLIENT_URL');
     expect(() => cargarEnv({ ...ENV_VALIDO, PORT: '99999' })).toThrow('PORT');
+  });
+
+  it('valida DEFAULT_SUCURSAL_ID como entero positivo', () => {
+    expect(cargarEnv({ ...ENV_VALIDO, DEFAULT_SUCURSAL_ID: '2' }).DEFAULT_SUCURSAL_ID).toBe(2);
+    expect(() => cargarEnv({ ...ENV_VALIDO, DEFAULT_SUCURSAL_ID: '0' })).toThrow('DEFAULT_SUCURSAL_ID');
+    expect(() => cargarEnv({ ...ENV_VALIDO, DEFAULT_SUCURSAL_ID: 'abc' })).toThrow('DEFAULT_SUCURSAL_ID');
+    expect(() => cargarEnv({ ...ENV_VALIDO, DEFAULT_SUCURSAL_ID: '1.5' })).toThrow('DEFAULT_SUCURSAL_ID');
   });
 });

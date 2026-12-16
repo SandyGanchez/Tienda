@@ -1,6 +1,10 @@
 import { texto, errorFuncional } from '../../utils/formatters';
-import { normalizarConfiguracionTransferencia } from '../../dtos/pedido.dto';
-import { configuracionRepository } from '../../db/repositories/configuracion.repository';
+import {
+  normalizarConfiguracionTransferencia,
+  type ConfiguracionTransferenciaNormalizada,
+} from '../../dtos/pedido.dto';
+import { configuracionRepository, IConfiguracionRepository } from '../../db/repositories/configuracion.repository';
+import { SUCURSAL_POR_DEFECTO } from '../../config/sucursal';
 
 function booleanoEstricto(value: unknown): boolean | null {
   if (value === true || value === 1) return true;
@@ -8,7 +12,19 @@ function booleanoEstricto(value: unknown): boolean | null {
   return null;
 }
 
-export function validarConfiguracionTransferencia(body: any) {
+export interface ValidacionConfiguracion {
+  error?: string;
+  valores?: {
+    banco: string;
+    titular: string;
+    clabe: string | null;
+    numeroCuenta: string | null;
+    instrucciones: string | null;
+    activo: boolean;
+  };
+}
+
+export function validarConfiguracionTransferencia(body: Record<string, unknown>): ValidacionConfiguracion {
   const activo = booleanoEstricto(body.activo);
   const banco = texto(body.banco);
   const titular = texto(body.titular);
@@ -37,24 +53,35 @@ export function validarConfiguracionTransferencia(body: any) {
   };
 }
 
-export class ConfiguracionService {
-  async obtenerAdmin(idSuc: number) {
-    const conf = await configuracionRepository.getConfiguracion(idSuc);
+export interface IConfiguracionService {
+  obtenerAdmin(idSuc: number): Promise<ConfiguracionTransferenciaNormalizada | null>;
+  actualizarAdmin(idSuc: number, body: Record<string, unknown>): Promise<ConfiguracionTransferenciaNormalizada | null>;
+  obtenerCliente(): Promise<ConfiguracionTransferenciaNormalizada | null>;
+}
+
+export class ConfiguracionService implements IConfiguracionService {
+  constructor(private repo: IConfiguracionRepository = configuracionRepository) {}
+
+  async obtenerAdmin(idSuc: number): Promise<ConfiguracionTransferenciaNormalizada | null> {
+    const conf = await this.repo.getConfiguracion(idSuc);
     return normalizarConfiguracionTransferencia(conf, true);
   }
 
-  async actualizarAdmin(idSuc: number, body: any) {
+  async actualizarAdmin(
+    idSuc: number,
+    body: Record<string, unknown>,
+  ): Promise<ConfiguracionTransferenciaNormalizada | null> {
     const validacion = validarConfiguracionTransferencia(body || {});
     if (validacion.error) {
       throw errorFuncional(validacion.error, 400);
     }
     const datos = validacion.valores!;
-    const conf = await configuracionRepository.updateConfiguracion(idSuc, datos);
+    const conf = await this.repo.updateConfiguracion(idSuc, datos);
     return normalizarConfiguracionTransferencia(conf, true);
   }
 
-  async obtenerCliente() {
-    const conf = await configuracionRepository.getConfiguracion(1);
+  async obtenerCliente(): Promise<ConfiguracionTransferenciaNormalizada | null> {
+    const conf = await this.repo.getConfiguracion(SUCURSAL_POR_DEFECTO);
     return normalizarConfiguracionTransferencia(conf);
   }
 }

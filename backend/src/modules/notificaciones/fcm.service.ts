@@ -150,9 +150,14 @@ export class FcmService implements IFcmService {
           },
         });
         exitosos++;
-      } catch (err: any) {
+      } catch (err: unknown) {
         fallidos++;
-        const errCode = err?.code || err?.errorInfo?.code;
+        const detalle = typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : {};
+        const errorInfo =
+          typeof detalle.errorInfo === 'object' && detalle.errorInfo !== null
+            ? (detalle.errorInfo as Record<string, unknown>)
+            : {};
+        const errCode = detalle.code || errorInfo.code;
         if (
           errCode === 'messaging/registration-token-not-registered' ||
           errCode === 'messaging/invalid-registration-token'
@@ -160,7 +165,8 @@ export class FcmService implements IFcmService {
           console.log(`[FCM] Token obsoleto detectado, eliminando: ${token}`);
           await this.fcmRepo.eliminarTokenInvalido(token);
         } else {
-          console.warn(`[FCM] Error enviando notificación al token ${token}:`, err?.message || err);
+          const mensaje = err instanceof Error ? err.message : String(detalle.message || err);
+          console.warn(`[FCM] Error enviando notificación al token ${token}:`, mensaje);
         }
       }
     });

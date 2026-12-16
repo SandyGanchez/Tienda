@@ -16,8 +16,16 @@ export interface ConfiguracionTransferenciaEntity {
   version?: number;
 }
 
-export class ConfiguracionRepository {
-  async getConfiguracion(idSuc = 1): Promise<ConfiguracionTransferenciaEntity | null> {
+export interface IConfiguracionRepository {
+  getConfiguracion(idSuc: number): Promise<ConfiguracionTransferenciaEntity | null>;
+  updateConfiguracion(
+    idSuc: number,
+    data: Partial<Omit<ConfiguracionTransferenciaEntity, 'idConfiguracion' | 'idSuc'>>,
+  ): Promise<ConfiguracionTransferenciaEntity>;
+}
+
+export class ConfiguracionRepository implements IConfiguracionRepository {
+  async getConfiguracion(idSuc: number): Promise<ConfiguracionTransferenciaEntity | null> {
     const res = await docClient.send(
       new GetCommand({
         TableName: TABLE_NAME,
@@ -29,7 +37,7 @@ export class ConfiguracionRepository {
   }
 
   async updateConfiguracion(
-    idSuc = 1,
+    idSuc: number,
     data: Partial<Omit<ConfiguracionTransferenciaEntity, 'idConfiguracion' | 'idSuc'>>,
   ): Promise<ConfiguracionTransferenciaEntity> {
     const existing = await this.getConfiguracion(idSuc);
@@ -61,8 +69,8 @@ export class ConfiguracionRepository {
           },
         }),
       );
-    } catch (error: any) {
-      if (error.name === 'ConditionalCheckFailedException') {
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'ConditionalCheckFailedException') {
         throw errorFuncional('Conflicto de concurrencia: La configuración fue actualizada por otro usuario.', 409);
       }
       throw error;

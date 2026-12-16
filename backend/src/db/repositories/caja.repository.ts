@@ -1,5 +1,5 @@
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { BaseDynamoRepository } from '../base.repository';
+import { BaseDynamoRepository, queryAllDynamo, type ItemTransaccion } from '../base.repository';
 import { idempotencyRepository } from './idempotency.repository';
 
 export interface SesionCajaEntity {
@@ -25,6 +25,18 @@ export interface SesionCajaEntity {
   observaciones?: string | null;
 }
 
+export interface MovimientoCajaEntity {
+  idMovimientoCaja: number;
+  idSuc: number;
+  idEmp: number;
+  idSesionCaja: number;
+  uuidMovimientoCaja: string;
+  tipoMovimiento: 'INGRESO' | 'RETIRO';
+  monto: number;
+  concepto: string;
+  fechaHora: string;
+}
+
 /**
  * =========================================================================
  * Interface Segregation Principle (ISP) - Repositorio de Caja
@@ -33,12 +45,14 @@ export interface SesionCajaEntity {
  * - ICajaOperator: Operaciones transaccionales de apertura y cierre de caja
  */
 export interface ICajaReader {
-  getSesionAbierta(idSuc?: number, idEmp?: number): Promise<SesionCajaEntity | null>;
-  getSesionById(idSesionCaja: number, idSuc?: number): Promise<SesionCajaEntity | null>;
-  listSesiones(idSuc?: number): Promise<SesionCajaEntity[]>;
+  getSesionAbierta(idSuc: number, idEmp?: number): Promise<SesionCajaEntity | null>;
+  getSesionById(idSesionCaja: number, idSuc: number): Promise<SesionCajaEntity | null>;
+  listSesiones(idSuc: number): Promise<SesionCajaEntity[]>;
+  listMovimientos(idSesionCaja: number): Promise<MovimientoCajaEntity[]>;
 }
 
 export interface ICajaOperator {
+  getSesionByUuid(uuidSesionCaja: string, idSuc: number): Promise<SesionCajaEntity | null>;
   abrirSesion(data: {
     idSuc: number;
     idEmp: number;
@@ -49,8 +63,18 @@ export interface ICajaOperator {
   cerrarSesion(
     idSesionCaja: number,
     data: { montoReal: number; diferencia: number; observaciones?: string },
-    idSuc?: number,
+    idSuc: number,
   ): Promise<SesionCajaEntity | null>;
+  getMovimientoByUuid(uuidMovimientoCaja: string, idSuc: number): Promise<MovimientoCajaEntity | null>;
+  registrarMovimiento(data: {
+    idSuc: number;
+    idEmp: number;
+    idSesionCaja: number;
+    uuidMovimientoCaja: string;
+    tipoMovimiento: 'INGRESO' | 'RETIRO';
+    monto: number;
+    concepto: string;
+  }): Promise<MovimientoCajaEntity>;
 }
 
 export interface ICajaRepository extends ICajaReader, ICajaOperator {}
@@ -60,14 +84,15 @@ export interface ICajaRepository extends ICajaReader, ICajaOperator {}
  * Hereda de BaseDynamoRepository e implementa ICajaRepository cumpliendo LSP e ISP.
  */
 export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> implements ICajaRepository {
-  async getSesionAbierta(idSuc = 1, idEmp?: number): Promise<SesionCajaEntity | null> {
+  async getSesionAbierta(idSuc: number, idEmp?: number): Promise<SesionCajaEntity | null> {
     // 1. Consultar sesión activa a nivel sucursal (rápido GetItem O(1))
     const sucursalActiva = await this.getByKey({
       PK: `SUC#${idSuc}`,
       SK: 'SESION_ACTIVA',
     });
-    if ((sucursalActiva as any)?.idSesionCaja) {
-      const sesion = await this.getSesionById((sucursalActiva as any).idSesionCaja, idSuc);
+    const idSesionActivaSuc = (sucursalActiva as (SesionCajaEntity & { idSesionCaja?: number }) | null)?.idSesionCaja;
+    if (idSesionActivaSuc) {
+      const sesion = await this.getSesionById(idSesionActivaSuc, idSuc);
       if (sesion && sesion.estado === 'ABIERTA') {
         return sesion;
       }
@@ -79,16 +104,17 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
         PK: `SUC#${idSuc}`,
         SK: `SESION_ACTIVA#${idEmp}`,
       });
-      if ((activaRes as any)?.idSesionCaja) {
-        const sesion = await this.getSesionById((activaRes as any).idSesionCaja, idSuc);
+      const idSesionEmpleado = (activaRes as (SesionCajaEntity & { idSesionCaja?: number }) | null)?.idSesionCaja;
+      if (idSesionEmpleado) {
+        const sesion = await this.getSesionById(idSesionEmpleado, idSuc);
         if (sesion && sesion.estado === 'ABIERTA') {
           return sesion;
         }
       }
     }
 
-    // 3. Fallback optimizado: consultar las últimas 10 sesiones descendentes
-    const sesiones = await this.queryItems(
+    // 3. Fallback acotado: consultar las últimas 10 sesiones descendentes
+    const sesiones = await this.queryPage(
       'PK = :pk AND begins_with(SK, :skPrefix)',
       {
         ':pk': `SUC#${idSuc}`,
@@ -96,18 +122,18 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
       },
       { scanIndexForward: false, limit: 10, consistentRead: true },
     );
-    const abierta = sesiones.find((s) => s.estado === 'ABIERTA');
+    const abierta = sesiones.items.find((s) => s.estado === 'ABIERTA');
     return abierta || null;
   }
 
-  async getSesionById(idSesionCaja: number, idSuc = 1): Promise<SesionCajaEntity | null> {
+  async getSesionById(idSesionCaja: number, idSuc: number): Promise<SesionCajaEntity | null> {
     return this.getByKey(Keys.sesionCaja(idSuc, idSesionCaja));
   }
 
-  async getSesionByUuid(uuidSesionCaja: string, idSuc = 1): Promise<SesionCajaEntity | null> {
+  async getSesionByUuid(uuidSesionCaja: string, idSuc: number): Promise<SesionCajaEntity | null> {
     const record = await idempotencyRepository.getRecord(uuidSesionCaja, 'CAJA');
     if (!record) return null;
-    return this.getSesionById(record.targetId, record.idSuc || idSuc);
+    return this.getSesionById(record.targetId, record.idSuc ?? idSuc);
   }
 
   async abrirSesion(data: {
@@ -145,7 +171,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
       fechaApertura: now,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: this.tableName,
@@ -199,7 +225,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
 
     try {
       await this.executeTransaction(transactItems, 'Ya tienes una sesión de caja abierta en esta sucursal');
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (data.uuidSesionCaja) {
         const existente = await this.getSesionByUuid(data.uuidSesionCaja, data.idSuc);
         if (existente) {
@@ -215,7 +241,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
   async cerrarSesion(
     idSesionCaja: number,
     data: { montoReal: number; diferencia: number; observaciones?: string },
-    idSuc = 1,
+    idSuc: number,
   ): Promise<SesionCajaEntity | null> {
     const existing = await this.getSesionById(idSesionCaja, idSuc);
     if (!existing) return null;
@@ -233,7 +259,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
       observaciones: data.observaciones || null,
     };
 
-    const transactItems = [
+    const transactItems: ItemTransaccion[] = [
       {
         Update: {
           TableName: this.tableName,
@@ -276,7 +302,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
         transactItems,
         'La caja ya fue cerrada por otro usuario o no se encuentra abierta.',
       );
-    } catch (error: any) {
+    } catch (error: unknown) {
       const refreshed = await this.getSesionById(idSesionCaja, idSuc);
       if (refreshed && refreshed.estado === 'CERRADA') {
         return refreshed;
@@ -287,8 +313,8 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
     return updated;
   }
 
-  async listSesiones(idSuc = 1): Promise<SesionCajaEntity[]> {
-    return this.queryItems(
+  async listSesiones(idSuc: number): Promise<SesionCajaEntity[]> {
+    return this.queryAll(
       'PK = :pk AND begins_with(SK, :skPrefix)',
       {
         ':pk': `SUC#${idSuc}`,
@@ -298,10 +324,12 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
     );
   }
 
-  async getMovimientoByUuid(uuidMovimientoCaja: string, idSuc = 1): Promise<any | null> {
+  async getMovimientoByUuid(uuidMovimientoCaja: string, idSuc: number): Promise<MovimientoCajaEntity | null> {
     const record = await idempotencyRepository.getRecord(uuidMovimientoCaja, 'MOVIMIENTO');
     if (!record) return null;
-    return this.getByKey(Keys.movimientoCaja(record.idSuc || idSuc, record.targetId));
+    return this.getByKey(
+      Keys.movimientoCaja(record.idSuc ?? idSuc, record.targetId),
+    ) as Promise<MovimientoCajaEntity | null>;
   }
 
   async registrarMovimiento(data: {
@@ -312,7 +340,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
     tipoMovimiento: 'INGRESO' | 'RETIRO';
     monto: number;
     concepto: string;
-  }): Promise<any> {
+  }): Promise<MovimientoCajaEntity> {
     if (data.uuidMovimientoCaja) {
       const existente = await this.getMovimientoByUuid(data.uuidMovimientoCaja, data.idSuc);
       if (existente) {
@@ -322,7 +350,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
 
     const idMovimientoCaja = await getNextSequence('movimientoCaja', 1);
     const fechaHora = new Date().toISOString();
-    const item = {
+    const item: MovimientoCajaEntity = {
       idMovimientoCaja,
       idSuc: data.idSuc,
       idEmp: data.idEmp,
@@ -334,7 +362,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
       fechaHora,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: this.tableName,
@@ -373,7 +401,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
 
     try {
       await this.executeTransaction(transactItems);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (data.uuidMovimientoCaja) {
         const existente = await this.getMovimientoByUuid(data.uuidMovimientoCaja, data.idSuc);
         if (existente) {
@@ -386,18 +414,17 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
     return item;
   }
 
-  async listMovimientos(idSesionCaja: number): Promise<any[]> {
-    const items = await this.queryItems(
-      'GSI1PK = :sesionKey',
-      {
+  async listMovimientos(idSesionCaja: number): Promise<MovimientoCajaEntity[]> {
+    const items = await queryAllDynamo<MovimientoCajaEntity>({
+      tableName: this.tableName,
+      keyConditionExpression: 'GSI1PK = :sesionKey',
+      expressionAttributeValues: {
         ':sesionKey': `SESION#${idSesionCaja}#MOVIMIENTOS`,
       },
-      {
-        indexName: 'GSI1',
-        scanIndexForward: false,
-      },
-    );
-    return items.map((m: any) => ({
+      indexName: 'GSI1',
+      scanIndexForward: false,
+    });
+    return items.map((m) => ({
       ...m,
       monto: Number(m.monto),
     }));

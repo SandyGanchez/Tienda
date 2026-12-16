@@ -1,8 +1,15 @@
-import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
 import { errorFuncional, encodeId } from '../../utils/formatters';
+import { aCentavos, deCentavos, multiplicarCentavos, porcentajeMargen } from '../../utils/money';
 import { idempotencyRepository } from './idempotency.repository';
+import {
+  BaseDynamoRepository,
+  validarLimiteTransaccion,
+  type ItemTransaccion,
+  type PaginaResultado,
+} from '../base.repository';
 
 export interface DetalleVentaItem {
   idPro: number;
@@ -36,43 +43,69 @@ export interface VentaEntity {
   detalles: DetalleVentaItem[];
   estadoVenta?: string;
   origen?: string;
+  ventaForzada?: boolean;
+  idPedido?: number;
+  idEmpCancela?: number;
   fechaCancelacion?: string;
   motivoCancelacion?: string;
-  idEmpCancela?: number;
 }
 
-export class VentaRepository {
-  async getVentaByUuid(uuidVenta: string, idSuc = 1): Promise<VentaEntity | null> {
+export interface CrearVentaItemInput {
+  idPro: number;
+  cantidad: number;
+  precioUnitario: number;
+  costoUnitario?: number;
+  nombrePro?: string;
+}
+
+export interface CrearVentaInput {
+  idSuc: number;
+  idEmp: number;
+  idSesionCaja: number;
+  idCliente?: number | null;
+  clienteNombre?: string | null;
+  totalVenta: number;
+  costoTotal?: number;
+  ganancia?: number;
+  margenPorcentaje?: number;
+  nota?: string | null;
+  montoNota?: number | null;
+  pagoCon?: number;
+  cambio?: number;
+  metodoPago?: string;
+  uuidVenta?: string;
+  forzarVenta?: boolean;
+  items: CrearVentaItemInput[];
+}
+
+export interface VentaCancelada {
+  id: string | null;
+  estado: 'CANCELADA';
+  fechaCancelacion: string;
+  motivoCancelacion: string;
+  cajeroCancelaId: string | null;
+}
+
+export interface IVentaRepository {
+  getVentaByUuid(uuidVenta: string, idSuc: number): Promise<VentaEntity | null>;
+  createVenta(data: CrearVentaInput): Promise<VentaEntity>;
+  listVentas(idSuc: number, options?: { idSesionCaja?: number; limit?: number }): Promise<VentaEntity[]>;
+  getVentaById(idVenta: number, idSuc: number): Promise<VentaEntity | null>;
+  cancelarVenta(idVenta: number, idEmp: number, idSuc: number, motivo: string): Promise<VentaCancelada>;
+}
+
+function esCancelacionTransaccion(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TransactionCanceledException';
+}
+
+export class VentaRepository extends BaseDynamoRepository<VentaEntity> implements IVentaRepository {
+  async getVentaByUuid(uuidVenta: string, idSuc: number): Promise<VentaEntity | null> {
     const record = await idempotencyRepository.getRecord(uuidVenta, 'VENTA');
     if (!record) return null;
-    return this.getVentaById(record.targetId, record.idSuc || idSuc);
+    return this.getVentaById(record.targetId, record.idSuc ?? idSuc);
   }
 
-  async createVenta(data: {
-    idSuc: number;
-    idEmp: number;
-    idSesionCaja: number;
-    idCliente?: number | null;
-    clienteNombre?: string | null;
-    totalVenta: number;
-    costoTotal?: number;
-    ganancia?: number;
-    margenPorcentaje?: number;
-    nota?: string | null;
-    montoNota?: number | null;
-    pagoCon?: number;
-    cambio?: number;
-    metodoPago?: string;
-    uuidVenta?: string;
-    forzarVenta?: boolean;
-    items: Array<{
-      idPro: number;
-      cantidad: number;
-      precioUnitario: number;
-      costoUnitario?: number;
-      nombrePro?: string;
-    }>;
-  }): Promise<VentaEntity> {
+  async createVenta(data: CrearVentaInput): Promise<VentaEntity> {
     // Si se proporciona uuidVenta, verificar primero si ya existe (idempotencia rápida)
     if (data.uuidVenta) {
       const existente = await this.getVentaByUuid(data.uuidVenta, data.idSuc);
@@ -85,36 +118,45 @@ export class VentaRepository {
     const now = new Date().toISOString();
 
     const detalles: DetalleVentaItem[] = data.items.map((i) => {
-      const costoUnitario = Number(i.costoUnitario || 0);
-      const subtotal = Number((i.cantidad * i.precioUnitario).toFixed(2));
-      const subtotalCosto = Number((i.cantidad * costoUnitario).toFixed(2));
-      const ganancia = Number((subtotal - subtotalCosto).toFixed(2));
-      const margenPorcentaje = subtotal > 0 ? Number(((ganancia / subtotal) * 100).toFixed(1)) : 0;
+      const precioCentavos = aCentavos(i.precioUnitario);
+      if (precioCentavos === null) {
+        throw errorFuncional('El precio unitario del producto no es válido', 400);
+      }
+      const costoCentavos = aCentavos(i.costoUnitario ?? 0) ?? 0;
+      const subtotalCentavos = multiplicarCentavos(precioCentavos, i.cantidad);
+      const costoTotalCentavos = multiplicarCentavos(costoCentavos, i.cantidad);
+      const gananciaCentavos = subtotalCentavos - costoTotalCentavos;
       return {
         idPro: i.idPro,
         nombrePro: i.nombrePro || `Producto #${i.idPro}`,
         cantidad: i.cantidad,
-        precioUnitario: i.precioUnitario,
-        subtotal,
-        costoUnitario,
-        ganancia,
-        margenPorcentaje,
+        precioUnitario: deCentavos(precioCentavos),
+        subtotal: deCentavos(subtotalCentavos),
+        costoUnitario: deCentavos(costoCentavos),
+        ganancia: deCentavos(gananciaCentavos),
+        margenPorcentaje: porcentajeMargen(gananciaCentavos, subtotalCentavos),
       };
     });
 
-    if (data.montoNota && Number(data.montoNota) > 0) {
-      const montoExtra = Number(Number(data.montoNota).toFixed(2));
+    const montoNotaCentavos = aCentavos(data.montoNota);
+    if (montoNotaCentavos !== null && montoNotaCentavos > 0) {
       detalles.push({
         idPro: 0,
         nombrePro: data.nota ? `Extra: ${data.nota}` : 'Artículo adicional sin código',
         cantidad: 1,
-        precioUnitario: montoExtra,
-        subtotal: montoExtra,
+        precioUnitario: deCentavos(montoNotaCentavos),
+        subtotal: deCentavos(montoNotaCentavos),
         costoUnitario: 0,
-        ganancia: montoExtra,
+        ganancia: deCentavos(montoNotaCentavos),
         margenPorcentaje: 100,
       });
     }
+
+    const totalVentaCentavos = aCentavos(data.totalVenta);
+    if (totalVentaCentavos === null || totalVentaCentavos < 0) {
+      throw errorFuncional('El total de la venta no es válido', 400);
+    }
+    const totalVenta = deCentavos(totalVentaCentavos);
 
     const ventaItem: VentaEntity = {
       idVenta,
@@ -122,16 +164,16 @@ export class VentaRepository {
       idSuc: data.idSuc,
       idEmp: data.idEmp,
       idSesionCaja: data.idSesionCaja,
-      totalVenta: data.totalVenta,
-      costoTotal: data.costoTotal,
-      ganancia: data.ganancia,
+      totalVenta,
+      costoTotal: data.costoTotal !== undefined ? deCentavos(aCentavos(data.costoTotal) ?? 0) : undefined,
+      ganancia: data.ganancia !== undefined ? deCentavos(aCentavos(data.ganancia) ?? 0) : undefined,
       margenPorcentaje: data.margenPorcentaje,
       nota: data.nota || null,
-      montoNota: data.montoNota ? Number(data.montoNota) : null,
-      pagoCon: data.pagoCon,
-      cambio: data.cambio,
-      metodoPago: data.metodoPago || 'EFECTIVO',
-      idCliente: data.idCliente || null,
+      montoNota: montoNotaCentavos !== null && montoNotaCentavos > 0 ? deCentavos(montoNotaCentavos) : null,
+      pagoCon: data.pagoCon !== undefined ? deCentavos(aCentavos(data.pagoCon) ?? 0) : undefined,
+      cambio: data.cambio !== undefined ? deCentavos(aCentavos(data.cambio) ?? 0) : undefined,
+      metodoPago: (data.metodoPago || 'EFECTIVO').toUpperCase(),
+      idCliente: data.idCliente ?? null,
       clienteNombre: data.clienteNombre || null,
       estadoVenta: 'COMPLETADA',
       origen: 'POS',
@@ -140,11 +182,10 @@ export class VentaRepository {
       ...(data.forzarVenta ? { ventaForzada: true } : {}),
     };
 
-    const totalVenta = Number(Number(data.totalVenta || 0).toFixed(2));
-    const metodoPago = (data.metodoPago || 'EFECTIVO').toUpperCase();
+    const metodoPago = ventaItem.metodoPago.toUpperCase();
 
     let updateCajaExpr = 'ADD totalVentas :monto, numeroVentas :uno';
-    const exprCajaValues: any = {
+    const exprCajaValues: Record<string, number> = {
       ':monto': totalVenta,
       ':uno': 1,
     };
@@ -164,7 +205,7 @@ export class VentaRepository {
     }
 
     // Construir Transacción Atómica
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       // 1. Insertar registro de venta
       {
         Put: {
@@ -174,29 +215,30 @@ export class VentaRepository {
             GSI1PK: `SESION#${data.idSesionCaja}#VENTAS`,
             GSI1SK: now,
             ...ventaItem,
-            totalVenta,
           },
           ConditionExpression: 'attribute_not_exists(PK)',
         },
       },
-      // 2. Incrementar totales de la sesión de caja atómicamente
+      // 2. Incrementar totales de la sesión de caja atómicamente (solo si sigue abierta)
       {
         Update: {
           TableName: TABLE_NAME,
           Key: Keys.sesionCaja(data.idSuc, data.idSesionCaja),
           UpdateExpression: updateCajaExpr,
-          ExpressionAttributeValues: exprCajaValues,
+          ConditionExpression: 'attribute_exists(PK) AND estado = :abierta',
+          ExpressionAttributeValues: {
+            ...exprCajaValues,
+            ':abierta': 'ABIERTA',
+          },
         },
       },
-      // 3. Decrementar existencias de cada producto
+      // 3. Decrementar existencias de cada producto con condición atómica de stock
       ...data.items.map((item) => ({
         Update: {
           TableName: TABLE_NAME,
           Key: Keys.producto(data.idSuc, item.idPro),
           UpdateExpression: 'ADD existenciaPro :negCant',
-          ConditionExpression: data.forzarVenta
-            ? 'attribute_exists(PK)'
-            : 'attribute_exists(PK) AND existenciaPro >= :cant',
+          ConditionExpression: 'attribute_exists(PK) AND existenciaPro >= :cant',
           ExpressionAttributeValues: {
             ':negCant': -item.cantidad,
             ':cant': item.cantidad,
@@ -214,6 +256,7 @@ export class VentaRepository {
             TableName: TABLE_NAME,
             Key: Keys.cliente(data.idCliente),
             UpdateExpression: 'SET saldoDeudor = if_not_exists(saldoDeudor, :cero) + :monto, ultimoCargo = :ahora',
+            ConditionExpression: 'attribute_exists(PK)',
             ExpressionAttributeValues: {
               ':monto': totalVenta,
               ':cero': 0,
@@ -241,12 +284,13 @@ export class VentaRepository {
               fecha: now.slice(0, 10),
               createdAt: now,
             },
+            ConditionExpression: 'attribute_not_exists(PK)',
           },
         },
       );
     }
 
-    // 4. Bloqueo de idempotencia atómico
+    // 4. Bloqueo de idempotencia atómico dentro de la misma transacción
     if (data.uuidVenta) {
       transactItems.push(
         idempotencyRepository.buildTransactItem(data.uuidVenta, 'VENTA', idVenta, {
@@ -256,15 +300,17 @@ export class VentaRepository {
       );
     }
 
+    validarLimiteTransaccion(transactItems);
+
     try {
       await docClient.send(
         new TransactWriteCommand({
           TransactItems: transactItems,
         }),
       );
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
-        // Si falló por colisión concurrente de idempotencia, recuperar la venta creada por la otra petición
+    } catch (error: unknown) {
+      if (esCancelacionTransaccion(error)) {
+        // Si falló por colisión concurrente de idempotencia o stock, recuperar la venta ya creada
         if (data.uuidVenta) {
           const existenteConcurrente = await this.getVentaByUuid(data.uuidVenta, data.idSuc);
           if (existenteConcurrente) {
@@ -282,40 +328,41 @@ export class VentaRepository {
     return ventaItem;
   }
 
-  async listVentas(idSuc = 1, options?: { idSesionCaja?: number; limit?: number }): Promise<VentaEntity[]> {
+  async listVentas(idSuc: number, options?: { idSesionCaja?: number; limit?: number }): Promise<VentaEntity[]> {
     if (options?.idSesionCaja) {
-      const res = await docClient.send(
-        new QueryCommand({
-          TableName: TABLE_NAME,
-          IndexName: 'GSI1',
-          KeyConditionExpression: 'GSI1PK = :sesionKey',
-          ExpressionAttributeValues: {
-            ':sesionKey': `SESION#${options.idSesionCaja}#VENTAS`,
-          },
-          ScanIndexForward: false,
-          ...(options?.limit ? { Limit: options.limit } : {}),
-        }),
-      );
-      return (res.Items || []) as VentaEntity[];
+      const keyCondition = 'GSI1PK = :sesionKey';
+      const values = { ':sesionKey': `SESION#${options.idSesionCaja}#VENTAS` };
+      if (options.limit) {
+        const pagina: PaginaResultado<VentaEntity> = await this.queryPage(keyCondition, values, {
+          indexName: 'GSI1',
+          scanIndexForward: false,
+          limit: options.limit,
+        });
+        return pagina.items;
+      }
+      return this.queryAll(keyCondition, values, { indexName: 'GSI1', scanIndexForward: false });
     }
 
-    const res = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
-        ExpressionAttributeValues: {
-          ':pk': `SUC#${idSuc}`,
-          ':skPrefix': 'VENTA#',
-        },
-        ScanIndexForward: false,
-        ConsistentRead: true,
-        ...(options?.limit ? { Limit: options.limit } : {}),
-      }),
-    );
-    return (res.Items || []) as VentaEntity[];
+    const keyCondition = 'PK = :pk AND begins_with(SK, :skPrefix)';
+    const values = {
+      ':pk': `SUC#${idSuc}`,
+      ':skPrefix': 'VENTA#',
+    };
+    if (options?.limit) {
+      const pagina = await this.queryPage(keyCondition, values, {
+        scanIndexForward: false,
+        consistentRead: true,
+        limit: options.limit,
+      });
+      return pagina.items;
+    }
+    return this.queryAll(keyCondition, values, {
+      scanIndexForward: false,
+      consistentRead: true,
+    });
   }
 
-  async getVentaById(idVenta: number, idSuc = 1): Promise<VentaEntity | null> {
+  async getVentaById(idVenta: number, idSuc: number): Promise<VentaEntity | null> {
     const res = await docClient.send(
       new GetCommand({
         TableName: TABLE_NAME,
@@ -326,15 +373,15 @@ export class VentaRepository {
     return (res.Item as VentaEntity) || null;
   }
 
-  async cancelarVenta(idVenta: number, idEmp: number, idSuc = 1, motivo: string): Promise<any> {
+  async cancelarVenta(idVenta: number, idEmp: number, idSuc: number, motivo: string): Promise<VentaCancelada> {
     const venta = await this.getVentaById(idVenta, idSuc);
     if (!venta) {
       throw errorFuncional('Venta no encontrada', 404);
     }
-    if ((venta as any).estadoVenta === 'CANCELADA') {
+    if (venta.estadoVenta === 'CANCELADA') {
       throw errorFuncional('La venta ya fue cancelada.', 409);
     }
-    if ((venta as any).estadoVenta && (venta as any).estadoVenta !== 'COMPLETADA') {
+    if (venta.estadoVenta && venta.estadoVenta !== 'COMPLETADA') {
       throw errorFuncional('La venta no se encuentra en un estado cancelable.', 409);
     }
     if (!venta.detalles || !venta.detalles.length) {
@@ -342,7 +389,7 @@ export class VentaRepository {
     }
 
     const ahora = new Date().toISOString();
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Update: {
           TableName: TABLE_NAME,
@@ -367,6 +414,7 @@ export class VentaRepository {
             TableName: TABLE_NAME,
             Key: Keys.producto(idSuc, item.idPro),
             UpdateExpression: 'ADD existenciaPro :cant',
+            ConditionExpression: 'attribute_exists(PK)',
             ExpressionAttributeValues: {
               ':cant': item.cantidad,
             },
@@ -375,15 +423,18 @@ export class VentaRepository {
     ];
 
     const metodo = (venta.metodoPago || 'EFECTIVO').toUpperCase();
+    const totalVentaCentavos = aCentavos(venta.totalVenta) ?? 0;
+    const totalVentaNum = deCentavos(totalVentaCentavos);
+
     if (metodo === 'FIADO' && venta.idCliente) {
       const idMov = await getNextSequence('movimientoCuenta', 1);
-      const totalVentaNum = Number(Number(venta.totalVenta || 0).toFixed(2));
       transactItems.push(
         {
           Update: {
             TableName: TABLE_NAME,
             Key: Keys.cliente(venta.idCliente),
             UpdateExpression: 'SET saldoDeudor = if_not_exists(saldoDeudor, :cero) - :monto, ultimoAbono = :ahora',
+            ConditionExpression: 'attribute_exists(PK)',
             ExpressionAttributeValues: {
               ':monto': totalVentaNum,
               ':cero': 0,
@@ -400,7 +451,7 @@ export class VentaRepository {
               GSI1SK: `${ahora}#MOV#${idMov}`,
               idMov,
               idCliente: venta.idCliente,
-              clienteNombre: (venta as any).clienteNombre || 'Cliente',
+              clienteNombre: venta.clienteNombre || 'Cliente',
               idSuc,
               idEmp,
               tipo: 'ABONO',
@@ -411,17 +462,17 @@ export class VentaRepository {
               fecha: ahora.slice(0, 10),
               createdAt: ahora,
             },
+            ConditionExpression: 'attribute_not_exists(PK)',
           },
         },
       );
     }
 
-    if (venta.idSesionCaja && venta.totalVenta) {
-      const totalVentaNeg = -Number(Number(venta.totalVenta || 0).toFixed(2));
-      const metodo = (venta.metodoPago || 'EFECTIVO').toUpperCase();
+    if (venta.idSesionCaja && totalVentaCentavos > 0) {
+      const totalVentaNeg = deCentavos(-totalVentaCentavos);
 
       let updateCancelExpr = 'ADD totalVentas :negTotal, numeroVentas :negUno';
-      const cancelValues: any = {
+      const cancelValues: Record<string, number> = {
         ':negTotal': totalVentaNeg,
         ':negUno': -1,
       };
@@ -445,16 +496,23 @@ export class VentaRepository {
           TableName: TABLE_NAME,
           Key: Keys.sesionCaja(idSuc, venta.idSesionCaja),
           UpdateExpression: updateCancelExpr,
+          ConditionExpression: 'attribute_exists(PK)',
           ExpressionAttributeValues: cancelValues,
         },
       });
     }
 
+    validarLimiteTransaccion(transactItems);
+
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
-        throw errorFuncional('La venta ya fue cancelada previamente o no se encuentra en estado cancelable.', 409);
+    } catch (error: unknown) {
+      if (esCancelacionTransaccion(error)) {
+        const refreshed = await this.getVentaById(idVenta, idSuc);
+        if (refreshed?.estadoVenta === 'CANCELADA') {
+          throw errorFuncional('La venta ya fue cancelada previamente.', 409);
+        }
+        throw errorFuncional('La venta ya no se encuentra en un estado cancelable.', 409);
       }
       throw error;
     }

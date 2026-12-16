@@ -7,7 +7,7 @@ export interface ExecuteSqlOptions {
   nextToken?: string;
 }
 
-export interface SqlQueryResult<T = any> {
+export interface SqlQueryResult<T = unknown> {
   items: T[];
   nextToken?: string;
 }
@@ -25,9 +25,9 @@ export class PartiQLService {
    *     ['SUC#1', 'PROD#']
    *   );
    */
-  async select<T = any>(
+  async select<T = unknown>(
     statement: string,
-    parameters: any[] = [],
+    parameters: unknown[] = [],
     options?: ExecuteSqlOptions,
   ): Promise<SqlQueryResult<T>> {
     const res = await docClient.send(
@@ -49,7 +49,7 @@ export class PartiQLService {
   /**
    * Ejecuta una sentencia SQL de mutación (INSERT, UPDATE, DELETE) sobre DynamoDB.
    */
-  async execute(statement: string, parameters: any[] = []): Promise<void> {
+  async execute(statement: string, parameters: unknown[] = []): Promise<void> {
     await docClient.send(
       new ExecuteStatementCommand({
         Statement: statement,

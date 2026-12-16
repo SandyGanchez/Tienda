@@ -1,6 +1,57 @@
 import { encodeId } from '../utils/formatters';
 
-export function normalizarMerma(m: any) {
+export interface MermaDtoInput {
+  idMerma?: number;
+  uuidMerma?: string | null;
+  idSuc?: number;
+  idEmp?: number;
+  empleadoNombre?: string;
+  idPro?: number;
+  productoNombre?: string;
+  codigoQR?: string | null;
+  cantidad?: number;
+  tipo?: string;
+  motivo?: string;
+  costoUnitario?: number;
+  costoTotal?: number;
+  precioVentaUnitario?: number;
+  idProv?: number | null;
+  proveedorNombre?: string | null;
+  estado?: string;
+  fecha?: string;
+  fechaHora?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface MermaDto {
+  id: string | null;
+  uuidMerma: string | null;
+  idMerma: number | undefined;
+  sucursalId: string | null;
+  idSuc: number | undefined;
+  empleadoId: string | null;
+  empleadoNombre: string;
+  productoId: string | null;
+  idPro: number | undefined;
+  productoNombre: string;
+  codigoQR: string | null;
+  cantidad: number;
+  tipo: string;
+  motivo: string;
+  costoUnitario: number;
+  costoTotal: number;
+  precioVentaUnitario: number;
+  proveedorId: string | null;
+  proveedorNombre: string | null;
+  estado: string;
+  fecha: string;
+  fechaHora: string;
+  createdAt: string | undefined;
+  updatedAt: string | undefined;
+}
+
+export function normalizarMerma(m: MermaDtoInput | null): MermaDto | null {
   if (!m) return null;
 
   return {
@@ -31,6 +82,6 @@ export function normalizarMerma(m: any) {
   };
 }
 
-export function normalizarMermas(lista: any[]) {
-  return (lista || []).map(normalizarMerma).filter(Boolean);
+export function normalizarMermas(lista: MermaDtoInput[]): MermaDto[] {
+  return (lista || []).map(normalizarMerma).filter((merma): merma is MermaDto => merma !== null);
 }

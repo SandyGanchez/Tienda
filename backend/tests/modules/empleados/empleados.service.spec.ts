@@ -1,9 +1,17 @@
 import { empleadosService } from '../../../src/modules/empleados/empleados.service';
 import { empleadoRepository } from '../../../src/db/repositories/empleado.repository';
+import { catalogoRepository } from '../../../src/db/repositories/catalogo.repository';
 
 describe('EmpleadosService', () => {
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  beforeEach(() => {
+    jest.spyOn(catalogoRepository, 'listCargos').mockResolvedValue([
+      { idCargo: 1, idSuc: 1, nombreCargo: 'ADMINISTRADOR' },
+      { idCargo: 2, idSuc: 1, nombreCargo: 'CAJERO' },
+    ]);
   });
 
   describe('listar', () => {

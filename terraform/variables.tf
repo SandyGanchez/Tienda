@@ -84,3 +84,14 @@ variable "uploads_bucket_name" {
   type        = string
   default     = "tienda-donapaty-uploads"
 }
+
+variable "default_sucursal_id" {
+  description = "ID de la sucursal única configurada para la tienda"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = can(regex("^[0-9]+$", tostring(var.default_sucursal_id))) && var.default_sucursal_id >= 1
+    error_message = "default_sucursal_id debe ser un entero positivo."
+  }
+}

@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+export const historialCajaQuerySchema = z.object({
+  estado: z.string().trim().max(20).optional(),
+  fecha: z.string().trim().max(30).optional(),
+  idEmp: z.union([z.string(), z.number()]).optional(),
+});
+
 export const abrirCajaSchema = z.object({
   uuidSesionCaja: z.string().min(10, { message: 'El identificador uuidSesionCaja no es válido' }),
   fondoInicial: z.union([z.number(), z.string()]).refine(

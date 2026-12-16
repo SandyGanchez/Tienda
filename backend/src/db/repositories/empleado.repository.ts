@@ -1,22 +1,29 @@
-import { DeleteCommand, GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { EmpleadoEntity } from './auth.repository';
+import { type EmpleadoEntity } from './auth.repository';
 import { errorFuncional } from '../../utils/formatters';
+import { queryAllDynamo, type ItemTransaccion } from '../base.repository';
 
-export class EmpleadoRepository {
-  async listEmpleados(idSuc = 1): Promise<EmpleadoEntity[]> {
-    const res = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: 'GSI1',
-        KeyConditionExpression: 'GSI1PK = :sucKey',
-        ExpressionAttributeValues: {
-          ':sucKey': `SUC#${idSuc}#EMPLEADOS`,
-        },
-      }),
-    );
-    return ((res.Items || []) as EmpleadoEntity[]).sort((a, b) => a.idEmp - b.idEmp);
+export interface IEmpleadoRepository {
+  listEmpleados(idSuc: number): Promise<EmpleadoEntity[]>;
+  getEmpleadoById(idEmp: number): Promise<EmpleadoEntity | null>;
+  createEmpleado(data: Omit<EmpleadoEntity, 'idEmp'>): Promise<EmpleadoEntity>;
+  updateEmpleado(idEmp: number, data: Partial<EmpleadoEntity>): Promise<EmpleadoEntity | null>;
+  deleteEmpleado(idEmp: number): Promise<boolean>;
+}
+
+export class EmpleadoRepository implements IEmpleadoRepository {
+  async listEmpleados(idSuc: number): Promise<EmpleadoEntity[]> {
+    const items = await queryAllDynamo<EmpleadoEntity>({
+      tableName: TABLE_NAME,
+      indexName: 'GSI1',
+      keyConditionExpression: 'GSI1PK = :sucKey',
+      expressionAttributeValues: {
+        ':sucKey': `SUC#${idSuc}#EMPLEADOS`,
+      },
+    });
+    return items.sort((a, b) => a.idEmp - b.idEmp);
   }
 
   async getEmpleadoById(idEmp: number): Promise<EmpleadoEntity | null> {
@@ -40,7 +47,7 @@ export class EmpleadoRepository {
 
     const emailNorm = item.correoEmp.toLowerCase().trim();
 
-    const transactItems = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
@@ -72,8 +79,8 @@ export class EmpleadoRepository {
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
       return item;
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'TransactionCanceledException') {
         throw errorFuncional('El correo electrónico ya está registrado por otro empleado', 409);
       }
       throw error;
@@ -93,7 +100,7 @@ export class EmpleadoRepository {
     const oldEmailNorm = existing.correoEmp.toLowerCase().trim();
     const newEmailNorm = updated.correoEmp.toLowerCase().trim();
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
@@ -135,8 +142,8 @@ export class EmpleadoRepository {
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
       return updated;
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'TransactionCanceledException') {
         throw errorFuncional('El nuevo correo electrónico ya está en uso', 409);
       }
       throw error;
@@ -149,24 +156,21 @@ export class EmpleadoRepository {
 
     const emailNorm = existing.correoEmp.toLowerCase().trim();
 
-    await docClient.send(
-      new TransactWriteCommand({
-        TransactItems: [
-          {
-            Delete: {
-              TableName: TABLE_NAME,
-              Key: Keys.empleado(idEmp),
-            },
-          },
-          {
-            Delete: {
-              TableName: TABLE_NAME,
-              Key: { PK: `UNIQUE_EMAIL#${emailNorm}`, SK: 'EMAIL' },
-            },
-          },
-        ],
-      }),
-    );
+    const transactItems: ItemTransaccion[] = [
+      {
+        Delete: {
+          TableName: TABLE_NAME,
+          Key: Keys.empleado(idEmp),
+        },
+      },
+      {
+        Delete: {
+          TableName: TABLE_NAME,
+          Key: { PK: `UNIQUE_EMAIL#${emailNorm}`, SK: 'EMAIL' },
+        },
+      },
+    ];
+    await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
     return true;
   }
 }

@@ -1,7 +1,7 @@
 import { TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { TABLE_NAME, docClient } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { BaseDynamoRepository } from '../base.repository';
+import { BaseDynamoRepository, type ItemTransaccion } from '../base.repository';
 import { idempotencyRepository } from './idempotency.repository';
 import { errorFuncional } from '../../utils/formatters';
 
@@ -38,12 +38,12 @@ export interface IMermaRepository {
     idSuc: number,
     options?: { tipo?: string; estado?: string; idProv?: number; fechaDesde?: string; fechaHasta?: string },
   ): Promise<MermaEntity[]>;
-  getMermaById(idMerma: number, idSuc?: number): Promise<MermaEntity | null>;
-  getMermaByUuid(uuidMerma: string, idSuc?: number): Promise<MermaEntity | null>;
+  getMermaById(idMerma: number, idSuc: number): Promise<MermaEntity | null>;
+  getMermaByUuid(uuidMerma: string, idSuc: number): Promise<MermaEntity | null>;
   updateEstadoMerma(
     idMerma: number,
     estado: 'APLICADO' | 'PENDIENTE_REPOSICION' | 'DEVUELTO_PROVEEDOR',
-    idSuc?: number,
+    idSuc: number,
   ): Promise<MermaEntity | null>;
 }
 
@@ -72,7 +72,7 @@ export class MermaRepository extends BaseDynamoRepository<MermaEntity> implement
       updatedAt: now,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
@@ -90,12 +90,12 @@ export class MermaRepository extends BaseDynamoRepository<MermaEntity> implement
           TableName: TABLE_NAME,
           Key: Keys.producto(data.idSuc, data.idPro),
           UpdateExpression: 'ADD existenciaPro :negCant',
-          ConditionExpression: (data as any).forzarMerma
+          ConditionExpression: data.forzarMerma
             ? 'attribute_exists(PK)'
             : 'attribute_exists(PK) AND existenciaPro >= :cant',
           ExpressionAttributeValues: {
             ':negCant': -data.cantidad,
-            ...(!(data as any).forzarMerma ? { ':cant': data.cantidad } : {}),
+            ...(!data.forzarMerma ? { ':cant': data.cantidad } : {}),
           },
         },
       },
@@ -116,8 +116,8 @@ export class MermaRepository extends BaseDynamoRepository<MermaEntity> implement
           TransactItems: transactItems,
         }),
       );
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'TransactionCanceledException') {
         if (data.uuidMerma) {
           const existente = await this.getMermaByUuid(data.uuidMerma, data.idSuc);
           if (existente) return existente;
@@ -134,10 +134,10 @@ export class MermaRepository extends BaseDynamoRepository<MermaEntity> implement
   }
 
   async listMermas(
-    idSuc = 1,
+    idSuc: number,
     options?: { tipo?: string; estado?: string; idProv?: number; fechaDesde?: string; fechaHasta?: string },
   ): Promise<MermaEntity[]> {
-    let items = await this.queryItems(
+    let items = await this.queryAll(
       'GSI1PK = :gsi1pk',
       { ':gsi1pk': `SUC#${idSuc}#MERMAS` },
       { indexName: 'GSI1', scanIndexForward: false },
@@ -162,20 +162,20 @@ export class MermaRepository extends BaseDynamoRepository<MermaEntity> implement
     return items;
   }
 
-  async getMermaById(idMerma: number, idSuc = 1): Promise<MermaEntity | null> {
+  async getMermaById(idMerma: number, idSuc: number): Promise<MermaEntity | null> {
     return this.getByKey(Keys.merma(idSuc, idMerma));
   }
 
-  async getMermaByUuid(uuidMerma: string, idSuc = 1): Promise<MermaEntity | null> {
+  async getMermaByUuid(uuidMerma: string, idSuc: number): Promise<MermaEntity | null> {
     const record = await idempotencyRepository.getRecord(uuidMerma, 'MERMA');
     if (!record) return null;
-    return this.getMermaById(record.targetId, idSuc);
+    return this.getMermaById(record.targetId, record.idSuc ?? idSuc);
   }
 
   async updateEstadoMerma(
     idMerma: number,
     estado: 'APLICADO' | 'PENDIENTE_REPOSICION' | 'DEVUELTO_PROVEEDOR',
-    idSuc = 1,
+    idSuc: number,
   ): Promise<MermaEntity | null> {
     const existing = await this.getMermaById(idMerma, idSuc);
     if (!existing) return null;

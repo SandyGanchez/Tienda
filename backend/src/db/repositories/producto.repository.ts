@@ -1,7 +1,8 @@
-import { TABLE_NAME } from '../dynamo.client';
+import { BatchGetCommand } from '@aws-sdk/lib-dynamodb';
+import { docClient } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { errorFuncional } from '../../utils/formatters';
-import { BaseDynamoRepository } from '../base.repository';
+import { BaseDynamoRepository, type ItemTransaccion } from '../base.repository';
+import { errorFuncional } from '../../errors/app-error';
 
 export interface ProductoEntity {
   idPro: number;
@@ -27,6 +28,9 @@ export interface ProductoEntity {
   updatedAt?: string;
 }
 
+const MAX_CLAVES_BATCH_GET = 100;
+const MAX_REINTENTOS_BATCH_GET = 3;
+
 /**
  * =========================================================================
  * Interface Segregation Principle (ISP) - Repositorio de Productos
@@ -35,15 +39,16 @@ export interface ProductoEntity {
  * - IProductoCatalogWriter: Módulos administrativos encargados de mutaciones
  */
 export interface IProductoCatalogReader {
-  listProductos(idSuc?: number, options?: { idCat?: number; soloActivos?: boolean }): Promise<ProductoEntity[]>;
-  getProductoById(idPro: number, idSuc?: number): Promise<ProductoEntity | null>;
+  listProductos(idSuc: number, options?: { idCat?: number; soloActivos?: boolean }): Promise<ProductoEntity[]>;
+  getProductoById(idPro: number, idSuc: number): Promise<ProductoEntity | null>;
+  getProductosByIds(ids: readonly number[], idSuc: number): Promise<ProductoEntity[]>;
   findByCodigoQR(codigoQR: string): Promise<ProductoEntity | null>;
 }
 
 export interface IProductoCatalogWriter {
   createProducto(data: Omit<ProductoEntity, 'idPro'>): Promise<ProductoEntity>;
-  updateProducto(idPro: number, data: Partial<ProductoEntity>, idSuc?: number): Promise<ProductoEntity | null>;
-  deleteProducto(idPro: number, idSuc?: number): Promise<boolean>;
+  updateProducto(idPro: number, data: Partial<ProductoEntity>, idSuc: number): Promise<ProductoEntity | null>;
+  deleteProducto(idPro: number, idSuc: number): Promise<boolean>;
 }
 
 export interface IProductoRepository extends IProductoCatalogReader, IProductoCatalogWriter {}
@@ -53,17 +58,17 @@ export interface IProductoRepository extends IProductoCatalogReader, IProductoCa
  * Hereda de BaseDynamoRepository e implementa IProductoRepository cumpliendo LSP e ISP.
  */
 export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> implements IProductoRepository {
-  async listProductos(idSuc = 1, options?: { idCat?: number; soloActivos?: boolean }): Promise<ProductoEntity[]> {
-    let items: ProductoEntity[] = [];
+  async listProductos(idSuc: number, options?: { idCat?: number; soloActivos?: boolean }): Promise<ProductoEntity[]> {
+    let items: ProductoEntity[];
 
     if (options?.idCat) {
-      items = await this.queryItems(
+      items = await this.queryAll(
         'GSI1PK = :catKey',
         { ':catKey': `CAT#${options.idCat}#PRODS` },
         { indexName: 'GSI1' },
       );
     } else {
-      items = await this.queryItems(
+      items = await this.queryAll(
         'PK = :pk AND begins_with(SK, :skPrefix)',
         {
           ':pk': `SUC#${idSuc}`,
@@ -80,18 +85,56 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
     return items.sort((a, b) => (a.nombrePro || '').localeCompare(b.nombrePro || ''));
   }
 
-  async getProductoById(idPro: number, idSuc = 1): Promise<ProductoEntity | null> {
+  async getProductoById(idPro: number, idSuc: number): Promise<ProductoEntity | null> {
     return this.getByKey(Keys.producto(idSuc, idPro));
   }
 
+  async getProductosByIds(ids: readonly number[], idSuc: number): Promise<ProductoEntity[]> {
+    const unicos = [...new Set(ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+    if (unicos.length === 0) return [];
+    if (unicos.length > MAX_CLAVES_BATCH_GET) {
+      throw errorFuncional(
+        `No se pueden consultar más de ${MAX_CLAVES_BATCH_GET} productos en una sola operación`,
+        400,
+      );
+    }
+
+    let pendientes: Array<{ PK: string; SK: string }> = unicos.map((idPro) => Keys.producto(idSuc, idPro));
+    const encontrados: ProductoEntity[] = [];
+
+    for (let intento = 0; intento < MAX_REINTENTOS_BATCH_GET && pendientes.length > 0; intento += 1) {
+      const res = await docClient.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [this.tableName]: {
+              Keys: pendientes,
+              ConsistentRead: true,
+            },
+          },
+        }),
+      );
+
+      const lote = (res.Responses?.[this.tableName] || []) as ProductoEntity[];
+      encontrados.push(...lote);
+
+      const noProcesadas = res.UnprocessedKeys?.[this.tableName]?.Keys;
+      pendientes = Array.isArray(noProcesadas) ? (noProcesadas as Array<{ PK: string; SK: string }>) : [];
+    }
+
+    if (pendientes.length > 0) {
+      throw errorFuncional('No fue posible leer todos los productos solicitados. Intenta nuevamente.', 503);
+    }
+
+    return encontrados;
+  }
+
   async findByCodigoQR(codigoQR: string): Promise<ProductoEntity | null> {
-    const items = await this.queryItems(
+    const pagina = await this.queryPage(
       'GSI2PK = :qrKey',
       { ':qrKey': `QR#${codigoQR.trim()}` },
-      { indexName: 'GSI2' },
+      { indexName: 'GSI2', limit: 1 },
     );
-    if (!items || items.length === 0) return null;
-    return items[0];
+    return pagina.items[0] || null;
   }
 
   async createProducto(data: Omit<ProductoEntity, 'idPro'>): Promise<ProductoEntity> {
@@ -106,7 +149,7 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
       updatedAt: now,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: this.tableName,
@@ -151,7 +194,7 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
     return item;
   }
 
-  async updateProducto(idPro: number, data: Partial<ProductoEntity>, idSuc = 1): Promise<ProductoEntity | null> {
+  async updateProducto(idPro: number, data: Partial<ProductoEntity>, idSuc: number): Promise<ProductoEntity | null> {
     const existing = await this.getProductoById(idPro, idSuc);
     if (!existing) return null;
 
@@ -167,7 +210,7 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
       createdAt: existing.createdAt || now,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: this.tableName,
@@ -216,7 +259,7 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
     return updated;
   }
 
-  async deleteProducto(idPro: number, idSuc = 1): Promise<boolean> {
+  async deleteProducto(idPro: number, idSuc: number): Promise<boolean> {
     await this.deleteByKey(Keys.producto(idSuc, idPro));
     return true;
   }

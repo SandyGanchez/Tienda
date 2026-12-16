@@ -1,7 +1,8 @@
-import { GetCommand, PutCommand, QueryCommand, UpdateCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
 import { errorFuncional } from '../../utils/formatters';
+import { queryPageDynamo, type ItemTransaccion } from '../base.repository';
 
 export interface EmpleadoEntity {
   idEmp: number;
@@ -15,9 +16,11 @@ export interface EmpleadoEntity {
   estadoEmp: boolean;
   telefono?: string | null;
   cargoNombre?: string;
-  cargo?: string;
+  cargo?: string | null;
+  googleSub?: string | null;
   fotoPerfil?: string | null;
   nombreSuc?: string;
+  fechaIngreso?: string | null;
 }
 
 export interface ClienteEntity {
@@ -30,23 +33,41 @@ export interface ClienteEntity {
   fotoPerfil?: string | null;
   estadoCliente: boolean;
   telefono?: string | null;
+  fechaRegistro?: string | null;
+  ultimoAcceso?: string | null;
 }
 
-export class AuthRepository {
+export interface IAuthRepository {
+  findEmpleadoByEmail(correo: string): Promise<EmpleadoEntity | null>;
+  findEmpleadoById(idEmp: number): Promise<EmpleadoEntity | null>;
+  findClienteByGoogleSub(googleSub: string): Promise<ClienteEntity | null>;
+  findClienteByEmail(correo: string): Promise<ClienteEntity | null>;
+  findClienteById(idCliente: number): Promise<ClienteEntity | null>;
+  createCliente(data: {
+    nombreCliente: string;
+    apellidoPatCliente?: string;
+    correoCliente: string;
+    googleSub?: string;
+    fotoPerfil?: string;
+    telefono?: string;
+  }): Promise<ClienteEntity>;
+  updateEmpleadoGoogleSub(idEmp: number, googleSub: string): Promise<EmpleadoEntity | null>;
+  updateClienteUltimoAcceso(idCliente: number, fotoPerfil?: string | null): Promise<ClienteEntity | null>;
+}
+
+export class AuthRepository implements IAuthRepository {
   // EMPLEADO
   async findEmpleadoByEmail(correo: string): Promise<EmpleadoEntity | null> {
-    const res = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: 'GSI2',
-        KeyConditionExpression: 'GSI2PK = :emailKey',
-        ExpressionAttributeValues: {
-          ':emailKey': `EMAIL#${correo.toLowerCase().trim()}`,
-        },
-      }),
-    );
-    if (!res.Items || res.Items.length === 0) return null;
-    return res.Items[0] as EmpleadoEntity;
+    const pagina = await queryPageDynamo<EmpleadoEntity>({
+      tableName: TABLE_NAME,
+      indexName: 'GSI2',
+      keyConditionExpression: 'GSI2PK = :emailKey',
+      expressionAttributeValues: {
+        ':emailKey': `EMAIL#${correo.toLowerCase().trim()}`,
+      },
+      limit: 1,
+    });
+    return pagina.items[0] || null;
   }
 
   async findEmpleadoById(idEmp: number): Promise<EmpleadoEntity | null> {
@@ -62,33 +83,29 @@ export class AuthRepository {
 
   // CLIENTE
   async findClienteByGoogleSub(googleSub: string): Promise<ClienteEntity | null> {
-    const res = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: 'GSI2',
-        KeyConditionExpression: 'GSI2PK = :subKey',
-        ExpressionAttributeValues: {
-          ':subKey': `GOOGLE#${googleSub}`,
-        },
-      }),
-    );
-    if (!res.Items || res.Items.length === 0) return null;
-    return res.Items[0] as ClienteEntity;
+    const pagina = await queryPageDynamo<ClienteEntity>({
+      tableName: TABLE_NAME,
+      indexName: 'GSI2',
+      keyConditionExpression: 'GSI2PK = :subKey',
+      expressionAttributeValues: {
+        ':subKey': `GOOGLE#${googleSub}`,
+      },
+      limit: 1,
+    });
+    return pagina.items[0] || null;
   }
 
   async findClienteByEmail(correo: string): Promise<ClienteEntity | null> {
-    const res = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: 'GSI2',
-        KeyConditionExpression: 'GSI2PK = :emailKey',
-        ExpressionAttributeValues: {
-          ':emailKey': `EMAIL#${correo.toLowerCase().trim()}`,
-        },
-      }),
-    );
-    if (!res.Items || res.Items.length === 0) return null;
-    return res.Items[0] as ClienteEntity;
+    const pagina = await queryPageDynamo<ClienteEntity>({
+      tableName: TABLE_NAME,
+      indexName: 'GSI2',
+      keyConditionExpression: 'GSI2PK = :emailKey',
+      expressionAttributeValues: {
+        ':emailKey': `EMAIL#${correo.toLowerCase().trim()}`,
+      },
+      limit: 1,
+    });
+    return pagina.items[0] || null;
   }
 
   async findClienteById(idCliente: number): Promise<ClienteEntity | null> {
@@ -125,7 +142,7 @@ export class AuthRepository {
     const gsi2pk = item.googleSub ? `GOOGLE#${item.googleSub}` : `EMAIL#${item.correoCliente.toLowerCase()}`;
 
     const emailNorm = item.correoCliente.toLowerCase().trim();
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
@@ -171,8 +188,8 @@ export class AuthRepository {
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
       return item;
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'TransactionCanceledException') {
         throw errorFuncional('El correo electrónico o cuenta de Google ya está registrado', 409);
       }
       throw error;
@@ -196,7 +213,7 @@ export class AuthRepository {
 
   async updateClienteUltimoAcceso(idCliente: number, fotoPerfil?: string | null): Promise<ClienteEntity | null> {
     const updateExpr = fotoPerfil ? 'SET ultimoAcceso = :now, fotoPerfil = :foto' : 'SET ultimoAcceso = :now';
-    const exprAttrValues: any = { ':now': new Date().toISOString() };
+    const exprAttrValues: Record<string, string> = { ':now': new Date().toISOString() };
     if (fotoPerfil) {
       exprAttrValues[':foto'] = fotoPerfil;
     }

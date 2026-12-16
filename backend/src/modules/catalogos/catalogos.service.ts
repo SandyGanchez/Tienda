@@ -1,11 +1,21 @@
 import { texto, textoNullable, errorFuncional } from '../../utils/formatters';
-import { toMarcaDto, toCategoriaDto, toSucursalDto, toSucursalPublicaDto } from '../../dtos/catalogo.dto';
-import { catalogoRepository } from '../../db/repositories/catalogo.repository';
-import { sucursalRepository } from '../../db/repositories/sucursal.repository';
+import {
+  toMarcaDto,
+  toCategoriaDto,
+  toSucursalDto,
+  toSucursalPublicaDto,
+  type MarcaDto,
+  type CategoriaDto,
+  type SucursalDto,
+  type SucursalPublicaDto,
+} from '../../dtos/catalogo.dto';
+import { catalogoRepository, ICatalogoRepository, type CargoEntity } from '../../db/repositories/catalogo.repository';
+import { sucursalRepository, ISucursalRepository } from '../../db/repositories/sucursal.repository';
 import { storageService, IStorageService } from '../../services/storage.service';
 import { extensionesImagen } from '../../config/s3';
+import { SUCURSAL_POR_DEFECTO } from '../../config/sucursal';
 
-export function validarSucursal(sucursal: any): string | null {
+export function validarSucursal(sucursal: Record<string, unknown>): string | null {
   const nombre = texto(sucursal.nombreSuc || sucursal.nombre);
   if (!nombre) return 'El nombre de la sucursal es obligatorio';
   const limites: Record<string, number> = {
@@ -16,7 +26,7 @@ export function validarSucursal(sucursal: any): string | null {
     paginaWebSuc: 100,
     redSocialSuc: 100,
   };
-  const mapeados: Record<string, any> = {
+  const mapeados: Record<string, unknown> = {
     nombreSuc: sucursal.nombreSuc || sucursal.nombre,
     descripcionSuc: sucursal.descripcionSuc ?? sucursal.descripcion,
     telefonoSuc: sucursal.telefonoSuc ?? sucursal.telefono,
@@ -47,91 +57,135 @@ export function validarSucursal(sucursal: any): string | null {
   return null;
 }
 
-export class CatalogosService {
-  constructor(private storage: IStorageService = storageService) {}
+export interface ICatalogosService {
+  listarMarcas(): Promise<Array<MarcaDto | null>>;
+  crearMarca(nombre: unknown, descripcion?: unknown): Promise<MarcaDto | null>;
+  actualizarMarca(idMarca: number, nombre: unknown, descripcion?: unknown): Promise<MarcaDto | null>;
+  eliminarMarca(idMarca: number): Promise<{ message: string }>;
+  listarCategorias(): Promise<Array<CategoriaDto | null>>;
+  crearCategoria(nombre: unknown, descripcion?: unknown): Promise<CategoriaDto | null>;
+  actualizarCategoria(idCat: number, nombre: unknown, descripcion?: unknown): Promise<CategoriaDto | null>;
+  eliminarCategoria(idCat: number): Promise<{ message: string }>;
+  obtenerSucursal(idSuc: number): Promise<SucursalDto | null>;
+  listarSucursales(): Promise<SucursalDto[]>;
+  crearSucursal(body: Record<string, unknown>): Promise<SucursalDto | null>;
+  actualizarSucursal(idSuc: number, body: Record<string, unknown>): Promise<SucursalDto | null>;
+  presignLogo(
+    idSuc: number,
+    mimeType: string,
+    contentLength: number,
+    nombreOriginal?: string,
+  ): Promise<Record<string, unknown>>;
+  confirmarLogo(idSuc: number, keyOUrl: string): Promise<SucursalDto | null>;
+  eliminarLogo(idSuc: number): Promise<SucursalDto | null>;
+  listarCargos(): Promise<CargoEntity[]>;
+  listarTiendaPublica(): Promise<SucursalPublicaDto[]>;
+}
+
+export class CatalogosService implements ICatalogosService {
+  constructor(
+    private storage: IStorageService = storageService,
+    private catalogoRepo: ICatalogoRepository = catalogoRepository,
+    private sucursalRepo: ISucursalRepository = sucursalRepository,
+  ) {}
 
   // MARCAS
-  async listarMarcas() {
-    const marcas = await catalogoRepository.listMarcas();
+  async listarMarcas(): Promise<Array<MarcaDto | null>> {
+    const marcas = await this.catalogoRepo.listMarcas(SUCURSAL_POR_DEFECTO);
     return marcas.map(toMarcaDto);
   }
 
-  async crearMarca(nombre: string, descripcion?: string | null) {
+  async crearMarca(nombre: unknown, descripcion?: unknown): Promise<MarcaDto | null> {
     const nombreLimpio = texto(nombre);
     if (!nombreLimpio) {
       throw errorFuncional('El nombre de la marca es obligatorio', 400);
     }
-    const marca = await catalogoRepository.createMarca({
-      nombreMarca: nombreLimpio,
-      descripMarca: descripcion || undefined,
-    });
+    const marca = await this.catalogoRepo.createMarca(
+      {
+        nombreMarca: nombreLimpio,
+        descripMarca: textoNullable(descripcion) || undefined,
+      },
+      SUCURSAL_POR_DEFECTO,
+    );
     return toMarcaDto(marca);
   }
 
-  async actualizarMarca(idMarca: number, nombre: string, descripcion?: string | null) {
+  async actualizarMarca(idMarca: number, nombre: unknown, descripcion?: unknown): Promise<MarcaDto | null> {
     const nombreLimpio = texto(nombre);
     if (!nombreLimpio) {
       throw errorFuncional('El nombre de la marca es obligatorio', 400);
     }
-    const marca = await catalogoRepository.updateMarca(idMarca, {
-      nombreMarca: nombreLimpio,
-      descripMarca: descripcion || undefined,
-    });
+    const marca = await this.catalogoRepo.updateMarca(
+      idMarca,
+      {
+        nombreMarca: nombreLimpio,
+        descripMarca: textoNullable(descripcion) || undefined,
+      },
+      SUCURSAL_POR_DEFECTO,
+    );
     return toMarcaDto(marca);
   }
 
-  async eliminarMarca(idMarca: number) {
-    await catalogoRepository.deleteMarca(idMarca);
+  async eliminarMarca(idMarca: number): Promise<{ message: string }> {
+    await this.catalogoRepo.deleteMarca(idMarca, SUCURSAL_POR_DEFECTO);
     return { message: 'Marca eliminada correctamente' };
   }
 
   // CATEGORÍAS
-  async listarCategorias() {
-    const categorias = await catalogoRepository.listCategorias();
+  async listarCategorias(): Promise<Array<CategoriaDto | null>> {
+    const categorias = await this.catalogoRepo.listCategorias(SUCURSAL_POR_DEFECTO);
     return categorias.map(toCategoriaDto);
   }
 
-  async crearCategoria(nombre: string, descripcion?: string | null) {
+  async crearCategoria(nombre: unknown, descripcion?: unknown): Promise<CategoriaDto | null> {
     const nombreLimpio = texto(nombre);
     if (!nombreLimpio) {
       throw errorFuncional('El nombre de la categoría es obligatorio', 400);
     }
-    const categoria = await catalogoRepository.createCategoria({
-      nombreCat: nombreLimpio,
-      descripCat: descripcion || undefined,
-    });
+    const categoria = await this.catalogoRepo.createCategoria(
+      {
+        nombreCat: nombreLimpio,
+        descripCat: textoNullable(descripcion) || undefined,
+      },
+      SUCURSAL_POR_DEFECTO,
+    );
     return toCategoriaDto(categoria);
   }
 
-  async actualizarCategoria(idCat: number, nombre: string, descripcion?: string | null) {
+  async actualizarCategoria(idCat: number, nombre: unknown, descripcion?: unknown): Promise<CategoriaDto | null> {
     const nombreLimpio = texto(nombre);
     if (!nombreLimpio) {
       throw errorFuncional('El nombre de la categoría es obligatorio', 400);
     }
-    const categoria = await catalogoRepository.updateCategoria(idCat, {
-      nombreCat: nombreLimpio,
-      descripCat: descripcion || undefined,
-    });
+    const categoria = await this.catalogoRepo.updateCategoria(
+      idCat,
+      {
+        nombreCat: nombreLimpio,
+        descripCat: textoNullable(descripcion) || undefined,
+      },
+      SUCURSAL_POR_DEFECTO,
+    );
     return toCategoriaDto(categoria);
   }
 
-  async eliminarCategoria(idCat: number) {
-    await catalogoRepository.deleteCategoria(idCat);
+  async eliminarCategoria(idCat: number): Promise<{ message: string }> {
+    await this.catalogoRepo.deleteCategoria(idCat, SUCURSAL_POR_DEFECTO);
     return { message: 'Categoría eliminada correctamente' };
   }
 
   // SUCURSALES
-  async obtenerSucursal(idSuc: number) {
-    const s = await sucursalRepository.getById(idSuc);
+  async obtenerSucursal(idSuc: number): Promise<SucursalDto | null> {
+    const s = await this.sucursalRepo.getById(idSuc);
     return toSucursalDto(s);
   }
 
-  async listarSucursales() {
-    const s = await sucursalRepository.getById(1);
-    return s ? [toSucursalDto(s)] : [];
+  async listarSucursales(): Promise<SucursalDto[]> {
+    const s = await this.sucursalRepo.getById(SUCURSAL_POR_DEFECTO);
+    const dto = toSucursalDto(s);
+    return dto ? [dto] : [];
   }
 
-  async crearSucursal(body: any) {
+  async crearSucursal(body: Record<string, unknown>): Promise<SucursalDto | null> {
     const errorValidacion = validarSucursal(body);
     if (errorValidacion) {
       throw errorFuncional(errorValidacion, 400);
@@ -144,11 +198,11 @@ export class CatalogosService {
       paginaWebSuc: textoNullable(body.paginaWebSuc ?? body.paginaWeb),
       redSocialSuc: textoNullable(body.redSocialSuc ?? body.redSocial),
     };
-    const creada = await sucursalRepository.create(datosNormalizados);
+    const creada = await this.sucursalRepo.create(datosNormalizados);
     return toSucursalDto(creada);
   }
 
-  async actualizarSucursal(idSuc: number, body: any) {
+  async actualizarSucursal(idSuc: number, body: Record<string, unknown>): Promise<SucursalDto | null> {
     const errorValidacion = validarSucursal(body);
     if (errorValidacion) {
       throw errorFuncional(errorValidacion, 400);
@@ -161,11 +215,16 @@ export class CatalogosService {
       paginaWebSuc: textoNullable(body.paginaWebSuc ?? body.paginaWeb),
       redSocialSuc: textoNullable(body.redSocialSuc ?? body.redSocial),
     };
-    await sucursalRepository.update(idSuc, datosNormalizados);
+    await this.sucursalRepo.update(idSuc, datosNormalizados);
     return await this.obtenerSucursal(idSuc);
   }
 
-  async presignLogo(idSuc: number, mimeType: string, contentLength: number, nombreOriginal?: string) {
+  async presignLogo(
+    idSuc: number,
+    mimeType: string,
+    contentLength: number,
+    nombreOriginal?: string,
+  ): Promise<Record<string, unknown>> {
     const sucursal = await this.obtenerSucursal(idSuc);
     if (!sucursal) {
       throw errorFuncional('Sucursal no encontrada', 404);
@@ -184,7 +243,7 @@ export class CatalogosService {
     return { ...presigned, idSuc };
   }
 
-  async confirmarLogo(idSuc: number, keyOUrl: string) {
+  async confirmarLogo(idSuc: number, keyOUrl: string): Promise<SucursalDto | null> {
     const anterior = await this.obtenerSucursal(idSuc);
     if (!anterior) {
       throw errorFuncional('Sucursal no encontrada', 404);
@@ -194,7 +253,7 @@ export class CatalogosService {
     await this.storage.verificarSubida(key, { mimePermitidos: extensionesImagen });
     const rutaFinal = this.storage.urlPublicaUpload(key);
 
-    await sucursalRepository.updateLogo(idSuc, rutaFinal);
+    await this.sucursalRepo.updateLogo(idSuc, rutaFinal);
 
     if (anterior.logo && anterior.logo !== rutaFinal) {
       await this.storage.eliminarArchivo(anterior.logo);
@@ -203,12 +262,12 @@ export class CatalogosService {
     return await this.obtenerSucursal(idSuc);
   }
 
-  async eliminarLogo(idSuc: number) {
+  async eliminarLogo(idSuc: number): Promise<SucursalDto | null> {
     const anterior = await this.obtenerSucursal(idSuc);
     if (!anterior) {
       throw errorFuncional('Sucursal no encontrada', 404);
     }
-    await sucursalRepository.updateLogo(idSuc, null);
+    await this.sucursalRepo.updateLogo(idSuc, null);
     if (anterior.logo) {
       await this.storage.eliminarArchivo(anterior.logo);
     }
@@ -216,14 +275,14 @@ export class CatalogosService {
   }
 
   // CARGOS
-  async listarCargos() {
-    return await catalogoRepository.listCargos();
+  async listarCargos(): Promise<CargoEntity[]> {
+    return await this.catalogoRepo.listCargos(SUCURSAL_POR_DEFECTO);
   }
 
   // TIENDA PÚBLICA
-  async listarTiendaPublica() {
-    const sucursales = await sucursalRepository.getPublic(1);
-    return sucursales.map(toSucursalPublicaDto).filter(Boolean);
+  async listarTiendaPublica(): Promise<SucursalPublicaDto[]> {
+    const sucursales = await this.sucursalRepo.getPublic(SUCURSAL_POR_DEFECTO);
+    return sucursales.map(toSucursalPublicaDto).filter((s): s is SucursalPublicaDto => s !== null);
   }
 }
 

@@ -300,6 +300,12 @@ export async function generarPresignedUpload({
   return resultado;
 }
 
+function esErrorNoEncontradoS3(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const detalle = error as { name?: unknown; $metadata?: { httpStatusCode?: unknown } };
+  return detalle.name === 'NotFound' || detalle.name === 'NoSuchKey' || detalle.$metadata?.httpStatusCode === 404;
+}
+
 export async function verificarObjetoSubido(
   keyOUrl: string,
   opciones: { mimePermitidos: Set<string> | Map<string, string>; maxBytes?: number },
@@ -310,8 +316,8 @@ export async function verificarObjetoSubido(
   let head;
   try {
     head = await s3Client.send(new HeadObjectCommand({ Bucket: s3Bucket, Key: key }));
-  } catch (error: any) {
-    if (error?.name === 'NotFound' || error?.name === 'NoSuchKey' || error?.$metadata?.httpStatusCode === 404) {
+  } catch (error: unknown) {
+    if (esErrorNoEncontradoS3(error)) {
       throw errorFuncional('El archivo no fue subido a S3.', 400);
     }
     throw error;
@@ -357,7 +363,8 @@ export async function eliminarObjetoS3(rutaOKey?: string | null): Promise<void> 
   if (!key || !s3Bucket) return;
   try {
     await s3Client.send(new DeleteObjectCommand({ Bucket: s3Bucket, Key: key }));
-  } catch (err: any) {
-    console.error('Error al eliminar objeto de S3:', err?.message || err);
+  } catch (err: unknown) {
+    const mensaje = err instanceof Error ? err.message : err;
+    console.error('Error al eliminar objeto de S3:', mensaje);
   }
 }

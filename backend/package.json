@@ -10,6 +10,7 @@
     "build:lambda": "esbuild src/lambda.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js",
     "start": "node dist/server.js",
     "test": "jest --runInBand",
+    "test:integration": "jest --config jest.integration.config.js --runInBand",
     "test:coverage": "jest --coverage --runInBand",
     "test:watch": "jest --watch"
   },

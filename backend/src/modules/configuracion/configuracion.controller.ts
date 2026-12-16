@@ -1,15 +1,17 @@
 import { Request, Response } from 'express';
-import { configuracionService } from './configuracion.service';
+import { configuracionService, IConfiguracionService } from './configuracion.service';
 import { idValido } from '../../utils/formatters';
 
 export class ConfiguracionController {
+  constructor(private service: IConfiguracionService = configuracionService) {}
+
   async obtenerAdmin(req: Request, res: Response): Promise<void> {
     const idSuc = idValido(req.empleado?.idSuc);
     if (!idSuc) {
       res.status(409).json({ message: 'El administrador no tiene una sucursal asignada.' });
       return;
     }
-    const configuracion = await configuracionService.obtenerAdmin(idSuc);
+    const configuracion = await this.service.obtenerAdmin(idSuc);
     res.json({ configuracion });
   }
 
@@ -19,12 +21,13 @@ export class ConfiguracionController {
       res.status(409).json({ message: 'El administrador no tiene una sucursal asignada.' });
       return;
     }
-    const configuracion = await configuracionService.actualizarAdmin(idSuc, req.body);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const configuracion = await this.service.actualizarAdmin(idSuc, body);
     res.json({ configuracion });
   }
 
-  async obtenerCliente(req: Request, res: Response): Promise<void> {
-    const configuracion = await configuracionService.obtenerCliente();
+  async obtenerCliente(_req: Request, res: Response): Promise<void> {
+    const configuracion = await this.service.obtenerCliente();
     res.json({ configuracion });
   }
 }

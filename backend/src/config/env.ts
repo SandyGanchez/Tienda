@@ -20,6 +20,7 @@ export interface EnvConfig {
   CLIENT_URL: string;
 
   AWS_REGION: string;
+  DEFAULT_SUCURSAL_ID: number;
   AWS_ACCESS_KEY_ID?: string;
   AWS_SECRET_ACCESS_KEY?: string;
   AWS_SESSION_TOKEN?: string;
@@ -58,6 +59,12 @@ export function cargarEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
   const port = rawPort ? Number(rawPort) : 3000;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT debe ser un entero entre 1 y 65535');
+  }
+
+  const rawSucursal = requerido(source, 'DEFAULT_SUCURSAL_ID');
+  const defaultSucursalId = Number(rawSucursal);
+  if (!/^\d+$/.test(rawSucursal) || !Number.isSafeInteger(defaultSucursalId) || defaultSucursalId < 1) {
+    throw new Error('DEFAULT_SUCURSAL_ID debe ser un entero positivo');
   }
 
   const jwtSecret = requerido(source, 'JWT_SECRET');
@@ -116,6 +123,7 @@ export function cargarEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
     CLIENT_URL: clientUrl,
 
     AWS_REGION: requerido(source, 'AWS_REGION'),
+    DEFAULT_SUCURSAL_ID: defaultSucursalId,
     AWS_ACCESS_KEY_ID: textoOpcional(source.AWS_ACCESS_KEY_ID),
     AWS_SECRET_ACCESS_KEY: textoOpcional(source.AWS_SECRET_ACCESS_KEY),
     AWS_SESSION_TOKEN: textoOpcional(source.AWS_SESSION_TOKEN),

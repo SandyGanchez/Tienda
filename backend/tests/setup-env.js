@@ -8,6 +8,7 @@
 process.env.NODE_ENV = 'test';
 process.env.PORT = process.env.PORT || '3000';
 process.env.CLIENT_URL = process.env.CLIENT_URL || 'https://test.example.com';
+process.env.DEFAULT_SUCURSAL_ID = process.env.DEFAULT_SUCURSAL_ID || '1';
 
 process.env.JWT_SECRET = 'test-jwt-secret-solo-para-pruebas-unitarias-1234567890';
 process.env.HASHIDS_SALT = 'test-hashids-salt-solo-pruebas';

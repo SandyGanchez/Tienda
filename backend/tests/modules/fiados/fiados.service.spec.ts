@@ -124,7 +124,7 @@ describe('FiadosService Complete Coverage', () => {
     it('debe registrar y retornar el cliente rápido', async () => {
       jest.spyOn(fiadoRepository, 'crearClienteRapido').mockResolvedValue(dummyCliente);
 
-      const res = await fiadosService.crearClienteRapido({
+      const res = await fiadosService.crearClienteRapido(dummyEmpleado, {
         nombreCliente: 'Juan',
         telefono: '7771234567',
       });

@@ -1,12 +1,18 @@
 import { Router } from 'express';
-import { NotificacionesController } from './notificaciones.controller';
+import { notificacionesController } from './notificaciones.controller';
 import { autenticarCualquiera } from '../../middlewares/auth.middleware';
+import { validarBody, validarParams } from '../../middlewares/validate.middleware';
+import { registrarTokenSchema, eliminarTokenParamsSchema } from '../../schemas/notificaciones.schema';
 
 const router = Router();
-const controller = new NotificacionesController();
 
-router.post('/token', autenticarCualquiera, controller.registrarToken);
-router.delete('/token/:token', autenticarCualquiera, controller.eliminarToken);
-router.post('/test', autenticarCualquiera, controller.enviarPrueba);
+router.post('/token', autenticarCualquiera, validarBody(registrarTokenSchema), notificacionesController.registrarToken);
+router.delete(
+  '/token/:token',
+  autenticarCualquiera,
+  validarParams(eliminarTokenParamsSchema),
+  notificacionesController.eliminarToken,
+);
+router.post('/test', autenticarCualquiera, notificacionesController.enviarPrueba);
 
 export default router;

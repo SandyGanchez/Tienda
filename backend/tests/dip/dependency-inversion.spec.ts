@@ -118,7 +118,7 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
         const service = new ProductosService(undefined, mockRepo as any, mockStorage);
 
         const producto = await service.obtenerProducto(10);
-        expect(mockRepo.getProductoById).toHaveBeenCalledWith(10);
+        expect(mockRepo.getProductoById).toHaveBeenCalledWith(10, 1);
         expect(producto?.nombre).toBe('Gorra');
 
         const presign = await service.presignImagen(10, 'image/jpeg', 2048);
@@ -168,7 +168,7 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
       const mockProdRepo = { getProductoById: jest.fn() };
       const mockVentaRepo = { listVentas: jest.fn() };
 
-      const service = new VentasService(customRegistry, mockCajaRepo, mockProdRepo, mockVentaRepo);
+      const service = new VentasService(customRegistry, mockCajaRepo as any, mockProdRepo as any, mockVentaRepo as any);
       expect(service).toBeDefined();
     });
   });
@@ -185,7 +185,7 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
 
       await controller.actual(req, res);
 
-      expect(mockCajaService.obtenerCajaActual).toHaveBeenCalledWith(2);
+      expect(mockCajaService.obtenerCajaActual).toHaveBeenCalledWith(2, 1);
       expect(res.json).toHaveBeenCalledWith({ caja: { idSesionCaja: 5, estado: 'ABIERTA' } });
     });
 
@@ -204,8 +204,8 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
           }),
         };
 
-        const service = new CajaService(mockCajaRepo, {} as any);
-        const caja = await service.obtenerCajaActual(3);
+        const service = new CajaService(mockCajaRepo as any, {} as any);
+        const caja = await service.obtenerCajaActual(3, 1);
 
         expect(mockCajaRepo.getSesionAbierta).toHaveBeenCalledWith(1, 3);
         expect(caja?.estado).toBe('ABIERTA');
@@ -249,7 +249,13 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
           listPedidosAdmin: jest.fn().mockResolvedValue([{ idPedido: 99, totalPedido: 350 }]),
         };
 
-        const service = new PedidosService(undefined, undefined, mockPedidoRepo, undefined, mockConfigRepo);
+        const service = new PedidosService(
+          undefined,
+          undefined,
+          mockPedidoRepo as any,
+          undefined,
+          mockConfigRepo as any,
+        );
 
         const config = await service.obtenerConfiguracionTransferencia(1);
         expect(mockConfigRepo.getConfiguracion).toHaveBeenCalledWith(1);
