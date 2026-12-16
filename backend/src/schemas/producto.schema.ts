@@ -4,9 +4,12 @@ export const baseProductoSchema = z.object({
   nombre: z.string().trim().min(1, { message: 'El nombre del producto es obligatorio' }).max(150),
   precio: z.union([z.number(), z.string()]).optional(),
   precioVenta: z.union([z.number(), z.string()]).optional(),
-  costo: z.union([z.number(), z.string()]).refine((v) => !isNaN(Number(v)) && Number(v) >= 0, {
-    message: 'El costo debe ser un número válido mayor o igual a cero',
-  }),
+  costo: z
+    .union([z.number(), z.string(), z.null()])
+    .optional()
+    .refine((v) => v === null || v === undefined || v === '' || (!isNaN(Number(v)) && Number(v) >= 0), {
+      message: 'El costo debe ser un número válido mayor o igual a cero',
+    }),
   existencia: z.union([z.number(), z.string()]).refine((v) => Number.isInteger(Number(v)) && Number(v) >= 0, {
     message: 'La existencia debe ser un número entero mayor o igual a cero',
   }),

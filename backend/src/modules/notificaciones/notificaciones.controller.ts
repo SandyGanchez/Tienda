@@ -1,19 +1,21 @@
 import { Request, Response, NextFunction } from 'express';
-import { FcmService } from './fcm.service';
+import { IFcmService, FcmService } from './fcm.service';
+import { texto } from '../../utils/formatters';
 
 export class NotificacionesController {
-  constructor(private readonly fcmService = new FcmService()) {}
+  constructor(private readonly fcmService: IFcmService = new FcmService()) {}
 
   registrarToken = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { token, plataforma, dispositivo } = req.body;
+      const body = (req.body || {}) as Record<string, unknown>;
+      const token = texto(body.token);
 
-      if (!token || typeof token !== 'string') {
+      if (!token) {
         res.status(400).json({ message: 'El token FCM es requerido' });
         return;
       }
 
-      const plataformaNormalizada = (plataforma || 'WEB').toUpperCase() === 'ANDROID' ? 'ANDROID' : 'WEB';
+      const plataformaNormalizada = texto(body.plataforma).toUpperCase() === 'ANDROID' ? 'ANDROID' : 'WEB';
 
       const usuarioId = req.cliente?.idCliente || req.empleado?.idEmp;
       const tipoUsuario = req.cliente ? 'CLIENTE' : 'EMPLEADO';
@@ -26,9 +28,9 @@ export class NotificacionesController {
       await this.fcmService.registrarToken({
         usuarioId,
         tipoUsuario,
-        token: token.trim(),
+        token,
         plataforma: plataformaNormalizada,
-        dispositivo: dispositivo || 'Dispositivo Desconocido',
+        dispositivo: texto(body.dispositivo) || 'Dispositivo Desconocido',
       });
 
       res.status(200).json({ success: true, message: 'Token FCM registrado exitosamente' });
@@ -39,7 +41,7 @@ export class NotificacionesController {
 
   eliminarToken = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const token = req.params.token || req.body?.token;
+      const token = texto(req.params.token) || texto(req.body?.token);
       const usuarioId = req.cliente?.idCliente || req.empleado?.idEmp;
       const tipoUsuario = req.cliente ? 'CLIENTE' : 'EMPLEADO';
 
@@ -53,7 +55,7 @@ export class NotificacionesController {
         return;
       }
 
-      await this.fcmService.eliminarToken(usuarioId, tipoUsuario, token.trim());
+      await this.fcmService.eliminarToken(usuarioId, tipoUsuario, token);
       res.status(200).json({ success: true, message: 'Token FCM desregistrado exitosamente' });
     } catch (error) {
       next(error);
@@ -95,3 +97,5 @@ export class NotificacionesController {
     }
   };
 }
+
+export const notificacionesController = new NotificacionesController();

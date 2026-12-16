@@ -40,12 +40,14 @@ describe('IdempotencyRepository', () => {
 
     expect(item).toBeDefined();
     expect(item.Put).toBeDefined();
+    if (!item.Put?.Item) throw new Error('TransactItem sin Put.Item');
+    const itemData = item.Put.Item as Record<string, unknown>;
     expect(item.Put.ConditionExpression).toBe('attribute_not_exists(PK)');
-    expect(item.Put.Item.PK).toBe('IDEMP#11111111-1111-4111-8111-111111111111');
-    expect(item.Put.Item.SK).toBe('VENTA');
-    expect(item.Put.Item.targetId).toBe(50);
-    expect(item.Put.Item.idSuc).toBe(1);
-    expect(item.Put.Item.idEmp).toBe(2);
-    expect(item.Put.Item.ttl).toBeGreaterThan(0);
+    expect(itemData.PK).toBe('IDEMP#11111111-1111-4111-8111-111111111111');
+    expect(itemData.SK).toBe('VENTA');
+    expect(itemData.targetId).toBe(50);
+    expect(itemData.idSuc).toBe(1);
+    expect(itemData.idEmp).toBe(2);
+    expect(Number(itemData.ttl)).toBeGreaterThan(0);
   });
 });

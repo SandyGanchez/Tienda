@@ -1,15 +1,18 @@
 import { Request, Response } from 'express';
-import { empleadosService } from './empleados.service';
+import { empleadosService, IEmpleadosService } from './empleados.service';
 import { idValido } from '../../utils/formatters';
 
 export class EmpleadosController {
-  async listar(req: Request, res: Response): Promise<void> {
-    const empleados = await empleadosService.listar();
+  constructor(private service: IEmpleadosService = empleadosService) {}
+
+  async listar(_req: Request, res: Response): Promise<void> {
+    const empleados = await this.service.listar();
     res.json(empleados);
   }
 
   async crear(req: Request, res: Response): Promise<void> {
-    const empleado = await empleadosService.crear(req.body);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const empleado = await this.service.crear(body);
     res.status(201).json(empleado);
   }
 
@@ -19,7 +22,8 @@ export class EmpleadosController {
       res.status(400).json({ message: 'El ID del empleado no es válido' });
       return;
     }
-    const empleado = await empleadosService.actualizar(idEmp, req.body);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const empleado = await this.service.actualizar(idEmp, body);
     res.json(empleado);
   }
 
@@ -29,10 +33,11 @@ export class EmpleadosController {
       res.status(400).json({ message: 'El ID del empleado no es válido' });
       return;
     }
-    const estado = req.body?.estado === true || req.body?.estado === 1;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const estado = body.estado === true || body.estado === 1;
     const idEmpSesion = req.empleado?.idEmp || 0;
 
-    const empleado = await empleadosService.cambiarEstado(idEmp, idEmpSesion, estado);
+    const empleado = await this.service.cambiarEstado(idEmp, idEmpSesion, estado);
     res.json(empleado);
   }
 }

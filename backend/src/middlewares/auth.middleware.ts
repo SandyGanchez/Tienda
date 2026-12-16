@@ -3,6 +3,20 @@ import { clienteSeguro, verificarToken } from '../utils/security';
 import { idValido } from '../utils/formatters';
 import { authRepository } from '../db/repositories/auth.repository';
 import { construirEmpleadoSesion } from '../utils/session.mapper';
+import { ROL_ADMINISTRADOR, ROL_CAJERO, type Rol } from '../shared/roles';
+
+function asignarCliente(req: Request, cliente: Parameters<typeof clienteSeguro>[0]): boolean {
+  const seguro = clienteSeguro(cliente);
+  if (!seguro || !cliente) return false;
+  req.cliente = {
+    ...seguro,
+    nombreCliente: cliente.nombreCliente || '',
+    apellidoPatCliente: cliente.apellidoPatCliente || null,
+    apellidoMatCliente: cliente.apellidoMatCliente || null,
+    correoCliente: cliente.correoCliente || '',
+  };
+  return true;
+}
 
 export async function autenticar(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization || '';
@@ -74,20 +88,17 @@ export async function autenticarCliente(req: Request, res: Response, next: NextF
       return;
     }
 
-    req.cliente = {
-      ...clienteSeguro(cliente),
-      nombreCliente: cliente.nombreCliente,
-      apellidoPatCliente: cliente.apellidoPatCliente || null,
-      apellidoMatCliente: cliente.apellidoMatCliente || null,
-      correoCliente: cliente.correoCliente,
-    };
+    if (!asignarCliente(req, cliente)) {
+      res.status(401).json({ message: 'Sesión no válida' });
+      return;
+    }
     next();
   } catch {
     res.status(401).json({ message: 'Sesión no válida' });
   }
 }
 
-export function autorizarRoles(...roles: Array<string | null | undefined>) {
+export function autorizarRoles(...roles: Rol[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (req.empleado?.cargo && roles.includes(req.empleado.cargo)) {
       next();
@@ -97,8 +108,8 @@ export function autorizarRoles(...roles: Array<string | null | undefined>) {
   };
 }
 
-export const soloAdministrador = autorizarRoles('ADMINISTRADOR');
-export const rolesPos = autorizarRoles('ADMINISTRADOR', 'CAJERO');
+export const soloAdministrador = autorizarRoles(ROL_ADMINISTRADOR);
+export const rolesPos = autorizarRoles(ROL_ADMINISTRADOR, ROL_CAJERO);
 
 export async function autenticarCualquiera(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization || '';
@@ -125,13 +136,10 @@ export async function autenticarCualquiera(req: Request, res: Response, next: Ne
         return;
       }
 
-      req.cliente = {
-        ...clienteSeguro(cliente),
-        nombreCliente: cliente.nombreCliente,
-        apellidoPatCliente: cliente.apellidoPatCliente || null,
-        apellidoMatCliente: cliente.apellidoMatCliente || null,
-        correoCliente: cliente.correoCliente,
-      };
+      if (!asignarCliente(req, cliente)) {
+        res.status(401).json({ message: 'Sesión no válida' });
+        return;
+      }
       next();
       return;
     }

@@ -63,7 +63,7 @@ export class FiadosController {
       return;
     }
 
-    const cliente = await this.service.crearClienteRapido(req.body);
+    const cliente = await this.service.crearClienteRapido(req.empleado, req.body);
     res.status(201).json(cliente);
   }
 }

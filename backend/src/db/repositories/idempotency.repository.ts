@@ -1,6 +1,7 @@
 import { GetCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { Keys } from '../dynamo.keys';
+import type { ItemTransaccion } from '../base.repository';
 
 export type IdempotencyOperation = 'VENTA' | 'PEDIDO' | 'CAJA' | 'MOVIMIENTO' | 'MERMA' | 'ABONO';
 
@@ -17,14 +18,20 @@ export interface IdempotencyRecord {
   ttl?: number;
 }
 
+export interface IdempotencyMetadata {
+  idSuc?: number;
+  idEmp?: number;
+  idCliente?: number;
+}
+
 export interface IIdempotencyRepository {
   getRecord(uuid: string, operation: string): Promise<IdempotencyRecord | null>;
   buildTransactItem(
     uuid: string,
     operation: IdempotencyOperation,
     targetId: number,
-    metadata?: { idSuc?: number; idEmp?: number; idCliente?: number },
-  ): any;
+    metadata?: IdempotencyMetadata,
+  ): ItemTransaccion;
 }
 
 export class IdempotencyRepository implements IIdempotencyRepository {
@@ -44,8 +51,8 @@ export class IdempotencyRepository implements IIdempotencyRepository {
     uuid: string,
     operation: IdempotencyOperation,
     targetId: number,
-    metadata: { idSuc?: number; idEmp?: number; idCliente?: number } = {},
-  ) {
+    metadata: IdempotencyMetadata = {},
+  ): ItemTransaccion {
     const now = new Date().toISOString();
     return {
       Put: {

@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
 export const itemPedidoSchema = z.preprocess(
-  (data: any) => {
-    if (data && typeof data === 'object') {
-      const idPro = data.idPro ?? data.id ?? data.productoId;
+  (data: unknown) => {
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      const registro = data as Record<string, unknown>;
+      const idPro = registro.idPro ?? registro.id ?? registro.productoId;
       return {
-        ...data,
+        ...registro,
         idPro,
       };
     }
@@ -36,6 +37,37 @@ export const rechazarPedidoSchema = z.object({
 
 export const cancelarPedidoAdminSchema = z.object({
   motivo: z.string().trim().min(3, { message: 'El motivo debe tener entre 3 y 255 caracteres' }).max(255).optional(),
+});
+
+export const presignComprobanteSchema = z
+  .object({
+    mimeType: z.string().trim().max(100).optional(),
+    filename: z.string().trim().max(255).optional(),
+    nombreOriginal: z.string().trim().max(255).optional(),
+    size: z.union([z.number(), z.string()]).optional(),
+    contentLength: z.union([z.number(), z.string()]).optional(),
+  })
+  .refine(
+    (data) => Number.isInteger(Number(data.contentLength ?? data.size)) && Number(data.contentLength ?? data.size) >= 1,
+    {
+      message: 'El tamaño del archivo (size) es obligatorio',
+    },
+  );
+
+export const confirmarComprobanteSchema = z
+  .object({
+    key: z.string().trim().max(512).optional(),
+    comprobanteUrl: z.string().trim().max(512).optional(),
+    publicUrl: z.string().trim().max(512).optional(),
+    filename: z.string().trim().max(255).optional(),
+    nombreOriginal: z.string().trim().max(255).optional(),
+  })
+  .refine((data) => Boolean(data.key || data.comprobanteUrl || data.publicUrl), {
+    message: 'La clave del comprobante es obligatoria',
+  });
+
+export const comprobanteQuerySchema = z.object({
+  json: z.enum(['true', 'false']).optional(),
 });
 
 export const cambiarEstadoOperativoSchema = z.object({

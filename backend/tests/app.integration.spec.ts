@@ -45,6 +45,8 @@ describe('App End-to-End Integration Tests', () => {
       idCliente: 10,
       estadoCliente: true,
     } as any);
+
+    jest.spyOn(pedidoRepository, 'listPedidosExpirados').mockResolvedValue([]);
   });
 
   afterEach(() => {

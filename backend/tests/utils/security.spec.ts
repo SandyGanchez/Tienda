@@ -105,6 +105,7 @@ describe('Security & Auth Utilities', () => {
       };
 
       const seguro = clienteSeguro(raw);
+      if (!seguro) throw new Error('clienteSeguro devolvió null');
       expect(seguro.idCliente).toBe(10);
       expect(seguro.nombre).toBe('María');
       expect(seguro.apellidoPat).toBe('Pérez');

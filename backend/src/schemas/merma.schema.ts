@@ -29,3 +29,11 @@ export const actualizarEstadoMermaSchema = z.object({
   }),
   notas: z.string().max(500).optional().nullable(),
 });
+
+export const listarMermasQuerySchema = z.object({
+  tipo: z.string().trim().max(40).optional(),
+  estado: z.string().trim().max(40).optional(),
+  idProv: z.union([z.string(), z.number()]).optional(),
+  fechaDesde: z.string().trim().max(30).optional(),
+  fechaHasta: z.string().trim().max(30).optional(),
+});

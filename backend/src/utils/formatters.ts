@@ -1,5 +1,9 @@
 import Hashids from 'hashids';
 import { env } from '../config/env';
+import { aCentavos } from './money';
+import { AppError, errorFuncional } from '../errors/app-error';
+
+export { AppError, errorFuncional };
 
 const hashids = new Hashids(env.HASHIDS_SALT, 8);
 
@@ -49,19 +53,5 @@ export function uuidValido(value: unknown): string | null {
 }
 
 export function dineroCentavos(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) : null;
-}
-
-export interface AppError extends Error {
-  status?: number;
-  payload?: any;
-}
-
-export function errorFuncional(message: string, status = 400, payload?: any): AppError {
-  const error: AppError = new Error(message);
-  error.status = status;
-  if (payload !== undefined) error.payload = payload;
-  return error;
+  return aCentavos(value);
 }

@@ -1,11 +1,15 @@
 import path from 'path';
 import { Request, Response } from 'express';
-import { normalizarPedido, normalizarPedidoAdmin, pedidosService, IPedidosService } from './pedidos.service';
+import { pedidosService, IPedidosService } from './pedidos.service';
 import { idValido, texto } from '../../utils/formatters';
 import { extensionesComprobante } from '../../config/s3';
 
 export class PedidosController {
   constructor(private service: IPedidosService = pedidosService) {}
+
+  private cuerpo(req: Request): Record<string, unknown> {
+    return (req.body || {}) as Record<string, unknown>;
+  }
 
   // CLIENTE
   async crearPedido(req: Request, res: Response): Promise<void> {
@@ -13,7 +17,7 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const pedido = await this.service.crearPedidoCliente(req.cliente.idCliente, req.body);
+    const pedido = await this.service.crearPedidoCliente(req.cliente.idCliente, this.cuerpo(req));
     res.status(201).json(pedido);
   }
 
@@ -22,7 +26,8 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    await this.service.liberarPedidosExpirados(req.cliente.idCliente);
+    // GET es de solo lectura: la limpieza de expirados es best-effort y no bloquea la respuesta.
+    void Promise.resolve(this.service.liberarPedidosExpirados(req.cliente.idCliente)).catch(() => undefined);
     const pedidos = await this.service.listarPedidosCliente(req.cliente.idCliente);
     res.json(pedidos);
   }
@@ -37,7 +42,7 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    await this.service.liberarPedidosExpirados(req.cliente.idCliente);
+    void Promise.resolve(this.service.liberarPedidosExpirados(req.cliente.idCliente)).catch(() => undefined);
     const pedido = await this.service.obtenerPedidoSeguro(idPedido, req.cliente.idCliente);
     if (!pedido) {
       res.status(404).json({ message: 'Pedido no encontrado.' });
@@ -70,8 +75,9 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    let mimeType = texto(req.body?.mimeType).toLowerCase();
-    const filename = texto(req.body?.filename || req.body?.nombreOriginal);
+    const body = this.cuerpo(req);
+    let mimeType = texto(body.mimeType).toLowerCase();
+    const filename = texto(body.filename || body.nombreOriginal);
 
     if (!extensionesComprobante.has(mimeType)) {
       const ext = (filename ? path.extname(filename) : '').toLowerCase();
@@ -85,7 +91,7 @@ export class PedidosController {
       res.status(400).json({ message: 'Solo se permiten imágenes JPEG, PNG, WEBP o documentos PDF.' });
       return;
     }
-    const contentLength = Number(req.body?.contentLength ?? req.body?.size);
+    const contentLength = Number(body.contentLength ?? body.size);
     if (!Number.isInteger(contentLength) || contentLength < 1) {
       res.status(400).json({ message: 'El tamaño del archivo (size) es obligatorio.' });
       return;
@@ -111,15 +117,16 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const key = texto(req.body?.key || req.body?.comprobanteUrl || req.body?.publicUrl);
-    const filename = texto(req.body?.filename || req.body?.nombreOriginal);
+    const body = this.cuerpo(req);
+    const key = texto(body.key || body.comprobanteUrl || body.publicUrl);
+    const filename = texto(body.filename || body.nombreOriginal);
 
     if (!key) {
       res.status(400).json({ message: 'La clave del comprobante es obligatoria.' });
       return;
     }
 
-    const pedido = await this.service.confirmarComprobante(idPedido, req.cliente.idCliente, key, filename);
+    const pedido = await this.service.confirmarComprobante(idPedido, req.cliente.idCliente, key, filename || undefined);
     res.json(pedido);
   }
 
@@ -139,7 +146,8 @@ export class PedidosController {
       return;
     }
     if (pedido.comprobanteUrl) {
-      if (req.query.json === 'true') {
+      const query = (req.query || {}) as Record<string, unknown>;
+      if (query.json === 'true') {
         res.json({
           downloadUrl: pedido.comprobanteUrl,
           key: pedido.comprobante?.url,
@@ -161,7 +169,7 @@ export class PedidosController {
       res.status(409).json({ message: 'El administrador no tiene una sucursal asignada.' });
       return;
     }
-    await this.service.liberarPedidosExpirados();
+    void Promise.resolve(this.service.liberarPedidosExpirados(undefined, idSuc)).catch(() => undefined);
     const pedidos = await this.service.listarPedidosAdmin(idSuc);
     res.json(pedidos);
   }
@@ -202,7 +210,8 @@ export class PedidosController {
       return;
     }
     if (pedido.comprobanteUrl) {
-      if (req.query.json === 'true') {
+      const query = (req.query || {}) as Record<string, unknown>;
+      if (query.json === 'true') {
         res.json({
           downloadUrl: pedido.comprobanteUrl,
           key: pedido.comprobante?.url,
@@ -228,7 +237,8 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const pedido = await this.service.rechazarPedidoAdmin(idPedido, idSuc, req.empleado.idEmp, req.body?.motivo);
+    const body = this.cuerpo(req);
+    const pedido = await this.service.rechazarPedidoAdmin(idPedido, idSuc, req.empleado.idEmp, texto(body.motivo));
     res.json(pedido);
   }
 
@@ -243,7 +253,13 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const pedido = await this.service.cancelarPedidoAdmin(idPedido, idSuc, req.empleado.idEmp, req.body?.motivo);
+    const body = this.cuerpo(req);
+    const pedido = await this.service.cancelarPedidoAdmin(
+      idPedido,
+      idSuc,
+      req.empleado.idEmp,
+      typeof body.motivo === 'string' ? body.motivo : undefined,
+    );
     res.json(pedido);
   }
 

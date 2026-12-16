@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { googleClient } from '../../config/google';
+import { idSucursalSesion } from '../../config/sucursal';
 import {
   comparePassword,
   emitirSesionEmpleado,
@@ -8,13 +9,38 @@ import {
   clienteSeguro,
 } from '../../utils/security';
 import { texto, errorFuncional } from '../../utils/formatters';
-import { authRepository, AuthRepository } from '../../db/repositories/auth.repository';
+import { authRepository, IAuthRepository } from '../../db/repositories/auth.repository';
 import { resolverRolEmpleado } from '../../types/auth.types';
+import type { ClienteSesion, EmpleadoSesion } from '../../types/auth.types';
 
-export class AuthService {
-  constructor(private authRepo: AuthRepository = authRepository) {}
+export interface PerfilGoogle {
+  sub?: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+  given_name?: string;
+  family_name?: string;
+  picture?: string;
+}
 
-  async loginEmpleado(correoInput: string, passwordInput: string) {
+export type VerificadorGoogle = Pick<typeof googleClient, 'verifyIdToken'>;
+
+export interface IAuthService {
+  loginEmpleado(correoInput: string, passwordInput: string): Promise<{ token: string; empleado: EmpleadoSesion }>;
+  googleAuthEmpleado(idToken: string): Promise<{ token: string; empleado: EmpleadoSesion }>;
+  googleAuthCliente(idToken: string): Promise<{ token: string; cliente: ClienteSesion }>;
+}
+
+export class AuthService implements IAuthService {
+  constructor(
+    private authRepo: IAuthRepository = authRepository,
+    private verificadorGoogle: VerificadorGoogle = googleClient,
+  ) {}
+
+  async loginEmpleado(
+    correoInput: string,
+    passwordInput: string,
+  ): Promise<{ token: string; empleado: EmpleadoSesion }> {
     const correo = texto(correoInput).toLowerCase();
     const password = typeof passwordInput === 'string' ? passwordInput : '';
 
@@ -36,13 +62,12 @@ export class AuthService {
     const empSeguro = empleadoSeguro({
       ...empleado,
       cargo: cargoNombre,
-      idSuc: empleado.idSuc || 1,
-      nombreSuc: empleado.nombreSuc || 'Doña paty',
+      idSuc: idSucursalSesion(empleado.idSuc),
     });
     return { token: emitirSesionEmpleado(empSeguro), empleado: empSeguro };
   }
 
-  async googleAuthEmpleado(idToken: string) {
+  async googleAuthEmpleado(idToken: string): Promise<{ token: string; empleado: EmpleadoSesion }> {
     if (!idToken) {
       throw errorFuncional('Falta la credencial de Google', 400);
     }
@@ -50,7 +75,7 @@ export class AuthService {
       throw errorFuncional('Google aún no está configurado', 503);
     }
 
-    const ticket = await googleClient.verifyIdToken({
+    const ticket = await this.verificadorGoogle.verifyIdToken({
       idToken,
       audience: env.GOOGLE_CLIENT_ID,
     });
@@ -75,12 +100,11 @@ export class AuthService {
       throw errorFuncional('Tu cuenta no tiene un cargo autorizado', 403);
     }
 
-    const empAny = empleado as any;
-    if (empAny.googleSub && empAny.googleSub !== perfil.sub) {
+    if (empleado.googleSub && empleado.googleSub !== perfil.sub) {
       throw errorFuncional('Esta cuenta Google no coincide con la cuenta vinculada', 403);
     }
 
-    if (!empAny.googleSub) {
+    if (!empleado.googleSub) {
       const actualizado = await this.authRepo.updateEmpleadoGoogleSub(empleado.idEmp, perfil.sub);
       if (actualizado) {
         empleado = actualizado;
@@ -90,16 +114,15 @@ export class AuthService {
     const empSeguro = empleadoSeguro({
       ...empleado,
       cargo: cargoNombre,
-      idSuc: empleado.idSuc || 1,
-      nombreSuc: empleado.nombreSuc || 'Doña paty',
+      idSuc: idSucursalSesion(empleado.idSuc),
     });
 
     return { token: emitirSesionEmpleado(empSeguro), empleado: empSeguro };
   }
 
-  async resolverClienteGoogle(perfil: any) {
-    const correo = perfil.email.trim().toLowerCase().slice(0, 150);
-    const googleSub = perfil.sub.trim().slice(0, 255);
+  async resolverClienteGoogle(perfil: PerfilGoogle) {
+    const correo = (perfil.email || '').trim().toLowerCase().slice(0, 150);
+    const googleSub = (perfil.sub || '').trim().slice(0, 255);
     const nombreCompleto = texto(perfil.name);
     const nombre = (texto(perfil.given_name) || nombreCompleto || correo.split('@')[0]).slice(0, 100);
     const apellidoPat = texto(perfil.family_name).slice(0, 100) || null;
@@ -135,7 +158,7 @@ export class AuthService {
     return cliente;
   }
 
-  async googleAuthCliente(idToken: string) {
+  async googleAuthCliente(idToken: string): Promise<{ token: string; cliente: ClienteSesion }> {
     if (!idToken) {
       throw errorFuncional('Falta la credencial de Google', 400);
     }
@@ -143,7 +166,7 @@ export class AuthService {
       throw errorFuncional('Google aún no está configurado', 503);
     }
 
-    const ticket = await googleClient.verifyIdToken({
+    const ticket = await this.verificadorGoogle.verifyIdToken({
       idToken,
       audience: env.GOOGLE_CLIENT_ID,
     });
@@ -154,7 +177,11 @@ export class AuthService {
     }
 
     const cliente = await this.resolverClienteGoogle(perfil);
-    return { token: emitirSesionCliente(cliente), cliente: clienteSeguro(cliente) };
+    const clienteSesion = clienteSeguro(cliente);
+    if (!clienteSesion) {
+      throw errorFuncional('No fue posible construir la sesión del cliente', 500);
+    }
+    return { token: emitirSesionCliente(cliente), cliente: clienteSesion };
   }
 }
 

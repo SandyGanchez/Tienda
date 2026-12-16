@@ -303,9 +303,13 @@ describe('ProductosService', () => {
 
       const res = await productosService.confirmarImagen(10, 'uploads/productos/10/nueva.jpg');
       expect(res?.imagen).toContain('/uploads/productos/10/nueva.jpg');
-      expect(updateSpy).toHaveBeenCalledWith(10, {
-        imagenPro: 'https://cdn.test.example.com/uploads/productos/10/nueva.jpg',
-      });
+      expect(updateSpy).toHaveBeenCalledWith(
+        10,
+        {
+          imagenPro: 'https://cdn.test.example.com/uploads/productos/10/nueva.jpg',
+        },
+        1,
+      );
       expect(deleteSpy).toHaveBeenCalledWith('/uploads/productos/antigua.jpg');
 
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 10 } as any);

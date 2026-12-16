@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { environment } from '../../../environments/environment';
 import { EmpleadoSesion, esRolValido } from '../../models/auth';
 import { CredentialVerifier, CredencialKdf, PBKDF2_ALGORITMO } from '../auth/credential-verifier.interface';
 import { CREDENTIAL_VERIFIER } from '../tokens';
@@ -41,7 +42,7 @@ export class SqliteAuthRepository {
     const credencial = await this.verifier.derivar(password);
     const db = await this.dbService.getDB();
     const idEmp = String(empleado.idEmp ?? empleado.id ?? '');
-    const idSuc = String(empleado.idSuc ?? 1);
+    const idSuc = String(empleado.idSuc ?? environment.DEFAULT_SUCURSAL_ID);
     const ahora = new Date().toISOString();
 
     await db.run(

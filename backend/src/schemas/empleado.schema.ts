@@ -29,3 +29,7 @@ export const actualizarEmpleadoSchema = z.object({
   telefono: z.string().trim().max(20).optional().nullable(),
   idCargo: z.union([z.string(), z.number()], { message: 'El cargo es obligatorio' }),
 });
+
+export const cambiarEstadoEmpleadoSchema = z.object({
+  estado: z.boolean({ message: 'El estado es obligatorio' }),
+});

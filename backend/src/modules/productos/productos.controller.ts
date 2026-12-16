@@ -7,19 +7,19 @@ import { idValido, texto } from '../../utils/formatters';
  * de Dependencias (DIP). Acepta IProductosService mediante inyección en constructor.
  */
 export class ProductosController {
-  constructor(private service: any = productosService) {}
+  constructor(private service: IProductosService = productosService) {}
 
-  async listarAdmin(req: Request, res: Response): Promise<void> {
+  async listarAdmin(_req: Request, res: Response): Promise<void> {
     const productos = await this.service.listarAdmin();
     res.json(productos);
   }
 
-  async listarPos(req: Request, res: Response): Promise<void> {
+  async listarPos(_req: Request, res: Response): Promise<void> {
     const productos = await this.service.listarPos();
     res.json(productos);
   }
 
-  async listarPublico(req: Request, res: Response): Promise<void> {
+  async listarPublico(_req: Request, res: Response): Promise<void> {
     const productos = await this.service.listarPublico();
     res.json(productos);
   }
@@ -41,7 +41,8 @@ export class ProductosController {
   }
 
   async crear(req: Request, res: Response): Promise<void> {
-    const nuevo = await this.service.crear(req.body);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const nuevo = await this.service.crear(body);
     res.status(201).json(nuevo);
   }
 
@@ -51,8 +52,9 @@ export class ProductosController {
       res.status(400).json({ message: 'El ID del producto no es válido' });
       return;
     }
-    const mimeType = texto(req.body?.mimeType).toLowerCase();
-    const contentLength = Number(req.body?.contentLength ?? req.body?.size);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const mimeType = texto(body.mimeType).toLowerCase();
+    const contentLength = Number(body.contentLength ?? body.size);
     if (!mimeType) {
       res.status(400).json({ message: 'El mimeType es obligatorio' });
       return;
@@ -72,7 +74,8 @@ export class ProductosController {
       res.status(400).json({ message: 'El ID del producto no es válido' });
       return;
     }
-    const key = texto(req.body?.key) || texto(req.body?.imagenUrl) || texto(req.body?.publicUrl);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const key = texto(body.key) || texto(body.imagenUrl) || texto(body.publicUrl);
     if (!key) {
       res.status(400).json({ message: 'La clave de la imagen es obligatoria' });
       return;
@@ -89,7 +92,8 @@ export class ProductosController {
       return;
     }
 
-    const producto = await this.service.actualizar(idPro, req.body);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const producto = await this.service.actualizar(idPro, body);
     res.json(producto);
   }
 

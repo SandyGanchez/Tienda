@@ -1,4 +1,7 @@
-import { dineroCentavos, errorFuncional } from '../../utils/formatters';
+import { errorFuncional } from '../../errors/app-error';
+import { aCentavos, deCentavos } from '../../utils/money';
+
+export type PagoEntrada = Record<string, unknown>;
 
 export interface PaymentResult {
   readonly metodoPago: string;
@@ -16,11 +19,11 @@ export interface PaymentResult {
  * - IPaymentCalculator: Motores de cálculo financiero
  */
 export interface IPaymentInputValidator {
-  validarEntrada(body: any): void;
+  validarEntrada(body: PagoEntrada): void;
 }
 
 export interface IPaymentCalculator {
-  validarYCalcular(totalVenta: number, body: any): PaymentResult;
+  validarYCalcular(totalVenta: number, body: PagoEntrada): PaymentResult;
 }
 
 export interface IPaymentStrategy extends IPaymentInputValidator, IPaymentCalculator {
@@ -31,47 +34,44 @@ export interface IPaymentStrategy extends IPaymentInputValidator, IPaymentCalcul
  * BasePaymentStrategy: Supertipo abstracto para todas las estrategias de pago.
  * Implementa el Principio de Sustitución de Liskov (LSP) y Segregación de Interfaces (ISP):
  * - Garantiza que las precondiciones no se endurezcan arbitrariamente en los subtipos.
- * - Garantiza que las postcondiciones e invariantes financieros (pagoCon >= totalVenta,
- *   cambio >= 0, consistencia matemática) sean preservados por cualquier subtipo.
- * - Permite sustituir cualquier estrategia de pago sin romper la lógica del consumidor.
+ * - Garantiza que las postcondiciones e invariantes financieros se validen en centavos.
  */
 export abstract class BasePaymentStrategy implements IPaymentStrategy {
   abstract readonly metodo: string;
 
-  validarEntrada(_body: any): void {
+  validarEntrada(_body: PagoEntrada): void {
     // Por defecto no requiere campos adicionales obligatorios.
-    // Subtipos como Efectivo pueden sobrescribir para validar efectivo recibido.
   }
 
-  validarYCalcular(totalVenta: number, body: any): PaymentResult {
-    // Precondición general uniforme (LSP)
-    if (!Number.isFinite(Number(totalVenta)) || Number(totalVenta) < 0) {
+  validarYCalcular(totalVenta: number, body: PagoEntrada): PaymentResult {
+    const totalCentavos = aCentavos(totalVenta);
+    if (totalCentavos === null || totalCentavos < 0) {
       throw errorFuncional('El total de la venta no es válido', 400);
     }
 
-    // Ejecución polimórfica del cálculo específico del subtipo
-    const resultado = this.calcularPago(totalVenta, body);
-
-    // Invariantes financieros inmutables (LSP: ningún subtipo puede violar estas reglas)
-    this.verificarInvariantes(totalVenta, resultado);
-
+    const resultado = this.calcularPago(deCentavos(totalCentavos), body);
+    this.verificarInvariantes(totalCentavos, resultado);
     return resultado;
   }
 
-  protected abstract calcularPago(totalVenta: number, body: any): PaymentResult;
+  protected abstract calcularPago(totalVenta: number, body: PagoEntrada): PaymentResult;
 
-  protected verificarInvariantes(totalVenta: number, resultado: PaymentResult): void {
+  protected verificarInvariantes(totalCentavos: number, resultado: PaymentResult): void {
     if (resultado.metodoPago !== this.metodo) {
       throw errorFuncional('Inconsistencia en el método de pago devuelto', 500);
     }
-    if (resultado.pagoCon < totalVenta) {
+    const pagoConCentavos = aCentavos(resultado.pagoCon);
+    const cambioCentavos = aCentavos(resultado.cambio);
+    if (pagoConCentavos === null || cambioCentavos === null) {
+      throw errorFuncional('Inconsistencia en el cálculo matemático del pago', 500);
+    }
+    if (pagoConCentavos < totalCentavos) {
       throw errorFuncional('El monto recibido es menor al total de la venta', 400);
     }
-    if (resultado.cambio < 0) {
+    if (cambioCentavos < 0) {
       throw errorFuncional('El efectivo recibido es insuficiente.', 400);
     }
-    const diferencia = Number((resultado.pagoCon - resultado.cambio - totalVenta).toFixed(2));
-    if (Math.abs(diferencia) > 0.01) {
+    if (pagoConCentavos - cambioCentavos !== totalCentavos) {
       throw errorFuncional('Inconsistencia en el cálculo matemático del pago', 500);
     }
   }
@@ -85,36 +85,38 @@ export abstract class BasePaymentStrategy implements IPaymentStrategy {
 export class EfectivoPaymentStrategy extends BasePaymentStrategy {
   readonly metodo = 'EFECTIVO';
 
-  override validarEntrada(body: any): void {
-    const montoRecibidoCentavos = dineroCentavos(body?.montoRecibido);
+  override validarEntrada(body: PagoEntrada): void {
+    const montoRecibidoCentavos = aCentavos(body?.montoRecibido);
     if (montoRecibidoCentavos === null || montoRecibidoCentavos < 0) {
       throw errorFuncional('El monto recibido no es válido', 400);
     }
   }
 
-  protected override calcularPago(totalVenta: number, body: any): PaymentResult {
+  protected override calcularPago(totalVenta: number, body: PagoEntrada): PaymentResult {
     this.validarEntrada(body);
 
-    const totalCentavos = dineroCentavos(totalVenta);
+    const totalCentavos = aCentavos(totalVenta);
     if (totalCentavos === null || totalCentavos < 0) {
       throw errorFuncional('El total de la venta no es válido', 400);
     }
 
-    const montoRecibidoCentavos = dineroCentavos(body?.montoRecibido)!;
+    const montoRecibidoCentavos = aCentavos(body?.montoRecibido);
+    if (montoRecibidoCentavos === null) {
+      throw errorFuncional('El monto recibido no es válido', 400);
+    }
     const cambioCentavos = montoRecibidoCentavos - totalCentavos;
     if (cambioCentavos < 0) {
       throw errorFuncional('El efectivo recibido es insuficiente.', 400);
     }
 
-    const pagoCon = Number((montoRecibidoCentavos / 100).toFixed(2));
-    const cambio = Number((cambioCentavos / 100).toFixed(2));
-    const montoRecibidoDb = pagoCon;
+    const pagoCon = deCentavos(montoRecibidoCentavos);
+    const cambio = deCentavos(cambioCentavos);
 
     return {
       metodoPago: this.metodo,
       pagoCon,
       cambio,
-      montoRecibidoDb,
+      montoRecibidoDb: pagoCon,
     };
   }
 }
@@ -126,10 +128,11 @@ export class EfectivoPaymentStrategy extends BasePaymentStrategy {
 export class TarjetaPaymentStrategy extends BasePaymentStrategy {
   readonly metodo = 'TARJETA';
 
-  protected override calcularPago(totalVenta: number, _body: any): PaymentResult {
+  protected override calcularPago(totalVenta: number, _body: PagoEntrada): PaymentResult {
+    const totalCentavos = aCentavos(totalVenta) ?? 0;
     return {
       metodoPago: this.metodo,
-      pagoCon: Number(totalVenta.toFixed(2)),
+      pagoCon: deCentavos(totalCentavos),
       cambio: 0,
       montoRecibidoDb: null,
     };
@@ -143,10 +146,11 @@ export class TarjetaPaymentStrategy extends BasePaymentStrategy {
 export class TransferenciaPaymentStrategy extends BasePaymentStrategy {
   readonly metodo = 'TRANSFERENCIA';
 
-  protected override calcularPago(totalVenta: number, _body: any): PaymentResult {
+  protected override calcularPago(totalVenta: number, _body: PagoEntrada): PaymentResult {
+    const totalCentavos = aCentavos(totalVenta) ?? 0;
     return {
       metodoPago: this.metodo,
-      pagoCon: Number(totalVenta.toFixed(2)),
+      pagoCon: deCentavos(totalCentavos),
       cambio: 0,
       montoRecibidoDb: null,
     };
@@ -160,16 +164,17 @@ export class TransferenciaPaymentStrategy extends BasePaymentStrategy {
 export class FiadoPaymentStrategy extends BasePaymentStrategy {
   readonly metodo = 'FIADO';
 
-  override validarEntrada(body: any): void {
+  override validarEntrada(body: PagoEntrada): void {
     if (!body?.idCliente) {
       throw errorFuncional('Para ventas a crédito (FIADO) es obligatorio seleccionar un cliente', 400);
     }
   }
 
-  protected override calcularPago(totalVenta: number, _body: any): PaymentResult {
+  protected override calcularPago(totalVenta: number, _body: PagoEntrada): PaymentResult {
+    const totalCentavos = aCentavos(totalVenta) ?? 0;
     return {
       metodoPago: this.metodo,
-      pagoCon: Number(totalVenta.toFixed(2)),
+      pagoCon: deCentavos(totalCentavos),
       cambio: 0,
       montoRecibidoDb: null,
     };
@@ -178,8 +183,7 @@ export class FiadoPaymentStrategy extends BasePaymentStrategy {
 
 /**
  * Registro de estrategias de pago: Cumple OCP y LSP permitiendo registrar nuevos métodos
- * de pago (ej. SPEI, Vales, Stripe, PayPal) que heredan de BasePaymentStrategy
- * garantizando total sustituibilidad.
+ * de pago que heredan de BasePaymentStrategy garantizando total sustituibilidad.
  */
 export class PaymentStrategyRegistry {
   private strategies = new Map<string, IPaymentStrategy>();

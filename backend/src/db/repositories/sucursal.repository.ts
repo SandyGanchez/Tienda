@@ -1,6 +1,7 @@
-import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { Keys } from '../dynamo.keys';
+import { normalizarIdSucursal, SUCURSAL_POR_DEFECTO } from '../../config/sucursal';
 
 export interface SucursalEntity {
   idSuc: number;
@@ -23,8 +24,23 @@ export interface SucursalEntity {
   };
 }
 
-export class SucursalRepository {
-  async getById(idSuc = 1): Promise<SucursalEntity | null> {
+export interface SucursalPublicaEntity {
+  idSuc: number;
+  nombreSuc: string;
+  descripcionSuc: string | null;
+  logoSuc: string | null;
+}
+
+export interface ISucursalRepository {
+  getById(idSuc: number): Promise<SucursalEntity | null>;
+  getPublic(idSuc: number): Promise<SucursalPublicaEntity[]>;
+  updateLogo(idSuc: number, logoUrl: string | null): Promise<SucursalEntity | null>;
+  update(idSuc: number, datos: Partial<SucursalEntity>): Promise<SucursalEntity | null>;
+  create(datos: Partial<SucursalEntity>): Promise<SucursalEntity>;
+}
+
+export class SucursalRepository implements ISucursalRepository {
+  async getById(idSuc: number): Promise<SucursalEntity | null> {
     const res = await docClient.send(
       new GetCommand({
         TableName: TABLE_NAME,
@@ -34,9 +50,7 @@ export class SucursalRepository {
     return (res.Item as SucursalEntity) || null;
   }
 
-  async getPublic(
-    idSuc = 1,
-  ): Promise<Array<{ idSuc: number; nombreSuc: string; descripcionSuc: string | null; logoSuc: string | null }>> {
+  async getPublic(idSuc: number): Promise<SucursalPublicaEntity[]> {
     const sucursal = await this.getById(idSuc);
     if (!sucursal) return [];
     return [
@@ -64,7 +78,7 @@ export class SucursalRepository {
 
   async update(idSuc: number, datos: Partial<SucursalEntity>): Promise<SucursalEntity | null> {
     const campos: string[] = [];
-    const attrValues: Record<string, any> = {};
+    const attrValues: Record<string, unknown> = {};
     const attrNames: Record<string, string> = {};
 
     if (datos.nombreSuc !== undefined) {
@@ -111,7 +125,7 @@ export class SucursalRepository {
   }
 
   async create(datos: Partial<SucursalEntity>): Promise<SucursalEntity> {
-    const idSuc = datos.idSuc || 1;
+    const idSuc = normalizarIdSucursal(datos.idSuc) ?? SUCURSAL_POR_DEFECTO;
     const entidad: SucursalEntity = {
       idSuc,
       nombreSuc: datos.nombreSuc || 'Mi Tienda',

@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
 export const itemVentaSchema = z.preprocess(
-  (data: any) => {
-    if (data && typeof data === 'object') {
-      const idPro = data.idPro ?? data.id ?? data.productoId;
+  (data: unknown) => {
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      const registro = data as Record<string, unknown>;
+      const idPro = registro.idPro ?? registro.id ?? registro.productoId;
       return {
-        ...data,
+        ...registro,
         idPro,
       };
     }
@@ -45,3 +46,7 @@ export const crearVentaSchema = z
   .refine((data) => data.metodoPago !== 'FIADO' || Boolean(data.idCliente), {
     message: 'Para ventas a crédito (FIADO) es obligatorio seleccionar un cliente',
   });
+
+export const cancelarVentaSchema = z.object({
+  motivo: z.string().trim().min(3, { message: 'El motivo debe tener entre 3 y 255 caracteres' }).max(255),
+});
