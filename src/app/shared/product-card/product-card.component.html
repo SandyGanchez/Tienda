@@ -90,11 +90,25 @@
   <div
     class="h-36 sm:h-40 md:h-44 w-full mb-3 rounded-[18px] bg-surface-container/40 border border-surface-variant/20 overflow-hidden relative flex items-center justify-center group/canvas"
   >
+    <!-- Skeleton Shimmer mientras la imagen está cargando -->
+    <div
+      *ngIf="cargandoImagen && imagenUrl && !imageError"
+      class="absolute inset-0 z-10 bg-surface-container-high/60 animate-pulse flex items-center justify-center pointer-events-none"
+    >
+      <span class="material-symbols-outlined text-outline-variant/30 text-2xl">image</span>
+    </div>
+
+    <!-- Imagen del producto con Lazy Loading y Decodificación Asíncrona -->
     <img
-      *ngIf="imagenUrl as src; else imagePlaceholder"
-      [src]="src"
+      *ngIf="imagenUrl && !imageError; else imagePlaceholder"
+      [src]="imagenUrl"
       [alt]="producto?.nombre || 'Producto'"
-      class="w-full h-full object-cover object-center filter drop-shadow-sm group-hover:scale-105 transition-transform duration-300"
+      loading="lazy"
+      decoding="async"
+      class="w-full h-full object-cover object-center filter drop-shadow-sm group-hover:scale-105 transition-all duration-300"
+      [class.opacity-0]="cargandoImagen"
+      [class.opacity-100]="!cargandoImagen"
+      (load)="onImageLoad()"
       (error)="onImageError()"
     />
 

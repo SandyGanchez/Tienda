@@ -38,8 +38,7 @@ export class MarcasPage implements OnInit {
   get marcasFiltradas(): Marca[] {
     const termino = this.busquedaMarca.trim().toLowerCase();
     return this.marcas.filter(
-      (marca) =>
-        !termino || `${marca.nombre || ''} ${marca.descripcion || ''}`.toLowerCase().includes(termino),
+      (marca) => !termino || `${marca.nombre || ''} ${marca.descripcion || ''}`.toLowerCase().includes(termino),
     );
   }
 
@@ -103,10 +102,9 @@ export class MarcasPage implements OnInit {
     this.guardandoCatalogo = true;
     try {
       const editandoId = this.itemEditando?.id;
-      const marca =
-        !editandoId
-          ? await firstValueFrom(this.catalogosApi.crearMarca(dto))
-          : await firstValueFrom(this.catalogosApi.actualizarMarca(String(editandoId), dto));
+      const marca = !editandoId
+        ? await firstValueFrom(this.catalogosApi.crearMarca(dto))
+        : await firstValueFrom(this.catalogosApi.actualizarMarca(String(editandoId), dto));
       this.marcas = this.reemplazarPorId(this.marcas, marca, 'id');
       if (this.sqlite.disponible) {
         void this.sqlite.sincronizarMarcas(this.marcas);
@@ -123,14 +121,7 @@ export class MarcasPage implements OnInit {
   }
 
   async eliminarMarca(marca: Marca): Promise<void> {
-    if (
-      !(await this.confirmarAccion(
-        'Eliminar marca',
-        `¿Quieres eliminar “${marca.nombre}”?`,
-        'Eliminar',
-      ))
-    )
-      return;
+    if (!(await this.confirmarAccion('Eliminar marca', `¿Quieres eliminar “${marca.nombre}”?`, 'Eliminar'))) return;
     try {
       const respuesta = await firstValueFrom(this.catalogosApi.eliminarMarca(marca.id));
       this.marcas = this.marcas.filter((item) => item.id !== marca.id);

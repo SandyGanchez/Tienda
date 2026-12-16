@@ -26,7 +26,7 @@ export interface CargoEntity {
 
 export class CatalogoRepository {
   // CATEGORÍAS
-  async listCategorias(idSuc = 1): Promise<CategoriaEntity[]> {
+  async listCategorias(idSuc = 1, options?: { soloActivas?: boolean }): Promise<CategoriaEntity[]> {
     const res = await docClient.send(
       new QueryCommand({
         TableName: TABLE_NAME,
@@ -38,7 +38,11 @@ export class CatalogoRepository {
         ConsistentRead: true,
       }),
     );
-    return ((res.Items || []) as CategoriaEntity[]).sort((a, b) => a.idCat - b.idCat);
+    let items = (res.Items || []) as CategoriaEntity[];
+    if (options?.soloActivas) {
+      items = items.filter((c: any) => c.activa !== false);
+    }
+    return items.sort((a, b) => a.idCat - b.idCat);
   }
 
   async getCategoriaById(idCat: number, idSuc = 1): Promise<CategoriaEntity | null> {
@@ -114,10 +118,18 @@ export class CatalogoRepository {
       }),
     );
     if (checkProds.Items && checkProds.Items.length > 0) {
-      throw errorFuncional(
-        'No se puede eliminar la categoría porque contiene productos asociados (Restricción ON DELETE RESTRICT)',
-        409,
+      // Borrado lógico: Si contiene productos asociados, desactivar/ocultar para mantener integridad referencial
+      await docClient.send(
+        new UpdateCommand({
+          TableName: TABLE_NAME,
+          Key: Keys.categoria(idSuc, idCat),
+          UpdateExpression: 'SET activa = :inactiva',
+          ExpressionAttributeValues: {
+            ':inactiva': false,
+          },
+        }),
       );
+      return true;
     }
 
     await docClient.send(
@@ -130,7 +142,7 @@ export class CatalogoRepository {
   }
 
   // MARCAS
-  async listMarcas(idSuc = 1): Promise<MarcaEntity[]> {
+  async listMarcas(idSuc = 1, options?: { soloActivas?: boolean }): Promise<MarcaEntity[]> {
     const res = await docClient.send(
       new QueryCommand({
         TableName: TABLE_NAME,
@@ -142,7 +154,11 @@ export class CatalogoRepository {
         ConsistentRead: true,
       }),
     );
-    return ((res.Items || []) as MarcaEntity[]).sort((a, b) => a.idMarca - b.idMarca);
+    let items = (res.Items || []) as MarcaEntity[];
+    if (options?.soloActivas) {
+      items = items.filter((m: any) => m.activa !== false);
+    }
+    return items.sort((a, b) => a.idMarca - b.idMarca);
   }
 
   async getMarcaById(idMarca: number, idSuc = 1): Promise<MarcaEntity | null> {
@@ -221,10 +237,18 @@ export class CatalogoRepository {
       }),
     );
     if (checkProds.Items && checkProds.Items.length > 0) {
-      throw errorFuncional(
-        'No se puede eliminar la marca porque contiene productos asociados (Restricción ON DELETE RESTRICT)',
-        409,
+      // Borrado lógico: Si contiene productos asociados, desactivar/ocultar para mantener integridad referencial
+      await docClient.send(
+        new UpdateCommand({
+          TableName: TABLE_NAME,
+          Key: Keys.marca(idSuc, idMarca),
+          UpdateExpression: 'SET activa = :inactiva',
+          ExpressionAttributeValues: {
+            ':inactiva': false,
+          },
+        }),
       );
+      return true;
     }
 
     await docClient.send(

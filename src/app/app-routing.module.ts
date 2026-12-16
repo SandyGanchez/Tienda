@@ -2,11 +2,12 @@ import { NgModule } from '@angular/core';
 import { PreloadAllModules, RouterModule, Routes } from '@angular/router';
 import { RoleGuard } from './services/auth.guard';
 import { ClienteGuard } from './services/cliente.guard';
+import { StartupComponent } from './startup/startup.component';
 
 const routes: Routes = [
   {
     path: '',
-    redirectTo: 'login',
+    component: StartupComponent,
     pathMatch: 'full',
   },
   { path: 'login', loadChildren: () => import('./login/login.module').then((m) => m.LoginPageModule) },

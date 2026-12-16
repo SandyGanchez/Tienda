@@ -10,13 +10,7 @@ import { SharedModule } from '../shared/shared.module';
 import { ConfiguracionTiendaComponent } from './configuracion-tienda.component';
 
 @NgModule({
-  imports: [
-    CommonModule,
-    FormsModule,
-    IonicModule,
-    ConfiguracionPageRoutingModule,
-    SharedModule
-  ],
-  declarations: [ConfiguracionPage, ConfiguracionTiendaComponent]
+  imports: [CommonModule, FormsModule, IonicModule, ConfiguracionPageRoutingModule, SharedModule],
+  declarations: [ConfiguracionPage, ConfiguracionTiendaComponent],
 })
 export class ConfiguracionPageModule {}

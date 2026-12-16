@@ -13,4 +13,3 @@ export const environment = {
   },
   FIREBASE_VAPID_KEY: 'BLUl2PIFaZxhgAaxCsEoGpJrHzOEWHfQyeDG6c763HiWO8V-c23iAYnv6eYw2QmmGHnvMEmqVHcI1XzWdBShCoQ',
 };
-

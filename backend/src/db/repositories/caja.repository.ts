@@ -14,6 +14,7 @@ export interface SesionCajaEntity {
   totalEfectivo?: number;
   totalTarjeta?: number;
   totalTransferencia?: number;
+  totalFiado?: number;
   numeroVentas?: number;
   totalIngresos?: number;
   totalRetiros?: number;
@@ -137,6 +138,7 @@ export class CajaRepository extends BaseDynamoRepository<SesionCajaEntity> imple
       totalEfectivo: 0,
       totalTarjeta: 0,
       totalTransferencia: 0,
+      totalFiado: 0,
       numeroVentas: 0,
       totalIngresos: 0,
       totalRetiros: 0,

@@ -31,9 +31,7 @@ export class CategoriaSyncHandler implements SyncOperationHandler {
     } catch (err: unknown) {
       if (err instanceof HttpErrorResponse && err.status === 409) {
         const cats = await firstValueFrom(this.catalogos.getCategorias());
-        const encontrada = cats.find(
-          (c) => (c.nombre || '').toLowerCase() === (payload.nombre || '').toLowerCase(),
-        );
+        const encontrada = cats.find((c) => (c.nombre || '').toLowerCase() === (payload.nombre || '').toLowerCase());
         if (encontrada) {
           catReal = encontrada;
         } else {

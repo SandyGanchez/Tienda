@@ -19,8 +19,7 @@ export class AuthInterceptor implements HttpInterceptor {
 
   intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
     const esApiLocal =
-      req.url.startsWith(this.apiBaseUrl) ||
-      (!req.url.startsWith('http://') && !req.url.startsWith('https://'));
+      req.url.startsWith(this.apiBaseUrl) || (!req.url.startsWith('http://') && !req.url.startsWith('https://'));
     if (!esApiLocal) {
       return next.handle(req);
     }
@@ -35,7 +34,7 @@ export class AuthInterceptor implements HttpInterceptor {
       ? null
       : esFlujoCliente
         ? this.clienteAuth.token
-        : (this.auth.token || this.clienteAuth.token);
+        : this.auth.token || this.clienteAuth.token;
     const tokenValido = rawToken && !rawToken.startsWith('offline-token-') ? rawToken : null;
     const autenticada = tokenValido ? req.clone({ setHeaders: { Authorization: `Bearer ${tokenValido}` } }) : req;
     return next.handle(autenticada).pipe(

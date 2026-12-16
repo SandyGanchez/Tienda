@@ -113,11 +113,26 @@
           </div>
         </div>
 
+        <!-- ACCESO BIOMÉTRICO (ANDROID) -->
+        <ion-button
+          *ngIf="puedeUsarBiometria"
+          expand="block"
+          fill="outline"
+          class="biometric-button"
+          [disabled]="autenticando"
+          (click)="ingresarBiometrico()"
+        >
+          <span slot="start" class="material-symbols-outlined biometric-icon">fingerprint</span>
+          <span>Desbloquear con datos biométricos</span>
+        </ion-button>
+
         <!-- LOGIN -->
         <ion-button expand="block" class="login-primary" [disabled]="autenticando" (click)="ingresar()">
           <span> {{ autenticando ? 'Iniciando sesión...' : 'Iniciar sesión' }} </span>
 
-          <span *ngIf="!autenticando" slot="end" class="material-symbols-outlined text-lg leading-none">arrow_forward</span>
+          <span *ngIf="!autenticando" slot="end" class="material-symbols-outlined text-lg leading-none"
+            >arrow_forward</span
+          >
         </ion-button>
 
         <!-- DIVISOR -->

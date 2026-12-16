@@ -5,6 +5,9 @@ import {
 } from '../../../src/modules/productos/productos.service';
 import { productoRepository } from '../../../src/db/repositories/producto.repository';
 import { catalogoRepository } from '../../../src/db/repositories/catalogo.repository';
+import { pedidoRepository } from '../../../src/db/repositories/pedido.repository';
+import { mermaRepository } from '../../../src/db/repositories/merma.repository';
+import { ventaRepository } from '../../../src/db/repositories/venta.repository';
 import { storageService } from '../../../src/services/storage.service';
 
 describe('ProductosService', () => {
@@ -13,11 +16,20 @@ describe('ProductosService', () => {
   });
 
   describe('validarProducto y eliminarUploadControlado', () => {
-    it('eliminarUploadControlado maneja null, s3 y rutas locales', () => {
+    it('eliminarUploadControlado maneja null, s3 y rutas locales', async () => {
+      const eliminarSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue(undefined);
+
       expect(() => eliminarUploadControlado(null)).not.toThrow();
       expect(() => eliminarUploadControlado('https://bucket.s3.amazonaws.com/test.jpg')).not.toThrow();
       expect(() => eliminarUploadControlado('/otra/ruta/foto.jpg')).not.toThrow();
       expect(() => eliminarUploadControlado('/uploads/productos/foto.jpg')).not.toThrow();
+
+      await Promise.resolve();
+      expect(eliminarSpy).toHaveBeenCalledWith(
+        'https://bucket.s3.amazonaws.com/test.jpg',
+        expect.any(String),
+        '/uploads/productos/',
+      );
     });
 
     it('debe validar un producto completo correctamente', () => {
@@ -282,18 +294,50 @@ describe('ProductosService', () => {
       expect(res?.imagen).toBe('https://s3/productos/nueva.jpg');
     });
 
-    it('eliminar debe rechazar no encontrado o eliminar con éxito', async () => {
+    it('eliminar debe rechazar no encontrado o con existencias/ventas/mermas', async () => {
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce(null);
       await expect(productosService.eliminar(5)).rejects.toMatchObject({ status: 404 });
 
-      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValue({
+      // Rechazar si tiene existencias > 0
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({
         idPro: 5,
-        nombre: 'Producto Con Ventas',
+        nombre: 'Producto con stock',
+        existencia: 10,
+      } as any);
+      await expect(productosService.eliminar(5)).rejects.toMatchObject({ status: 409 });
+
+      // Rechazar si tiene mermas asociadas
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({
+        idPro: 5,
+        nombre: 'Producto con merma',
+        existencia: 0,
+      } as any);
+      jest.spyOn(mermaRepository, 'listMermas').mockResolvedValueOnce([{ idPro: 5 } as any]);
+      await expect(productosService.eliminar(5)).rejects.toMatchObject({ status: 409 });
+
+      // Rechazar si tiene ventas asociadas
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({
+        idPro: 5,
+        nombre: 'Producto con venta',
+        existencia: 0,
+      } as any);
+      jest.spyOn(mermaRepository, 'listMermas').mockResolvedValueOnce([]);
+      jest.spyOn(ventaRepository, 'listVentas').mockResolvedValueOnce([{ detalles: [{ idPro: 5 }] } as any]);
+      await expect(productosService.eliminar(5)).rejects.toMatchObject({ status: 409 });
+
+      // Eliminar con éxito si no tiene existencias ni movimientos
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({
+        idPro: 5,
+        nombre: 'Producto sin movimientos',
+        existencia: 0,
         imagen: '/uploads/productos/foto.jpg',
       } as any);
-
+      jest.spyOn(mermaRepository, 'listMermas').mockResolvedValueOnce([]);
+      jest.spyOn(ventaRepository, 'listVentas').mockResolvedValueOnce([]);
+      jest.spyOn(pedidoRepository, 'listPedidosAdmin').mockResolvedValueOnce([]);
       jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue(undefined as any);
-      jest.spyOn(productoRepository, 'deleteProducto').mockResolvedValue(undefined as any);
+      jest.spyOn(productoRepository, 'deleteProducto').mockResolvedValue(true as any);
+
       const res = await productosService.eliminar(5);
       expect(res.message).toBe('Producto eliminado correctamente');
     });

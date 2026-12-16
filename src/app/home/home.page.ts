@@ -24,7 +24,7 @@ export class HomePage implements OnInit {
   sucursales: Sucursal[] = [];
   sucursalActual: Sucursal | null = null;
   cargando = true;
-  
+
   private readonly api = inject(ProductosService);
   private readonly catalogosApi = inject(CatalogosService);
   private readonly sqlite = inject(SqliteService);
@@ -40,9 +40,7 @@ export class HomePage implements OnInit {
   get totalStockBajo(): number {
     return this.productos.filter(
       (producto) =>
-        producto.stockMinimo !== null &&
-        producto.existencia !== null &&
-        producto.existencia <= producto.stockMinimo,
+        producto.stockMinimo !== null && producto.existencia !== null && producto.existencia <= producto.stockMinimo,
     ).length;
   }
 
@@ -50,9 +48,7 @@ export class HomePage implements OnInit {
     return this.productos
       .filter(
         (producto) =>
-          producto.stockMinimo !== null &&
-          producto.existencia !== null &&
-          producto.existencia <= producto.stockMinimo,
+          producto.stockMinimo !== null && producto.existencia !== null && producto.existencia <= producto.stockMinimo,
       )
       .slice(0, 6);
   }
@@ -63,7 +59,13 @@ export class HomePage implements OnInit {
     if (typeof marcaRaw === 'string' && marcaRaw.trim()) {
       return marcaRaw.trim();
     }
-    if (marcaRaw && typeof marcaRaw === 'object' && marcaRaw.nombre && typeof marcaRaw.nombre === 'string' && marcaRaw.nombre.trim()) {
+    if (
+      marcaRaw &&
+      typeof marcaRaw === 'object' &&
+      marcaRaw.nombre &&
+      typeof marcaRaw.nombre === 'string' &&
+      marcaRaw.nombre.trim()
+    ) {
       return marcaRaw.nombre.trim();
     }
     const idMarca = marcaRaw?.id || producto.idMarca;

@@ -84,7 +84,15 @@ describe('CartStorageService (Single Responsibility Principle)', () => {
 
   it('debe limpiar los datos del localStorage', () => {
     service.guardar([
-      { id: 'p-1', nombre: 'Prod 1', precioMostrado: 10, cantidad: 1, stockConocido: 5, imagen: null, presentacion: null },
+      {
+        id: 'p-1',
+        nombre: 'Prod 1',
+        precioMostrado: 10,
+        cantidad: 1,
+        stockConocido: 5,
+        imagen: null,
+        presentacion: null,
+      },
     ]);
     expect(service.leer().length).toBe(1);
 

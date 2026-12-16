@@ -46,7 +46,7 @@ export class SqliteSyncQueueRepository {
 
   async actualizarCola(
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error: string | null = null,
   ): Promise<void> {
     if (!this.disponible) return;
@@ -54,10 +54,16 @@ export class SqliteSyncQueueRepository {
     await db.run('UPDATE cola_sync SET estado=?,error=? WHERE uuid=?', [estado, error, uuid]);
   }
 
+  async actualizarPayloadCola(uuid: string, payload: unknown): Promise<void> {
+    if (!this.disponible) return;
+    const db = await this.dbService.getDB();
+    await db.run('UPDATE cola_sync SET payload=? WHERE uuid=?', [JSON.stringify(payload), uuid]);
+  }
+
   async marcarEntidadSync(
     tipo: string,
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error: string | null = null,
   ): Promise<void> {
     if (!this.disponible) return;

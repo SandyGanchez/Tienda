@@ -34,6 +34,10 @@ export const rechazarPedidoSchema = z.object({
   motivo: z.string().trim().min(3, { message: 'El motivo debe tener entre 3 y 255 caracteres' }).max(255),
 });
 
+export const cancelarPedidoAdminSchema = z.object({
+  motivo: z.string().trim().min(3, { message: 'El motivo debe tener entre 3 y 255 caracteres' }).max(255).optional(),
+});
+
 export const cambiarEstadoOperativoSchema = z.object({
   estadoActual: z.string().trim().min(1),
   estadoNuevo: z.string().trim().min(1),

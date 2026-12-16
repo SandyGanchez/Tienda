@@ -50,7 +50,4 @@ export interface ProductoExternalLookup {
 }
 
 export interface ProductosOperations
-  extends ProductoReader,
-    ProductoWriter,
-    ProductoMediaHandler,
-    ProductoExternalLookup {}
+  extends ProductoReader, ProductoWriter, ProductoMediaHandler, ProductoExternalLookup {}

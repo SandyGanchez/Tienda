@@ -6,6 +6,7 @@ export interface ResumenCajaLocal {
   totalEfectivo: number;
   totalTarjeta: number;
   totalTransferencia: number;
+  totalFiado: number;
   totalIngresos: number;
   totalRetiros: number;
   numeroVentas: number;
@@ -168,6 +169,7 @@ export class SqliteCajaRepository {
         totalEfectivo: 0,
         totalTarjeta: 0,
         totalTransferencia: 0,
+        totalFiado: 0,
         totalIngresos: 0,
         totalRetiros: 0,
         numeroVentas: 0,
@@ -175,7 +177,7 @@ export class SqliteCajaRepository {
     }
     const db = await this.dbService.getDB();
     const v = await db.query(
-      `SELECT COALESCE(SUM(totalLocal),0) totalVentas,COALESCE(SUM(CASE WHEN metodoPago='EFECTIVO' THEN totalLocal ELSE 0 END),0) totalEfectivo,COALESCE(SUM(CASE WHEN metodoPago='TARJETA' THEN totalLocal ELSE 0 END),0) totalTarjeta,COALESCE(SUM(CASE WHEN metodoPago='TRANSFERENCIA' THEN totalLocal ELSE 0 END),0) totalTransferencia,COUNT(*) numeroVentas FROM ventas_local WHERE uuidSesionCaja=?`,
+      `SELECT COALESCE(SUM(totalLocal),0) totalVentas,COALESCE(SUM(CASE WHEN metodoPago='EFECTIVO' THEN totalLocal ELSE 0 END),0) totalEfectivo,COALESCE(SUM(CASE WHEN metodoPago='TARJETA' THEN totalLocal ELSE 0 END),0) totalTarjeta,COALESCE(SUM(CASE WHEN metodoPago='TRANSFERENCIA' THEN totalLocal ELSE 0 END),0) totalTransferencia,COALESCE(SUM(CASE WHEN metodoPago='FIADO' THEN totalLocal ELSE 0 END),0) totalFiado,COUNT(*) numeroVentas FROM ventas_local WHERE uuidSesionCaja=? AND estadoSync != 'DESCARTADA'`,
       [uuidSesionCaja],
     );
     const m = await db.query(

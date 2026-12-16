@@ -64,6 +64,7 @@ export class VentaRepository {
     cambio?: number;
     metodoPago?: string;
     uuidVenta?: string;
+    forzarVenta?: boolean;
     items: Array<{
       idPro: number;
       cantidad: number;
@@ -136,6 +137,7 @@ export class VentaRepository {
       origen: 'POS',
       fechaVenta: now,
       detalles,
+      ...(data.forzarVenta ? { ventaForzada: true } : {}),
     };
 
     const totalVenta = Number(Number(data.totalVenta || 0).toFixed(2));
@@ -156,6 +158,9 @@ export class VentaRepository {
     } else if (metodoPago === 'TRANSFERENCIA') {
       updateCajaExpr += ', totalTransferencia :montoTrans';
       exprCajaValues[':montoTrans'] = totalVenta;
+    } else if (metodoPago === 'FIADO') {
+      updateCajaExpr += ', totalFiado :montoFiado';
+      exprCajaValues[':montoFiado'] = totalVenta;
     }
 
     // Construir Transacción Atómica
@@ -189,7 +194,9 @@ export class VentaRepository {
           TableName: TABLE_NAME,
           Key: Keys.producto(data.idSuc, item.idPro),
           UpdateExpression: 'ADD existenciaPro :negCant',
-          ConditionExpression: 'attribute_exists(PK) AND existenciaPro >= :cant',
+          ConditionExpression: data.forzarVenta
+            ? 'attribute_exists(PK)'
+            : 'attribute_exists(PK) AND existenciaPro >= :cant',
           ExpressionAttributeValues: {
             ':negCant': -item.cantidad,
             ':cant': item.cantidad,
@@ -275,7 +282,7 @@ export class VentaRepository {
     return ventaItem;
   }
 
-  async listVentas(idSuc = 1, options?: { idSesionCaja?: number }): Promise<VentaEntity[]> {
+  async listVentas(idSuc = 1, options?: { idSesionCaja?: number; limit?: number }): Promise<VentaEntity[]> {
     if (options?.idSesionCaja) {
       const res = await docClient.send(
         new QueryCommand({
@@ -286,6 +293,7 @@ export class VentaRepository {
             ':sesionKey': `SESION#${options.idSesionCaja}#VENTAS`,
           },
           ScanIndexForward: false,
+          ...(options?.limit ? { Limit: options.limit } : {}),
         }),
       );
       return (res.Items || []) as VentaEntity[];
@@ -301,6 +309,7 @@ export class VentaRepository {
         },
         ScanIndexForward: false,
         ConsistentRead: true,
+        ...(options?.limit ? { Limit: options.limit } : {}),
       }),
     );
     return (res.Items || []) as VentaEntity[];
@@ -351,17 +360,61 @@ export class VentaRepository {
           },
         },
       },
-      ...venta.detalles.map((item) => ({
-        Update: {
-          TableName: TABLE_NAME,
-          Key: Keys.producto(idSuc, item.idPro),
-          UpdateExpression: 'ADD existenciaPro :cant',
-          ExpressionAttributeValues: {
-            ':cant': item.cantidad,
+      ...venta.detalles
+        .filter((item) => Number(item.idPro || 0) > 0)
+        .map((item) => ({
+          Update: {
+            TableName: TABLE_NAME,
+            Key: Keys.producto(idSuc, item.idPro),
+            UpdateExpression: 'ADD existenciaPro :cant',
+            ExpressionAttributeValues: {
+              ':cant': item.cantidad,
+            },
+          },
+        })),
+    ];
+
+    const metodo = (venta.metodoPago || 'EFECTIVO').toUpperCase();
+    if (metodo === 'FIADO' && venta.idCliente) {
+      const idMov = await getNextSequence('movimientoCuenta', 1);
+      const totalVentaNum = Number(Number(venta.totalVenta || 0).toFixed(2));
+      transactItems.push(
+        {
+          Update: {
+            TableName: TABLE_NAME,
+            Key: Keys.cliente(venta.idCliente),
+            UpdateExpression: 'SET saldoDeudor = if_not_exists(saldoDeudor, :cero) - :monto, ultimoAbono = :ahora',
+            ExpressionAttributeValues: {
+              ':monto': totalVentaNum,
+              ':cero': 0,
+              ':ahora': ahora,
+            },
           },
         },
-      })),
-    ];
+        {
+          Put: {
+            TableName: TABLE_NAME,
+            Item: {
+              ...Keys.movimientoCuenta(venta.idCliente, idMov),
+              GSI1PK: `SUC#${idSuc}#FIADOS`,
+              GSI1SK: `${ahora}#MOV#${idMov}`,
+              idMov,
+              idCliente: venta.idCliente,
+              clienteNombre: (venta as any).clienteNombre || 'Cliente',
+              idSuc,
+              idEmp,
+              tipo: 'ABONO',
+              monto: totalVentaNum,
+              idVenta,
+              concepto: `Cancelación de compra a crédito - Folio #${idVenta}`,
+              fechaHora: ahora,
+              fecha: ahora.slice(0, 10),
+              createdAt: ahora,
+            },
+          },
+        },
+      );
+    }
 
     if (venta.idSesionCaja && venta.totalVenta) {
       const totalVentaNeg = -Number(Number(venta.totalVenta || 0).toFixed(2));
@@ -382,6 +435,9 @@ export class VentaRepository {
       } else if (metodo === 'TRANSFERENCIA') {
         updateCancelExpr += ', totalTransferencia :negTrans';
         cancelValues[':negTrans'] = totalVentaNeg;
+      } else if (metodo === 'FIADO') {
+        updateCancelExpr += ', totalFiado :negFiado';
+        cancelValues[':negFiado'] = totalVentaNeg;
       }
 
       transactItems.push({

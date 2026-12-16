@@ -36,6 +36,8 @@ export const crearVentaSchema = z
     items: z.array(itemVentaSchema).default([]),
     nota: z.string().max(500).optional().nullable(),
     montoNota: z.union([z.number(), z.string()]).optional().nullable(),
+    forzarVenta: z.boolean().optional(),
+    permitirSobregiro: z.boolean().optional(),
   })
   .refine((data) => (Array.isArray(data.items) && data.items.length > 0) || Number(data.montoNota || 0) > 0, {
     message: 'La venta debe contener al menos un producto o un importe adicional',

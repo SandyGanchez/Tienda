@@ -42,6 +42,7 @@ describe('PedidosService Complete Branch Coverage', () => {
       estadoEmp: true,
       contrasenaHash: 'hash',
     } as any);
+    jest.spyOn(pedidoRepository, 'getPedidoByUuid').mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -132,8 +133,35 @@ describe('PedidosService Complete Branch Coverage', () => {
       expect(suc).toBe(1);
     });
 
-    it('liberarPedidosExpirados es no-op', async () => {
-      await expect(pedidosService.liberarPedidosExpirados(1)).resolves.toBeUndefined();
+    it('liberarPedidosExpirados libera pedidos vencidos de cliente y admin', async () => {
+      const mockPedidos = [
+        {
+          idPedido: 101,
+          idCliente: 1,
+          estado: 'PENDIENTE_PAGO',
+          fechaLimitePago: new Date(Date.now() - 3600000).toISOString(),
+        },
+        {
+          idPedido: 102,
+          idCliente: 1,
+          estado: 'RECHAZADO',
+          fechaLimitePago: new Date(Date.now() - 1800000).toISOString(),
+        },
+        {
+          idPedido: 103,
+          idCliente: 1,
+          estado: 'PENDIENTE_PAGO',
+          fechaLimitePago: new Date(Date.now() + 3600000).toISOString(),
+        },
+      ];
+      jest.spyOn(pedidoRepository, 'listPedidosCliente').mockResolvedValue(mockPedidos as any);
+      const expirarSpy = jest.spyOn(pedidoRepository, 'expirarPedido').mockResolvedValue({} as any);
+
+      await pedidosService.liberarPedidosExpirados(1);
+
+      expect(expirarSpy).toHaveBeenCalledWith(1, 101);
+      expect(expirarSpy).toHaveBeenCalledWith(1, 102);
+      expect(expirarSpy).not.toHaveBeenCalledWith(1, 103);
     });
   });
 
@@ -247,16 +275,32 @@ describe('PedidosService Complete Branch Coverage', () => {
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce(null);
       await expect(pedidosService.cancelarPedidoCliente(1, 1)).rejects.toMatchObject({ status: 404 });
 
-      // Con comprobante adjunto
+      // Estado no cancelable (ya pagado)
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
         idPedido: 1,
         idCliente: 1,
-        estado: 'PENDIENTE_PAGO',
-        comprobanteRuta: 'comprobante.jpg',
+        estado: 'PAGADO',
       } as any);
       await expect(pedidosService.cancelarPedidoCliente(1, 1)).rejects.toMatchObject({ status: 409 });
 
-      // Éxito cancelando
+      // Éxito cancelando con comprobante adjunto
+      jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
+        idPedido: 1,
+        idCliente: 1,
+        estado: 'EN_REVISION',
+        comprobanteRuta: 'comprobantes/test.jpg',
+      } as any);
+      jest.spyOn(pedidoRepository, 'cancelarPedido').mockResolvedValueOnce({ idPedido: 1, estado: 'CANCELADO' } as any);
+      const eliminarSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValueOnce();
+      jest
+        .spyOn(pedidosService, 'obtenerPedidoSeguro')
+        .mockResolvedValueOnce({ id: 'enc1', estado: 'CANCELADO' } as any);
+
+      const canceladoConComprobante = await pedidosService.cancelarPedidoCliente(1, 1);
+      expect(canceladoConComprobante?.estado).toBe('CANCELADO');
+      expect(eliminarSpy).toHaveBeenCalledWith('comprobantes/test.jpg', expect.any(String), '');
+
+      // Éxito cancelando sin comprobante
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
         idPedido: 1,
         idCliente: 1,
@@ -269,6 +313,41 @@ describe('PedidosService Complete Branch Coverage', () => {
 
       const cancelado = await pedidosService.cancelarPedidoCliente(1, 1);
       expect(cancelado?.estado).toBe('CANCELADO');
+    });
+
+    it('cancelarPedidoAdmin valida estados y cancela pedido liberando comprobante', async () => {
+      // Pedido no válido
+      await expect(pedidosService.cancelarPedidoAdmin(0, 1, 1)).rejects.toMatchObject({ status: 400 });
+
+      // Pedido no encontrado
+      jest.spyOn(pedidoRepository, 'listPedidosAdmin').mockResolvedValueOnce([]);
+      await expect(pedidosService.cancelarPedidoAdmin(99, 1, 1)).rejects.toMatchObject({ status: 404 });
+
+      // Estado no cancelable (PAGADO)
+      jest
+        .spyOn(pedidoRepository, 'listPedidosAdmin')
+        .mockResolvedValueOnce([{ idPedido: 1, idCliente: 1, idSuc: 1, estado: 'PAGADO' } as any]);
+      await expect(pedidosService.cancelarPedidoAdmin(1, 1, 1)).rejects.toMatchObject({ status: 409 });
+
+      // Cancelación exitosa
+      jest.spyOn(pedidoRepository, 'listPedidosAdmin').mockResolvedValueOnce([
+        {
+          idPedido: 1,
+          idCliente: 1,
+          idSuc: 1,
+          estado: 'EN_REVISION',
+          comprobanteRuta: 'comprobantes/fake.jpg',
+        } as any,
+      ]);
+      jest.spyOn(pedidoRepository, 'cancelarPedido').mockResolvedValueOnce({ idPedido: 1, estado: 'CANCELADO' } as any);
+      const eliminarSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValueOnce();
+      jest
+        .spyOn(pedidosService, 'obtenerPedidoAdmin')
+        .mockResolvedValueOnce({ id: 'enc1', estado: 'CANCELADO' } as any);
+
+      const res = await pedidosService.cancelarPedidoAdmin(1, 1, 1, 'Comprobante inválido o falso');
+      expect(res?.estado).toBe('CANCELADO');
+      expect(eliminarSpy).toHaveBeenCalledWith('comprobantes/fake.jpg', expect.any(String), '');
     });
 
     it('presignComprobante valida estados permitidos', async () => {

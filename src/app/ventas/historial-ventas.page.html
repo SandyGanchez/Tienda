@@ -727,7 +727,9 @@
             </div>
 
             <!-- Desglose por Método de Pago -->
-            <div class="py-3 grid grid-cols-3 gap-2 text-xs font-sans border-b border-surface-variant/20">
+            <div
+              class="py-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-sans border-b border-surface-variant/20"
+            >
               <div class="bg-surface-container-low rounded-xl p-2.5 text-center">
                 <span class="text-outline text-[11px] block">Efectivo</span>
                 <strong class="text-on-surface text-sm font-semibold">{{ c.totalEfectivo | currency:'MXN' }}</strong>
@@ -740,6 +742,12 @@
                 <span class="text-outline text-[11px] block">Transferencia</span>
                 <strong class="text-on-surface text-sm font-semibold"
                   >{{ c.totalTransferencia | currency:'MXN' }}</strong
+                >
+              </div>
+              <div class="bg-surface-container-low rounded-xl p-2.5 text-center">
+                <span class="text-outline text-[11px] block">Crédito (Fiado)</span>
+                <strong class="text-on-surface text-sm font-semibold"
+                  >{{ (c.totalFiado || 0) | currency:'MXN' }}</strong
                 >
               </div>
             </div>

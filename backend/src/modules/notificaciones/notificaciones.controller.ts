@@ -70,10 +70,11 @@ export class NotificacionesController {
         return;
       }
 
+      const urlDestino = tipoUsuario === 'CLIENTE' ? '/catalogo' : '/pedidos-online';
       const payload = {
         titulo: '🔔 Notificación de Prueba DonaPaty',
         cuerpo: '¡Las notificaciones push están configuradas y funcionando correctamente!',
-        data: { url: '/catalogo', fecha: new Date().toISOString() },
+        data: { url: urlDestino, fecha: new Date().toISOString() },
       };
 
       const resultado =

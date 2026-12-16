@@ -121,16 +121,20 @@ export class SqliteService implements SqliteFullOperations {
 
   actualizarCola(
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error: string | null = null,
   ): Promise<void> {
     return this.syncQueueRepo.actualizarCola(uuid, estado, error);
   }
 
+  actualizarPayloadCola(uuid: string, payload: unknown): Promise<void> {
+    return this.syncQueueRepo.actualizarPayloadCola(uuid, payload);
+  }
+
   marcarEntidadSync(
     tipo: string,
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error: string | null = null,
   ): Promise<void> {
     return this.syncQueueRepo.marcarEntidadSync(tipo, uuid, estado, error);

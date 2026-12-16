@@ -61,6 +61,7 @@ export class CajaService implements ICajaService {
     let totalEfectivo = 0;
     let totalTarjeta = 0;
     let totalTransferencia = 0;
+    let totalFiado = 0;
     for (const v of ventas) {
       if (v.estadoVenta === 'CANCELADA') continue;
       const tot = Number(v.totalVenta || (v as any).total || 0);
@@ -68,6 +69,7 @@ export class CajaService implements ICajaService {
       if (v.metodoPago === 'EFECTIVO') totalEfectivo += tot;
       else if (v.metodoPago === 'TARJETA') totalTarjeta += tot;
       else if (v.metodoPago === 'TRANSFERENCIA') totalTransferencia += tot;
+      else if (v.metodoPago === 'FIADO') totalFiado += tot;
     }
 
     let totalIngresos = 0;
@@ -83,6 +85,7 @@ export class CajaService implements ICajaService {
     const totalEfectivoFinal = Math.max(Number(caja.totalEfectivo || 0), totalEfectivo);
     const totalTarjetaFinal = Math.max(Number(caja.totalTarjeta || 0), totalTarjeta);
     const totalTransferenciaFinal = Math.max(Number(caja.totalTransferencia || 0), totalTransferencia);
+    const totalFiadoFinal = Math.max(Number(caja.totalFiado || 0), totalFiado);
     const totalIngresosFinal = Math.max(Number(caja.totalIngresos || 0), totalIngresos);
     const totalRetirosFinal = Math.max(Number(caja.totalRetiros || 0), totalRetiros);
     const numeroVentasFinal = Math.max(
@@ -99,6 +102,7 @@ export class CajaService implements ICajaService {
       totalEfectivo: Number(totalEfectivoFinal.toFixed(2)),
       totalTarjeta: Number(totalTarjetaFinal.toFixed(2)),
       totalTransferencia: Number(totalTransferenciaFinal.toFixed(2)),
+      totalFiado: Number(totalFiadoFinal.toFixed(2)),
       numeroVentas: numeroVentasFinal,
       totalIngresos: Number(totalIngresosFinal.toFixed(2)),
       totalRetiros: Number(totalRetirosFinal.toFixed(2)),

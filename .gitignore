@@ -121,4 +121,8 @@ stitch-designs/
 
 # Backups
 backups/
-/backups/
+/backups/
+
+# Reportes locales generados (no forman parte del producto)
+/reporte-areas-de-mejora.pdf
+/scripts/generar-reporte-mejoras.js

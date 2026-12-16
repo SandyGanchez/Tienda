@@ -27,6 +27,7 @@ export class MermasService implements IMermasService {
       motivo: string;
       idProv?: string | number | null;
       estado?: 'APLICADO' | 'PENDIENTE_REPOSICION' | 'DEVUELTO_PROVEEDOR';
+      forzarMerma?: boolean;
     },
   ): Promise<any> {
     const idPro = idValido(data.idPro);
@@ -45,7 +46,8 @@ export class MermasService implements IMermasService {
       throw errorFuncional('El producto no existe en el catálogo', 404);
     }
 
-    if (producto.existenciaPro < cantidad) {
+    const forzar = Boolean((data as any).forzarMerma);
+    if (!forzar && producto.existenciaPro < cantidad) {
       throw errorFuncional(
         `Existencias insuficientes para merma de "${producto.nombrePro}". Existencia actual: ${producto.existenciaPro}, solicitada: ${cantidad}`,
         400,
@@ -76,6 +78,7 @@ export class MermasService implements IMermasService {
       idProv: idProv || null,
       proveedorNombre: null,
       estado,
+      forzarMerma: forzar,
     });
 
     return normalizarMerma(nuevaMerma);

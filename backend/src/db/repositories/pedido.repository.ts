@@ -167,7 +167,7 @@ export class PedidoRepository {
     return (res.Items || []) as PedidoClienteEntity[];
   }
 
-  async listPedidosAdmin(idSuc = 1): Promise<PedidoClienteEntity[]> {
+  async listPedidosAdmin(idSuc = 1, options?: { limit?: number }): Promise<PedidoClienteEntity[]> {
     const res = await docClient.send(
       new QueryCommand({
         TableName: TABLE_NAME,
@@ -177,6 +177,7 @@ export class PedidoRepository {
           ':sucKey': `SUC#${idSuc}#PEDIDOS`,
         },
         ScanIndexForward: false,
+        ...(options?.limit ? { Limit: options.limit } : {}),
       }),
     );
     return (res.Items || []) as PedidoClienteEntity[];
@@ -266,7 +267,12 @@ export class PedidoRepository {
     return updated;
   }
 
-  async cancelarPedido(idCliente: number, idPedido: number): Promise<PedidoClienteEntity | null> {
+  async cancelarPedido(
+    idCliente: number,
+    idPedido: number,
+    idEmp?: number,
+    motivo?: string,
+  ): Promise<PedidoClienteEntity | null> {
     const existing = await this.getPedidoById(idCliente, idPedido);
     if (!existing) return null;
     if (existing.estado === 'CANCELADO') return existing;
@@ -276,6 +282,8 @@ export class PedidoRepository {
       ...existing,
       estado: 'CANCELADO',
       fechaActualizacion: now,
+      ...(motivo ? { motivoCancelacion: motivo, motivoRechazo: motivo } : {}),
+      ...(idEmp ? { idEmpCancela: idEmp } : {}),
     };
 
     const transactItems: any[] = [
@@ -288,10 +296,13 @@ export class PedidoRepository {
             GSI1SK: `CANCELADO#${existing.fechaCreacion}`,
             ...updated,
           },
-          ConditionExpression: 'attribute_exists(PK) AND (estado = :pendiente OR estado = :revision)',
+          ConditionExpression:
+            'attribute_exists(PK) AND (estado = :pendiente OR estado = :pendienteOld OR estado = :revision OR estado = :rechazado)',
           ExpressionAttributeValues: {
             ':pendiente': 'PENDIENTE_PAGO',
-            ':revision': 'REVISION_COMPROBANTE',
+            ':pendienteOld': 'PENDIENTE',
+            ':revision': 'EN_REVISION',
+            ':rechazado': 'RECHAZADO',
           },
         },
       },
@@ -357,10 +368,12 @@ export class PedidoRepository {
             GSI1SK: `RECHAZADO#${existing.fechaCreacion}`,
             ...updated,
           },
-          ConditionExpression: 'attribute_exists(PK) AND (estado = :revision OR estado = :pendiente)',
+          ConditionExpression:
+            'attribute_exists(PK) AND (estado = :revision OR estado = :pendiente OR estado = :pendienteOld)',
           ExpressionAttributeValues: {
-            ':revision': 'REVISION_COMPROBANTE',
+            ':revision': 'EN_REVISION',
             ':pendiente': 'PENDIENTE_PAGO',
+            ':pendienteOld': 'PENDIENTE',
           },
         }),
       );
@@ -410,10 +423,13 @@ export class PedidoRepository {
             GSI1SK: `PAGADO#${existing.fechaCreacion}`,
             ...updated,
           },
-          ConditionExpression: 'attribute_exists(PK) AND (estado = :revision OR estado = :pendiente)',
+          ConditionExpression:
+            'attribute_exists(PK) AND (estado = :enRevision OR estado = :revision OR estado = :pendiente OR estado = :pendienteOld)',
           ExpressionAttributeValues: {
+            ':enRevision': 'EN_REVISION',
             ':revision': 'REVISION_COMPROBANTE',
             ':pendiente': 'PENDIENTE_PAGO',
+            ':pendienteOld': 'PENDIENTE',
           },
         },
       },
@@ -471,7 +487,7 @@ export class PedidoRepository {
   async expirarPedido(idCliente: number, idPedido: number): Promise<PedidoClienteEntity | null> {
     const existing = await this.getPedidoById(idCliente, idPedido);
     if (!existing) return null;
-    if (existing.estado !== 'PENDIENTE_PAGO') return existing;
+    if (existing.estado !== 'PENDIENTE_PAGO' && existing.estado !== 'RECHAZADO') return existing;
 
     const now = new Date().toISOString();
     const updated: PedidoClienteEntity = {
@@ -490,9 +506,10 @@ export class PedidoRepository {
             GSI1SK: `EXPIRADO#${existing.fechaCreacion}`,
             ...updated,
           },
-          ConditionExpression: 'attribute_exists(PK) AND estado = :pendiente',
+          ConditionExpression: 'attribute_exists(PK) AND (estado = :pendiente OR estado = :rechazado)',
           ExpressionAttributeValues: {
             ':pendiente': 'PENDIENTE_PAGO',
+            ':rechazado': 'RECHAZADO',
           },
         },
       },

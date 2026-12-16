@@ -20,6 +20,7 @@ export const registrarMermaSchema = z.object({
     .max(500, { message: 'El motivo no puede superar 500 caracteres' }),
   idProv: z.union([z.number(), z.string()]).optional().nullable(),
   estado: z.enum(['APLICADO', 'PENDIENTE_REPOSICION', 'DEVUELTO_PROVEEDOR']).optional(),
+  forzarMerma: z.boolean().optional(),
 });
 
 export const actualizarEstadoMermaSchema = z.object({

@@ -36,6 +36,3 @@ export class GoogleIdentityService {
     return (error as SocialLoginError | undefined)?.code === 'USER_CANCELLED';
   }
 }
-
-
-

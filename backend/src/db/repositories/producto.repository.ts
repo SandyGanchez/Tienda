@@ -77,7 +77,7 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
       items = items.filter((p) => p.activoPro !== false);
     }
 
-    return items.sort((a, b) => a.nombrePro.localeCompare(b.nombrePro));
+    return items.sort((a, b) => (a.nombrePro || '').localeCompare(b.nombrePro || ''));
   }
 
   async getProductoById(idPro: number, idSuc = 1): Promise<ProductoEntity | null> {

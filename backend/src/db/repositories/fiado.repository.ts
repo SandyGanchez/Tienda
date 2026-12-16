@@ -204,7 +204,7 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
           Update: {
             TableName: TABLE_NAME,
             Key: Keys.sesionCaja(data.idSuc, data.idSesionCaja),
-            UpdateExpression: 'ADD totalIngresos :monto, totalEfectivo :monto',
+            UpdateExpression: 'ADD totalIngresos :monto',
             ExpressionAttributeValues: {
               ':monto': monto,
             },

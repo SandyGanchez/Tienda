@@ -8,6 +8,7 @@ export function normalizarCaja(caja: any) {
     'totalEfectivo',
     'totalTarjeta',
     'totalTransferencia',
+    'totalFiado',
     'totalIngresos',
     'totalRetiros',
     'efectivoEsperado',

@@ -43,7 +43,8 @@ export interface ProductoSincronizable {
 }
 
 export interface Producto
-  extends ProductoIdentidad,
+  extends
+    ProductoIdentidad,
     ProductoPrecios,
     ProductoStock,
     ProductoCodigos,

@@ -505,6 +505,36 @@
 }
 
 /* =========================================================
+   BOTÓN BIOMÉTRICO (ANDROID)
+========================================================= */
+
+.biometric-button {
+  height: 52px;
+  margin: 0 0 10px 0;
+
+  --background: #fff4f8;
+  --background-hover: #fae4ee;
+  --background-activated: #f5d4e4;
+
+  --color: #8b3a62;
+  --border-color: #e5b3cb;
+  --border-width: 1.5px;
+  --border-style: solid;
+  --border-radius: 17px;
+
+  --box-shadow: 0 4px 14px rgba(139, 58, 98, 0.08);
+
+  font-weight: 700;
+  font-size: 14px;
+  text-transform: none;
+
+  .biometric-icon {
+    margin-right: 8px;
+    font-size: 22px;
+  }
+}
+
+/* =========================================================
    BOTÓN PRINCIPAL
 ========================================================= */
 

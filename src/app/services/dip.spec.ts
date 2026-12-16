@@ -24,10 +24,7 @@ describe('Dependency Inversion Principle (DIP) - Injection Tokens', () => {
       const memoryDriver = new MemoryStorageDriver();
 
       TestBed.configureTestingModule({
-        providers: [
-          CartStorageService,
-          { provide: STORAGE_DRIVER, useValue: memoryDriver },
-        ],
+        providers: [CartStorageService, { provide: STORAGE_DRIVER, useValue: memoryDriver }],
       });
 
       const cartStorage = TestBed.inject(CartStorageService);

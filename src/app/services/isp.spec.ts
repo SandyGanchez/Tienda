@@ -2,7 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CatalogosService } from './catalogos.service';
-import { MarcaCatalogReader, MarcaCatalogWriter, CategoriaCatalogReader, CategoriaCatalogWriter } from './catalogos.interface';
+import {
+  MarcaCatalogReader,
+  MarcaCatalogWriter,
+  CategoriaCatalogReader,
+  CategoriaCatalogWriter,
+} from './catalogos.interface';
 import { ProductosService } from './productos.service';
 import { ProductoReader, ProductoWriter, ProductoMediaHandler, ProductoExternalLookup } from './productos.interface';
 import { SqliteService } from './sqlite.service';
@@ -19,13 +24,7 @@ import { Producto, ProductoIdentidad, ProductoPrecios, ProductoStock } from '../
 describe('Interface Segregation Principle (ISP) - Segregated Client Interfaces', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        CatalogosService,
-        ProductosService,
-        SqliteService,
-      ],
+      providers: [provideHttpClient(), provideHttpClientTesting(), CatalogosService, ProductosService, SqliteService],
     });
   });
 

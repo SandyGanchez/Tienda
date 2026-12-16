@@ -188,6 +188,22 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   cerrando = false;
 
   /* =========================================
+     CONFLICTOS DE SINCRONIZACIÓN
+  ========================================= */
+
+  mostrarModalConflictos = false;
+
+  conflictosLista: Array<{
+    id: string;
+    tipo: string;
+    uuid: string;
+    payloadParsed: any;
+    error: string | null;
+  }> = [];
+
+  procesandoConflictoUuid: string | null = null;
+
+  /* =========================================
      FORMATOS DE ESCÁNER
   ========================================= */
 
@@ -206,6 +222,19 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     void this.iniciar();
+    this.precargarModuloEscaner();
+  }
+
+  private precargarModuloEscaner(): void {
+    if (Capacitor.getPlatform() === 'android') {
+      BarcodeScanner.isGoogleBarcodeScannerModuleAvailable()
+        .then(({ available }) => {
+          if (!available) {
+            void BarcodeScanner.installGoogleBarcodeScannerModule().catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   ionViewWillEnter(): void {
@@ -670,100 +699,177 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this.leyendoCodigo = true;
-
     await this.scanFeedback.preparar();
 
     try {
-      if (!Capacitor.isNativePlatform()) {
-        const soporte = await BarcodeScanner.isSupported().catch(() => ({ supported: false }));
-        if (!soporte.supported) {
-          try {
-            const foto = await Camera.getPhoto({
-              source: CameraSource.Camera,
-              resultType: CameraResultType.Uri,
-              quality: 85,
-              webUseInput: false,
-            });
-            const preview = foto.webPath || foto.path;
-            if (preview && typeof (window as any).BarcodeDetector !== 'undefined') {
-              const img = new Image();
-              img.src = preview;
-              await new Promise((res, rej) => {
-                img.onload = res;
-                img.onerror = rej;
-              });
-              const detector = new (window as any).BarcodeDetector();
-              const detectados = await detector.detect(img);
-              if (detectados.length > 0 && detectados[0].rawValue) {
-                await this.scanFeedback.feedbackLecturaCorrecta();
-                this.busqueda = detectados[0].rawValue.trim();
-                this.agregarDesdeEntrada();
-                return;
-              }
-            }
-            await this.feedback(
-              'Cámara utilizada. Escribe el código en la barra de búsqueda si no se autodetectó.',
-              'warning',
-            );
-            return;
-          } catch (camError: unknown) {
-            const mensaje = camError instanceof Error ? camError.message.toLowerCase() : '';
-            if (mensaje.includes('cancel')) return;
-            await this.feedback('Cámara no disponible en este navegador. Puedes escribir el código.', 'warning');
-            return;
-          }
-        }
+      if (Capacitor.isNativePlatform()) {
+        await this.escanearNativo();
+      } else {
+        await this.escanearWeb();
       }
-
-      const soporte = await BarcodeScanner.isSupported();
-
-      if (!soporte.supported) {
-        throw new Error();
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+      if (!msg.includes('cancel')) {
+        console.warn('Error al usar escáner:', error);
+        await this.feedback('No se pudo usar la cámara. Puedes escribir el código.', 'danger');
       }
-
-      if (Capacitor.getPlatform() === 'android') {
-        try {
-          const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
-          if (!available) {
-            await BarcodeScanner.installGoogleBarcodeScannerModule();
-          }
-        } catch {
-          // Continuar normalmente
-        }
-      }
-
-      const permisos = await BarcodeScanner.checkPermissions();
-
-      const estado = permisos.camera === 'granted' ? permisos : await BarcodeScanner.requestPermissions();
-
-      if (estado.camera !== 'granted') {
-        await this.feedback('Necesitas permitir acceso a la cámara.', 'warning');
-
-        return;
-      }
-
-      const lectura = await BarcodeScanner.scan({
-        formats: this.formatos,
-
-        autoZoom: true,
-      });
-
-      const codigo = lectura.barcodes[0]?.rawValue?.trim();
-
-      if (codigo) {
-        await this.scanFeedback.feedbackLecturaCorrecta();
-
-        this.busqueda = codigo;
-
-        this.agregarDesdeEntrada();
-      }
-    } catch {
-      await this.feedback('No se pudo usar la cámara. Puedes escribir el código.', 'danger');
     } finally {
       this.leyendoCodigo = false;
-
       this.enfocar();
     }
+  }
+
+  private async escanearNativo(): Promise<void> {
+    const soporte = await BarcodeScanner.isSupported().catch(() => ({ supported: false }));
+    let moduloListo = soporte.supported;
+
+    if (soporte.supported && Capacitor.getPlatform() === 'android') {
+      try {
+        const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+        if (!available) {
+          void BarcodeScanner.installGoogleBarcodeScannerModule().catch(() => {});
+          moduloListo = false;
+        }
+      } catch {
+        moduloListo = false;
+      }
+    }
+
+    if (moduloListo) {
+      try {
+        const lectura = await BarcodeScanner.scan({
+          formats: this.formatos,
+          autoZoom: true,
+        });
+
+        const codigo = lectura.barcodes[0]?.rawValue?.trim();
+        if (codigo) {
+          await this.scanFeedback.feedbackLecturaCorrecta();
+          this.busqueda = codigo;
+          this.agregarDesdeEntrada();
+        }
+        return;
+      } catch (scanError: unknown) {
+        const msg = scanError instanceof Error ? scanError.message.toLowerCase() : String(scanError).toLowerCase();
+        if (msg.includes('cancel')) {
+          return;
+        }
+        console.warn('Fallo BarcodeScanner.scan, recurriendo a cámara con foto:', scanError);
+      }
+    }
+
+    // Fallback nativo: Abrir la cámara directamente para tomar una foto y decodificar con ML Kit local
+    await this.escanearConFotoNativa();
+  }
+
+  private async escanearConFotoNativa(): Promise<void> {
+    try {
+      const permisos = await Camera.checkPermissions().catch(() => ({ camera: 'prompt' }));
+      if (permisos.camera !== 'granted') {
+        const estado = await Camera.requestPermissions({ permissions: ['camera'] }).catch(() => ({ camera: 'denied' }));
+        if (estado.camera !== 'granted') {
+          await this.feedback('Necesitas permitir acceso a la cámara.', 'warning');
+          return;
+        }
+      }
+
+      const foto = await Camera.getPhoto({
+        source: CameraSource.Camera,
+        resultType: CameraResultType.Uri,
+        quality: 90,
+        allowEditing: false,
+        saveToGallery: false,
+        correctOrientation: true,
+      });
+
+      let ruta = foto.path || foto.webPath;
+      if (!ruta) return;
+      if (ruta.startsWith('/') && !ruta.startsWith('file://') && !ruta.startsWith('content://')) {
+        ruta = `file://${ruta}`;
+      }
+
+      const resultado = await BarcodeScanner.readBarcodesFromImage({
+        path: ruta,
+        formats: this.formatos,
+      }).catch(() => null);
+
+      const codigo = resultado?.barcodes?.[0]?.rawValue?.trim();
+      if (codigo) {
+        await this.scanFeedback.feedbackLecturaCorrecta();
+        this.busqueda = codigo;
+        this.agregarDesdeEntrada();
+      } else {
+        await this.feedback(
+          'Foto capturada. Si el código no se autodetectó, puedes escribirlo manualmente.',
+          'warning',
+        );
+      }
+    } catch (camError: unknown) {
+      const msg = camError instanceof Error ? camError.message.toLowerCase() : String(camError).toLowerCase();
+      if (msg.includes('cancel')) return;
+      throw camError;
+    }
+  }
+
+  private async escanearWeb(): Promise<void> {
+    try {
+      const foto = await Camera.getPhoto({
+        source: CameraSource.Camera,
+        resultType: CameraResultType.Uri,
+        quality: 85,
+        webUseInput: true,
+      });
+
+      const preview = foto.webPath || foto.path;
+      if (preview) {
+        await this.decodificarFotoWeb(preview);
+      }
+    } catch (camError: unknown) {
+      const msg = camError instanceof Error ? camError.message.toLowerCase() : String(camError).toLowerCase();
+      if (msg.includes('cancel')) return;
+
+      // Fallback a selector de archivo de cámara web directo
+      this.abrirInputCamaraWeb();
+    }
+  }
+
+  private abrirInputCamaraWeb(): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.capture = 'environment';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const preview = URL.createObjectURL(file);
+      await this.decodificarFotoWeb(preview);
+      URL.revokeObjectURL(preview);
+    };
+    input.click();
+  }
+
+  private async decodificarFotoWeb(imageSrc: string): Promise<void> {
+    if (typeof (window as any).BarcodeDetector !== 'undefined') {
+      try {
+        const img = new Image();
+        img.src = imageSrc;
+        await new Promise((res, rej) => {
+          img.onload = res;
+          img.onerror = rej;
+        });
+        const detector = new (window as any).BarcodeDetector();
+        const detectados = await detector.detect(img);
+        if (detectados.length > 0 && detectados[0].rawValue) {
+          await this.scanFeedback.feedbackLecturaCorrecta();
+          this.busqueda = detectados[0].rawValue.trim();
+          this.agregarDesdeEntrada();
+          return;
+        }
+      } catch (e) {
+        console.warn('Fallo detección de código en web:', e);
+      }
+    }
+    await this.feedback('Foto capturada. Puedes escribir o confirmar el código en la barra de búsqueda.', 'warning');
   }
 
   /* =========================================
@@ -1412,6 +1518,87 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   }
 
   /* =========================================
+     CONFLICTOS DE SINCRONIZACIÓN
+  ========================================= */
+
+  async abrirModalConflictos(): Promise<void> {
+    await this.cargarConflictos();
+    this.mostrarModalConflictos = true;
+  }
+
+  async cargarConflictos(): Promise<void> {
+    if (!this.sqlite.disponible) return;
+    const raw = await this.sync.obtenerConflictos();
+    this.conflictosLista = raw.map((item) => {
+      let payloadParsed: any = {};
+      try {
+        payloadParsed = JSON.parse(item.payload);
+      } catch {
+        payloadParsed = {};
+      }
+      return {
+        id: item.id,
+        tipo: item.tipo,
+        uuid: item.uuid,
+        payloadParsed,
+        error: item.error,
+      };
+    });
+  }
+
+  async forzarConflicto(uuid: string): Promise<void> {
+    const confirmado = await this.dialog.confirm({
+      title: 'Autorizar sobregiro de inventario',
+      message:
+        '¿Deseas forzar la sincronización de esta venta? El inventario en el servidor quedará registrado con sobregiro autorizado y la venta se sumará a los reportes y arqueo de caja.',
+      type: 'warning',
+      confirmText: 'Forzar sincronización',
+      cancelText: 'Cancelar',
+    });
+    if (!confirmado) return;
+
+    this.procesandoConflictoUuid = uuid;
+    try {
+      await this.sync.forzarConflicto(uuid);
+      await this.feedback('Venta reenviada con sobregiro autorizado.', 'success');
+      await this.cargarConflictos();
+      if (this.conflictosLista.length === 0) {
+        this.mostrarModalConflictos = false;
+      }
+    } catch (err) {
+      await this.error(err, 'No fue posible forzar la venta.');
+    } finally {
+      this.procesandoConflictoUuid = null;
+    }
+  }
+
+  async descartarConflicto(uuid: string): Promise<void> {
+    const confirmado = await this.dialog.confirm({
+      title: 'Descartar venta en conflicto',
+      message:
+        'La venta local se marcará como descartada y no se contabilizará en el arqueo ni en el servidor. ¿Deseas continuar?',
+      type: 'danger',
+      confirmText: 'Descartar venta',
+      cancelText: 'Cancelar',
+    });
+    if (!confirmado) return;
+
+    this.procesandoConflictoUuid = uuid;
+    try {
+      await this.sync.descartarConflicto(uuid, 'Descartada manualmente por el cajero/administrador');
+      await this.feedback('Venta descartada correctamente.', 'warning');
+      await this.cargarConflictos();
+      if (this.conflictosLista.length === 0) {
+        this.mostrarModalConflictos = false;
+      }
+    } catch (err) {
+      await this.error(err, 'No fue posible descartar la venta.');
+    } finally {
+      this.procesandoConflictoUuid = null;
+    }
+  }
+
+  /* =========================================
      IMÁGENES
   ========================================= */
 
@@ -1535,5 +1722,9 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       style: 'currency',
       currency: 'MXN',
     }).format(Number(valor));
+  }
+
+  trackByProducto(index: number, producto: any): string | number {
+    return producto?.uuid || producto?.id || index;
   }
 }

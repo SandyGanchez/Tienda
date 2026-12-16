@@ -306,6 +306,21 @@ export class PedidosController {
     res.json(pedido);
   }
 
+  async cancelarPedidoAdmin(req: Request, res: Response): Promise<void> {
+    const idPedido = idValido(req.params.id);
+    if (!idPedido) {
+      res.status(400).json({ message: 'El pedido no es válido.' });
+      return;
+    }
+    const idSuc = idValido(req.empleado?.idSuc);
+    if (!idSuc || !req.empleado) {
+      res.status(401).json({ message: 'Sesión no válida' });
+      return;
+    }
+    const pedido = await this.service.cancelarPedidoAdmin(idPedido, idSuc, req.empleado.idEmp, req.body?.motivo);
+    res.json(pedido);
+  }
+
   async aprobarPedidoAdmin(req: Request, res: Response): Promise<void> {
     const idPedido = idValido(req.params.id);
     if (!idPedido) {

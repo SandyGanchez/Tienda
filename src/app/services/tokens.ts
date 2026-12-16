@@ -46,7 +46,10 @@ export const PRODUCTOS_SERVICE = new InjectionToken<ProductosOperations>('PRODUC
   factory: () => inject(ProductosService),
 });
 
-export const CATALOGOS_SERVICE = new InjectionToken<MarcaCatalogService & CategoriaCatalogService>('CATALOGOS_SERVICE', {
-  providedIn: 'root',
-  factory: () => inject(CatalogosService),
-});
+export const CATALOGOS_SERVICE = new InjectionToken<MarcaCatalogService & CategoriaCatalogService>(
+  'CATALOGOS_SERVICE',
+  {
+    providedIn: 'root',
+    factory: () => inject(CatalogosService),
+  },
+);

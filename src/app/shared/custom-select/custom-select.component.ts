@@ -4,6 +4,7 @@ import {
   EventEmitter,
   forwardRef,
   HostListener,
+  inject,
   Input,
   OnChanges,
   Output,
@@ -53,7 +54,7 @@ export class CustomSelectComponent implements ControlValueAccessor, OnChanges {
   private onChange: (value: any) => void = () => {};
   private onTouched: () => void = () => {};
 
-  constructor(private readonly elementRef: ElementRef) {}
+  private readonly elementRef = inject(ElementRef);
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['options'] || changes['valueKey'] || changes['labelKey']) {

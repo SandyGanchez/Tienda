@@ -9,13 +9,7 @@ import { MarcasPage } from './marcas.page';
 import { SharedModule } from '../shared/shared.module';
 
 @NgModule({
-  imports: [
-    CommonModule,
-    FormsModule,
-    IonicModule,
-    MarcasPageRoutingModule,
-    SharedModule
-  ],
-  declarations: [MarcasPage]
+  imports: [CommonModule, FormsModule, IonicModule, MarcasPageRoutingModule, SharedModule],
+  declarations: [MarcasPage],
 })
 export class MarcasPageModule {}

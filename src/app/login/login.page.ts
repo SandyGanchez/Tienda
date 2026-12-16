@@ -7,6 +7,7 @@ import { environment } from '../../environments/environment';
 import { SucursalService } from '../services/sucursal.service';
 import { AuthService } from '../services/auth.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
+import { BiometricService } from '../services/biometric.service';
 
 interface TiendaPublica {
   nombreSuc: string | null;
@@ -34,20 +35,59 @@ export class LoginPage implements OnInit {
   private readonly toast = inject(ToastController);
   private readonly route = inject(ActivatedRoute);
   private readonly imagenes = inject(SucursalService);
+  readonly biometric = inject(BiometricService);
 
-  ngOnInit(): void {
-    if (this.auth.estaAutenticado()) {
-      void this.irSegunRol();
-      return;
+  async ngOnInit(): Promise<void> {
+    await this.biometric.inicializar();
+
+    // Si el usuario ya está autenticado y no tiene biometría habilitada (o en entorno web), redirigir
+    if (
+      (this.auth.estaAutenticado() || this.clienteAuth.estaAutenticado()) &&
+      (!this.biometric.disponible || !this.biometric.habilitado)
+    ) {
+      if (this.auth.estaAutenticado()) {
+        void this.irSegunRol();
+        return;
+      }
+      if (this.clienteAuth.estaAutenticado()) {
+        void this.router.navigateByUrl(this.returnUrlCliente(), { replaceUrl: true });
+        return;
+      }
     }
-    if (this.clienteAuth.estaAutenticado()) {
-      void this.router.navigateByUrl(this.returnUrlCliente(), { replaceUrl: true });
-      return;
-    }
+
     this.http.get<TiendaPublica[]>(`${environment.API_BASE_URL}/public/tienda`).subscribe({
       next: (tiendas) => (this.tienda = tiendas.length === 1 ? tiendas[0] : null),
       error: () => undefined,
     });
+  }
+
+  get puedeUsarBiometria(): boolean {
+    return (
+      this.biometric.disponible &&
+      this.biometric.habilitado &&
+      (this.auth.estaAutenticado() || this.clienteAuth.estaAutenticado())
+    );
+  }
+
+  async ingresarBiometrico(): Promise<void> {
+    if (this.autenticando) return;
+    this.autenticando = true;
+    try {
+      const res = await this.biometric.autenticar('Confirma tu identidad para acceder.');
+      if (res.exito) {
+        if (this.auth.estaAutenticado()) {
+          await this.irSegunRol();
+        } else if (this.clienteAuth.estaAutenticado()) {
+          await this.router.navigateByUrl(this.returnUrlCliente(), { replaceUrl: true });
+        } else {
+          await this.feedback('No hay sesión disponible en el dispositivo.', 'warning');
+        }
+      } else if (!res.cancelado) {
+        await this.feedback(res.error || 'No fue posible validar tus datos biométricos.');
+      }
+    } finally {
+      this.autenticando = false;
+    }
   }
   get nombreTienda(): string {
     return this.tienda?.nombreSuc?.trim() || 'Mi tienda';
@@ -109,12 +149,37 @@ export class LoginPage implements OnInit {
   }
 
   private async irSegunRol(): Promise<void> {
+    const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+    const permitidasAdmin = [
+      '/home',
+      '/pedidos-online',
+      '/cajero',
+      '/ventas',
+      '/caja',
+      '/productos',
+      '/mermas',
+      '/fiados',
+      '/categorias',
+      '/marcas',
+      '/empleados',
+      '/configuracion',
+    ];
+
+    if (returnUrl) {
+      const esValida = permitidasAdmin.includes(returnUrl) || /^\/pedidos-online\/[\w-]+$/.test(returnUrl);
+      if (esValida && this.auth.tieneRol('ADMINISTRADOR')) {
+        await this.router.navigateByUrl(returnUrl, { replaceUrl: true });
+        return;
+      }
+    }
+
     await this.router.navigateByUrl(this.auth.tieneRol('ADMINISTRADOR') ? '/home' : '/cajero', { replaceUrl: true });
   }
+
   private returnUrlCliente(): string {
     const permitidas = ['/checkout', '/carrito', '/catalogo', '/mis-pedidos', '/perfil'];
     const solicitada = this.route.snapshot.queryParamMap.get('returnUrl') || '';
-    return permitidas.includes(solicitada) || /^\/mis-pedidos\/\d+$/.test(solicitada) ? solicitada : '/catalogo';
+    return permitidas.includes(solicitada) || /^\/mis-pedidos\/[\w-]+$/.test(solicitada) ? solicitada : '/catalogo';
   }
   private async feedback(message: string, color: string = 'danger'): Promise<void> {
     const t = await this.toast.create({

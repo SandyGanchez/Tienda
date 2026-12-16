@@ -21,6 +21,10 @@ describe('VentasService Complete Branch Coverage', () => {
     activoPro: true,
   };
 
+  beforeEach(() => {
+    jest.spyOn(ventaRepository, 'getVentaByUuid').mockResolvedValue(null);
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
   });

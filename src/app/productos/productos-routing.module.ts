@@ -6,8 +6,8 @@ import { ProductosPage } from './productos.page';
 const routes: Routes = [
   {
     path: '',
-    component: ProductosPage
-  }
+    component: ProductosPage,
+  },
 ];
 
 @NgModule({

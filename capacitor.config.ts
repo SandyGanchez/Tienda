@@ -17,7 +17,7 @@ const config: CapacitorConfig = {
   plugins: {
     CapacitorUpdater: {
       autoUpdate: false,
-      resetWhenUpdate: false
+      resetWhenUpdate: true
     },
     StatusBar: {
       style: 'LIGHT',

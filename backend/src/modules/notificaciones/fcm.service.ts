@@ -1,3 +1,4 @@
+import { env } from '../../config/env';
 import { getMessaging } from '../../config/firebase';
 import { FcmRepository } from '../../db/repositories/fcm.repository';
 
@@ -101,19 +102,36 @@ export class FcmService implements IFcmService {
 
     const envios = tokens.map(async (token) => {
       try {
+        const urlDestino = payload.data?.url || '/mis-pedidos';
+        let linkWeb: string | undefined = undefined;
+        if (urlDestino.startsWith('http://') || urlDestino.startsWith('https://')) {
+          linkWeb = urlDestino;
+        } else {
+          const clientBase = process.env.CLIENT_URL || env.CLIENT_URL || 'http://localhost:4200';
+          if (clientBase && clientBase.startsWith('http')) {
+            const baseUrl = clientBase.replace(/\/+$/, '');
+            linkWeb = `${baseUrl}${urlDestino.startsWith('/') ? '' : '/'}${urlDestino}`;
+          }
+        }
+
+        const dataPayload: Record<string, string> = {
+          url: urlDestino,
+          ...(linkWeb ? { link: linkWeb } : {}),
+          ...(payload.data || {}),
+        };
+
         await messaging.send({
           token,
           notification: {
             title: payload.titulo,
             body: payload.cuerpo,
           },
-          data: payload.data || {},
+          data: dataPayload,
           android: {
             priority: 'high',
             notification: {
               channelId: 'pedidos_channel',
               sound: 'default',
-              clickAction: payload.data?.url || '/mis-pedidos',
             },
           },
           webpush: {
@@ -122,10 +140,13 @@ export class FcmService implements IFcmService {
               body: payload.cuerpo,
               icon: '/assets/icon/favicon.png',
               badge: '/assets/icon/favicon.png',
+              data: {
+                url: urlDestino,
+                link: linkWeb || urlDestino,
+                ...(payload.data || {}),
+              },
             },
-            fcmOptions: {
-              link: payload.data?.url || '/mis-pedidos',
-            },
+            ...(linkWeb ? { fcmOptions: { link: linkWeb } } : {}),
           },
         });
         exitosos++;

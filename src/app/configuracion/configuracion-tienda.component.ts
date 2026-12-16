@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, inject, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { Capacitor } from '@capacitor/core';
 import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { Sucursal, SucursalDto } from '../models/sucursal';
@@ -250,7 +251,7 @@ export class ConfiguracionTiendaComponent implements OnChanges, OnInit {
         quality: 85,
         resultType: CameraResultType.Uri,
         source,
-        webUseInput: false,
+        webUseInput: !Capacitor.isNativePlatform(),
       });
       const preview = foto.webPath || foto.path;
       if (!preview) throw new Error('No se recibió una imagen');
@@ -267,7 +268,7 @@ export class ConfiguracionTiendaComponent implements OnChanges, OnInit {
       this.previewLogo = preview;
       this.nombreLogo = `logo.${blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
     } catch (error: unknown) {
-      const mensaje = error instanceof Error ? error.message.toLowerCase() : '';
+      const mensaje = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
       if (!mensaje.includes('cancel')) {
         this.abrirInputWebLogo(source);
       }
