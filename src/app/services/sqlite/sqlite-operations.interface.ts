@@ -1,3 +1,4 @@
+import { EmpleadoSesion } from '../../models/auth';
 import { Productos } from '../../models/productos';
 import { ProductoPos } from '../../models/venta';
 import { ResumenCajaLocal } from './sqlite-caja.repository';
@@ -15,7 +16,6 @@ import { ItemColaSync } from './sqlite-sync-queue.repository';
 export interface SqliteDatabaseLifecycle {
   readonly disponible: boolean;
   initDB(): Promise<void>;
-  hashTexto(texto: string): Promise<string>;
 }
 
 export interface SqliteProductoOperations {
@@ -108,8 +108,8 @@ export interface SqliteSyncQueueOperations {
 }
 
 export interface SqliteAuthOperations {
-  guardarUsuarioOffline(empleado: any, password?: string): Promise<void>;
-  verificarUsuarioOffline(correo: string, password: string): Promise<any | null>;
+  guardarUsuarioOffline(empleado: EmpleadoSesion, password: string): Promise<void>;
+  verificarUsuarioOffline(correo: string, password: string): Promise<EmpleadoSesion | null>;
 }
 
 export interface SqliteFullOperations

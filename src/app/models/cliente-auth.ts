@@ -12,6 +12,7 @@ export interface ClienteSesion {
 }
 
 export interface ClienteAuthSession {
+  modo: 'online';
   token: string;
   cliente: ClienteSesion;
 }

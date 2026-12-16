@@ -2,12 +2,28 @@ import { Injectable } from '@angular/core';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { Capacitor } from '@capacitor/core';
 
+export const SQLITE_DB_NAME = 'tiendaDB';
+export const SQLITE_SCHEMA_VERSION = 2;
+
+/**
+ * Decide el modo de apertura SQLCipher:
+ * - DB inexistente: se crea cifrada ('secret').
+ * - DB existente ya cifrada: se abre con la passphrase almacenada ('secret').
+ * - DB existente en claro: se migra cifrándola al abrir ('encryption').
+ */
+export function modoAperturaSqlite(existeBaseDatos: boolean, estaCifrada: boolean): 'secret' | 'encryption' {
+  if (!existeBaseDatos) return 'secret';
+  return estaCifrada ? 'secret' : 'encryption';
+}
+
 /**
  * =========================================================================
  * Single Responsibility Principle (SRP) - SQLite Database Manager
  * =========================================================================
- * Responsabilidad única: Gestionar el ciclo de vida de la conexión a la base
- * de datos SQLite nativa, creación de tablas (DDL) y ejecución de migraciones.
+ * Responsabilidad única: ciclo de vida de la conexión SQLite cifrada
+ * (SQLCipher), custodia de la passphrase en el almacén seguro del plugin
+ * (EncryptedSharedPreferences/Keystore en Android) y migraciones versionadas
+ * con PRAGMA user_version.
  */
 @Injectable({
   providedIn: 'root',
@@ -41,32 +57,75 @@ export class SqliteDatabaseService {
     if (!this.db) {
       throw new Error('SQLite no está inicializada');
     }
-
     return this.db;
   }
 
-  async hashTexto(texto: string): Promise<string> {
+  private async inicializarDB(): Promise<void> {
+    const modo = await this.prepararCifradoYModo();
+    this.db = await this.sqlite.createConnection(SQLITE_DB_NAME, true, modo, 1, false);
+    await this.db.open();
+    await this.aplicarMigraciones(this.db);
+  }
+
+  /**
+   * - Genera y guarda en el almacén seguro del plugin una passphrase aleatoria
+   *   de 256 bits si aún no existe (nunca en localStorage ni en código).
+   * - Devuelve el modo de apertura:
+   *   - 'secret': DB nueva o ya cifrada con la passphrase almacenada.
+   *   - 'encryption': DB plana existente que se migra a SQLCipher en el open.
+   */
+  private async prepararCifradoYModo(): Promise<'secret' | 'encryption'> {
+    const secreto = await this.sqlite.isSecretStored();
+    if (!secreto.result) {
+      const passphrase = this.generarPassphrase();
+      await this.sqlite.setEncryptionSecret(passphrase);
+    }
+
+    let existe = true;
+    let cifrada = false;
     try {
-      const encoder = new TextEncoder();
-      const data = encoder.encode(texto.trim());
-      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-    } catch {
-      return texto.trim();
+      const res = await this.sqlite.isDatabaseEncrypted(SQLITE_DB_NAME);
+      cifrada = Boolean(res.result);
+    } catch (error) {
+      const mensaje = error instanceof Error ? error.message : String(error);
+      if (/does not exist|no existe/i.test(mensaje)) {
+        existe = false;
+        cifrada = false;
+      } else {
+        throw error;
+      }
+    }
+
+    return modoAperturaSqlite(existe, cifrada);
+  }
+
+  private generarPassphrase(): string {
+    const subtleCrypto = globalThis.crypto;
+    if (!subtleCrypto?.getRandomValues) {
+      throw new Error('CSPRNG no disponible para generar la clave de cifrado');
+    }
+    const bytes = new Uint8Array(32);
+    subtleCrypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  private async aplicarMigraciones(db: SQLiteDBConnection): Promise<void> {
+    const res = await db.query('PRAGMA user_version');
+    const versionActual = Number((res.values?.[0] as Record<string, unknown> | undefined)?.['user_version'] ?? 0);
+
+    if (versionActual < 1) {
+      await this.migracionV1TablasBase(db);
+      await db.execute('PRAGMA user_version = 1');
+    }
+
+    if (versionActual < 2) {
+      await this.migracionV2UsuariosOfflineSeguros(db);
+      await db.execute(`PRAGMA user_version = ${SQLITE_SCHEMA_VERSION}`);
     }
   }
 
-  private async inicializarDB(): Promise<void> {
-    this.db = await this.sqlite.createConnection('tiendaDB', false, 'no-encryption', 1, false);
-    await this.db.open();
-    await this.crearTablas();
-  }
-
-  private async crearTablas(): Promise<void> {
-    const db = this.obtenerDBInicializada();
-
-    const queryProductos = `
+  private async migracionV1TablasBase(db: SQLiteDBConnection): Promise<void> {
+    await db.execute(`
       CREATE TABLE IF NOT EXISTS productos (
         idPro TEXT PRIMARY KEY,
         nombrePro TEXT,
@@ -84,12 +143,10 @@ export class SqliteDatabaseService {
         idCat TEXT,
         pendienteSync INTEGER DEFAULT 0
       );
-    `;
-
-    await db.execute(queryProductos);
+    `);
     await this.migrarProductos(db);
 
-    const queryVentas = `
+    await db.execute(`
       CREATE TABLE IF NOT EXISTS ventas (
         idVenta TEXT PRIMARY KEY AUTOINCREMENT,
         fechaVenta TEXT,
@@ -99,40 +156,23 @@ export class SqliteDatabaseService {
         idSuc TEXT,
         pendienteSync INTEGER DEFAULT 0
       );
-    `;
-
-    await db.execute(queryVentas);
-    await db.execute(
-      `CREATE TABLE IF NOT EXISTS usuarios_offline (
-        idEmp TEXT PRIMARY KEY,
-        correo TEXT UNIQUE NOT NULL,
-        contrasenaHash TEXT NOT NULL,
-        nombre TEXT NOT NULL,
-        apellidoPat TEXT,
-        apellidoMat TEXT,
-        cargo TEXT NOT NULL,
-        idSuc TEXT NOT NULL,
-        nombreSuc TEXT NOT NULL,
-        activo INTEGER DEFAULT 1
-      );`,
-    );
-    await this.sembrarAdminOffline(db);
-    await db.execute(
-      `CREATE TABLE IF NOT EXISTS marcas (
+    `);
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS marcas (
         idMarca TEXT PRIMARY KEY,
         nombreMarca TEXT NOT NULL,
         descripMarca TEXT,
         pendienteSync INTEGER DEFAULT 0
-      );`,
-    );
-    await db.execute(
-      `CREATE TABLE IF NOT EXISTS categorias (
+      );
+    `);
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS categorias (
         idCat TEXT PRIMARY KEY,
         nombreCat TEXT NOT NULL,
         descripCat TEXT,
         pendienteSync INTEGER DEFAULT 0
-      );`,
-    );
+      );
+    `);
     await db.execute(
       `CREATE TABLE IF NOT EXISTS sesiones_caja_local(uuidSesionCaja TEXT PRIMARY KEY,idSesionCaja TEXT,idEmp TEXT NOT NULL,idSuc TEXT NOT NULL,fechaHoraApertura TEXT NOT NULL,fondoInicial REAL NOT NULL,fechaHoraCierre TEXT,efectivoContado REAL,observaciones TEXT,estado TEXT NOT NULL,estadoSync TEXT NOT NULL DEFAULT 'PENDIENTE',errorSync TEXT)`,
     );
@@ -148,6 +188,34 @@ export class SqliteDatabaseService {
     await db.execute(
       `CREATE TABLE IF NOT EXISTS cola_sync(id INTEGER PRIMARY KEY AUTOINCREMENT,tipo TEXT NOT NULL,uuid TEXT NOT NULL UNIQUE,payload TEXT NOT NULL,orden INTEGER NOT NULL,estado TEXT NOT NULL DEFAULT 'PENDIENTE',error TEXT,creadoEn TEXT NOT NULL)`,
     );
+  }
+
+  /**
+   * v2: invalida credenciales offline legacy (SHA-256 sin salt / admin sembrado)
+   * y crea la tabla de credenciales con KDF PBKDF2-SHA256 + salt aleatorio.
+   * Ventas, caja, catálogo y cola_sync NO se tocan.
+   */
+  private async migracionV2UsuariosOfflineSeguros(db: SQLiteDBConnection): Promise<void> {
+    await db.execute('DROP TABLE IF EXISTS usuarios_offline');
+    await db.execute(`
+      CREATE TABLE usuarios_offline (
+        correo TEXT PRIMARY KEY,
+        idEmp TEXT NOT NULL,
+        nombre TEXT NOT NULL,
+        apellidoPat TEXT,
+        apellidoMat TEXT,
+        cargo TEXT NOT NULL CHECK (cargo IN ('ADMINISTRADOR', 'CAJERO')),
+        idSuc TEXT NOT NULL,
+        nombreSuc TEXT NOT NULL,
+        activo INTEGER NOT NULL DEFAULT 1,
+        kdfAlgoritmo TEXT NOT NULL,
+        kdfVersion INTEGER NOT NULL,
+        kdfIteraciones INTEGER NOT NULL,
+        kdfSaltHex TEXT NOT NULL,
+        kdfHashHex TEXT NOT NULL,
+        actualizadoEn TEXT NOT NULL
+      );
+    `);
   }
 
   private async migrarProductos(db: SQLiteDBConnection): Promise<void> {
@@ -168,26 +236,5 @@ export class SqliteDatabaseService {
         await db.execute(migracion.sql);
       }
     }
-  }
-
-  private async sembrarAdminOffline(db: SQLiteDBConnection): Promise<void> {
-    const hashAdmin = await this.hashTexto('admin1234');
-    await db.run(
-      `INSERT INTO usuarios_offline (
-        idEmp, correo, contrasenaHash, nombre, apellidoPat, apellidoMat, cargo, idSuc, nombreSuc, activo
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-      ON CONFLICT(correo) DO NOTHING`,
-      [
-        1,
-        'admin@tienda.com',
-        hashAdmin,
-        'Administrador Offline',
-        'Sistema',
-        null,
-        'ADMINISTRADOR',
-        1,
-        'Sucursal Central',
-      ],
-    );
   }
 }

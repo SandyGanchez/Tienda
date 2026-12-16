@@ -15,6 +15,19 @@ const config: CapacitorConfig = {
     webContentsDebuggingEnabled: true
   },
   plugins: {
+    CapacitorSQLite: {
+      androidIsEncryption: true,
+      iosIsEncryption: true,
+      androidBiometric: {
+        biometricAuth: false,
+        biometricTitle: 'Acceso a base de datos',
+        biometricSubTitle: 'Confirma tu identidad',
+      },
+      iosBiometric: {
+        biometricAuth: false,
+        biometricTitle: 'Acceso a base de datos',
+      },
+    },
     CapacitorUpdater: {
       autoUpdate: false,
       resetWhenUpdate: true

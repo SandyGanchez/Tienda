@@ -16,7 +16,7 @@ export function emitirSesionEmpleado(empleado: { id?: string | null; idEmp?: num
   if (!env.JWT_SECRET) throw new Error('JWT_SECRET no está configurado');
   const sub = String(empleado.id || empleado.idEmp);
   return jwt.sign({ sub, tipo: 'EMPLEADO' }, env.JWT_SECRET, {
-    expiresIn: '30d',
+    expiresIn: '24h',
     issuer: 'tienda-api',
   });
 }
@@ -25,7 +25,7 @@ export function emitirSesionCliente(cliente: { id?: string | null; idCliente?: n
   if (!env.JWT_SECRET) throw new Error('JWT_SECRET no está configurado');
   const sub = String(cliente.id || cliente.idCliente);
   return jwt.sign({ sub, tipo: 'CLIENTE' }, env.JWT_SECRET, {
-    expiresIn: '30d',
+    expiresIn: '7d',
     issuer: 'tienda-api',
   });
 }

@@ -1,13 +1,15 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
 import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { SucursalService } from '../services/sucursal.service';
 import { AuthService } from '../services/auth.service';
-import { ClienteAuthService } from '../services/cliente-auth.service';
 import { BiometricService } from '../services/biometric.service';
+import { ClienteAuthService } from '../services/cliente-auth.service';
+import { SucursalService } from '../services/sucursal.service';
+import { SyncService } from '../services/sync.service';
 
 interface TiendaPublica {
   nombreSuc: string | null;
@@ -27,6 +29,7 @@ export class LoginPage implements OnInit {
   mostrarPassword = false;
   autenticando = false;
   tienda: TiendaPublica | null = null;
+  haySesionGuardada = false;
   readonly googleConfigurado = Boolean(environment.GOOGLE_WEB_CLIENT_ID);
   private readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -35,10 +38,16 @@ export class LoginPage implements OnInit {
   private readonly toast = inject(ToastController);
   private readonly route = inject(ActivatedRoute);
   private readonly imagenes = inject(SucursalService);
+  private readonly syncService = inject(SyncService);
   readonly biometric = inject(BiometricService);
 
   async ngOnInit(): Promise<void> {
     await this.biometric.inicializar();
+
+    if (Capacitor.isNativePlatform()) {
+      this.haySesionGuardada =
+        (await this.auth.tieneSesionGuardada()) || (await this.clienteAuth.tieneSesionGuardada());
+    }
 
     // Si el usuario ya está autenticado y no tiene biometría habilitada (o en entorno web), redirigir
     if (
@@ -65,7 +74,7 @@ export class LoginPage implements OnInit {
     return (
       this.biometric.disponible &&
       this.biometric.habilitado &&
-      (this.auth.estaAutenticado() || this.clienteAuth.estaAutenticado())
+      (this.auth.estaAutenticado() || this.clienteAuth.estaAutenticado() || this.haySesionGuardada)
     );
   }
 
@@ -75,6 +84,11 @@ export class LoginPage implements OnInit {
     try {
       const res = await this.biometric.autenticar('Confirma tu identidad para acceder.');
       if (res.exito) {
+        if (Capacitor.isNativePlatform() && !this.auth.estaAutenticado() && !this.clienteAuth.estaAutenticado()) {
+          await Promise.all([this.auth.hidratarSesion(), this.clienteAuth.hidratarSesion()]);
+          await Promise.all([this.auth.restaurarSesion(), this.clienteAuth.restaurarSesion()]);
+        }
+        void this.syncService.reintentar();
         if (this.auth.estaAutenticado()) {
           await this.irSegunRol();
         } else if (this.clienteAuth.estaAutenticado()) {
@@ -89,9 +103,11 @@ export class LoginPage implements OnInit {
       this.autenticando = false;
     }
   }
+
   get nombreTienda(): string {
     return this.tienda?.nombreSuc?.trim() || 'Mi tienda';
   }
+
   resolverLogo(): string | null {
     return this.imagenes.resolverImagen(this.tienda?.logoSuc);
   }
@@ -104,20 +120,19 @@ export class LoginPage implements OnInit {
     this.autenticando = true;
     try {
       try {
-        const sesion = await firstValueFrom(this.auth.login(correo, this.password));
-        this.clienteAuth.limpiarSesion();
-        this.auth.guardarSesion(sesion, this.password);
+        await this.auth.iniciarSesionOnline(correo, this.password);
+        await this.clienteAuth.cerrarSesionLocal();
         this.password = '';
+        void this.syncService.reintentar();
         await this.irSegunRol();
         return;
       } catch (error: unknown) {
         const esErrorConexion =
           error instanceof HttpErrorResponse && (error.status === 0 || error.status === 504 || error.status === 503);
         if (esErrorConexion) {
-          const sesionOffline = await this.auth.loginOffline(correo, this.password);
+          const sesionOffline = await this.auth.iniciarSesionOffline(correo, this.password);
           if (sesionOffline) {
-            this.clienteAuth.limpiarSesion();
-            this.auth.guardarSesion(sesionOffline);
+            await this.clienteAuth.cerrarSesionLocal();
             this.password = '';
             await this.feedback('Sesión iniciada en modo offline.', 'warning');
             await this.irSegunRol();
@@ -138,8 +153,8 @@ export class LoginPage implements OnInit {
     this.autenticando = true;
     try {
       const sesion = await this.clienteAuth.loginGoogle();
-      this.auth.limpiarSesion();
-      this.clienteAuth.guardarSesion(sesion);
+      await this.auth.cerrarSesionLocal();
+      await this.clienteAuth.guardarSesion(sesion);
       await this.router.navigateByUrl(this.returnUrlCliente(), { replaceUrl: true });
     } catch (error: unknown) {
       if (!this.clienteAuth.esCancelacionGoogle(error)) await this.feedback(this.mensajeError(error));
@@ -181,6 +196,7 @@ export class LoginPage implements OnInit {
     const solicitada = this.route.snapshot.queryParamMap.get('returnUrl') || '';
     return permitidas.includes(solicitada) || /^\/mis-pedidos\/[\w-]+$/.test(solicitada) ? solicitada : '/catalogo';
   }
+
   private async feedback(message: string, color: string = 'danger'): Promise<void> {
     const t = await this.toast.create({
       message,
@@ -191,6 +207,7 @@ export class LoginPage implements OnInit {
     });
     await t.present();
   }
+
   private mensajeError(error: unknown): string {
     if (!(error instanceof HttpErrorResponse))
       return error instanceof Error && error.message === 'GOOGLE_NOT_CONFIGURED'

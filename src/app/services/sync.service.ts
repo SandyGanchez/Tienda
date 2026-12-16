@@ -111,14 +111,10 @@ export class SyncService {
   }
 
   async sincronizarPendientes(): Promise<void> {
-    if (this.ejecutando || !this.sqlite.disponible || !this.subject.value.conectado || !this.auth.token) return;
-
-    if (this.auth.token.startsWith('offline-token-')) {
-      const reautenticado = await this.auth.reautenticarSiEsNecesario();
-      if (!reautenticado) {
-        return;
-      }
-    }
+    if (this.ejecutando || !this.sqlite.disponible || !this.subject.value.conectado) return;
+    // La sincronización exige una sesión online vigente con JWT real.
+    // Una sesión offline no tiene token y requiere que el usuario inicie sesión online.
+    if (!this.auth.estaAutenticado() || this.auth.modo !== 'online' || !this.auth.token) return;
 
     const colaInicial = await this.sqlite.pendientesSync();
     const pendientes = colaInicial.filter((x) => x.estado === 'PENDIENTE');
