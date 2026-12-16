@@ -1,4 +1,5 @@
 import { encodeId } from '../utils/formatters';
+import { normalizarUrlArchivoPublico } from '../config/s3';
 
 export function folioPedido(idPedido: number): string {
   return `PED-${String(idPedido).padStart(6, '0')}`;
@@ -30,7 +31,7 @@ export function normalizarDetallePedido(d: any) {
     id: prodId,
     productoId: prodId,
     nombre: d.producto?.nombrePro || d.nombrePro || d.nombre || 'Producto',
-    imagen: d.producto?.imagenPro || d.imagenPro || d.imagen || null,
+    imagen: normalizarUrlArchivoPublico(d.producto?.imagenPro || d.imagenPro || d.imagen || null),
     presentacion:
       d.presentacion ?? ([d.producto?.tamanoPro, d.producto?.presentacionPro].filter(Boolean).join(' · ') || null),
     cantidad: Number(d.cantidad || 0),

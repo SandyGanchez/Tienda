@@ -16,6 +16,8 @@ process.env.AWS_REGION = 'us-east-1';
 process.env.AWS_ACCESS_KEY_ID = 'test-aws-access-key-id';
 process.env.AWS_SECRET_ACCESS_KEY = 'test-aws-secret-access-key';
 process.env.AWS_BUCKET_NAME = 'tienda-test-bucket';
+process.env.UPLOADS_CDN_URL = 'https://cdn.test.example.com';
+process.env.DYNAMODB_TABLE = 'tienda-test-table';
 
 process.env.DYNAMODB_ACCESS_KEY_ID = 'test-dynamodb-access-key-id';
 process.env.DYNAMODB_SECRET_ACCESS_KEY = 'test-dynamodb-secret-access-key';

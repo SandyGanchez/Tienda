@@ -92,6 +92,7 @@ resource "aws_lambda_function" "api" {
       GOOGLE_CLIENT_ID     = var.google_client_id
       GOOGLE_CLIENT_SECRET = var.google_client_secret
       AWS_BUCKET_NAME      = var.uploads_bucket_name
+      UPLOADS_CDN_URL      = "https://${aws_cloudfront_distribution.frontend.domain_name}"
       HASHIDS_SALT         = var.hashids_salt
       CLIENT_URL           = "https://${aws_cloudfront_distribution.frontend.domain_name}"
       FCM_CREDENTIALS_JSON = fileexists("${path.module}/../backend/src/config/fcm-credentials.json") ? file("${path.module}/../backend/src/config/fcm-credentials.json") : ""

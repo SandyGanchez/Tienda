@@ -5,8 +5,7 @@ import { environment } from '../../environments/environment';
 export class ImagenesService {
   readonly AVATAR_GENERICO = 'assets/img/default-avatar.svg';
   private readonly fallidas = new Set<string>();
-
-  private readonly S3_BASE_URL = 'https://tienda-donapaty-uploads.s3.us-east-1.amazonaws.com';
+  private readonly UPLOADS_CDN_URL = environment.UPLOADS_CDN_URL.replace(/\/+$/, '');
 
   constructor() {
     try {
@@ -21,16 +20,44 @@ export class ImagenesService {
     if (!ruta) return null;
     const url = ruta.trim();
     if (!url || this.esFallida(url)) return null;
-    if (/^https?:\/\//i.test(url)) return url;
-    if (url.startsWith('tienda/') || url.startsWith('productos/') || url.startsWith('comprobantes/')) {
-      return `${this.S3_BASE_URL}/${url}`;
-    }
-    return url.startsWith('/') ? `${environment.API_BASE_URL}${url}` : url;
+    return this.normalizarUrl(url);
   }
 
   resolverAvatar(ruta: string | null | undefined): string {
     const res = this.resolver(ruta);
     return res || this.AVATAR_GENERICO;
+  }
+
+  private normalizarUrl(valor: string): string | null {
+    // Las claves de comprobantes privados nunca se resuelven a una URL pública.
+    if (valor.startsWith('comprobantes/')) return null;
+
+    if (/^https?:\/\//i.test(valor)) {
+      try {
+        const url = new URL(valor);
+        if (/(^|\.)amazonaws\.com$/i.test(url.hostname)) {
+          const legacy = url.pathname.match(/^\/(productos|tienda)\/(.+)$/);
+          if (legacy) return `${this.UPLOADS_CDN_URL}/uploads/${legacy[1]}/${legacy[2]}`;
+          const cdnPath = url.pathname.match(/^\/uploads\/(productos|tienda)\/(.+)$/);
+          if (cdnPath) return `${this.UPLOADS_CDN_URL}/uploads/${cdnPath[1]}/${cdnPath[2]}`;
+          if (url.pathname.startsWith('/comprobantes/')) return null;
+        }
+        return valor;
+      } catch {
+        return null;
+      }
+    }
+
+    if (valor.startsWith('/uploads/productos/') || valor.startsWith('/uploads/tienda/')) {
+      return `${this.UPLOADS_CDN_URL}${valor}`;
+    }
+    if (valor.startsWith('uploads/productos/') || valor.startsWith('uploads/tienda/')) {
+      return `${this.UPLOADS_CDN_URL}/${valor}`;
+    }
+    if (valor.startsWith('productos/') || valor.startsWith('tienda/')) {
+      return `${this.UPLOADS_CDN_URL}/uploads/${valor}`;
+    }
+    return valor.startsWith('/') ? `${environment.API_BASE_URL}${valor}` : valor;
   }
 
   marcarFallida(ruta: string | null | undefined): void {

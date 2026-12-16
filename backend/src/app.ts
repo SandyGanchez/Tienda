@@ -2,7 +2,6 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env';
-import { productosUploadDir, tiendaUploadDir } from './middlewares/upload.middleware';
 import { globalErrorHandler, notFoundHandler } from './middlewares/error.middleware';
 
 // Routes
@@ -14,7 +13,6 @@ import { cajaRoutes } from './modules/caja/caja.routes';
 import { ventasRoutes } from './modules/ventas/ventas.routes';
 import { adminPedidosRoutes, clientePedidosRoutes } from './modules/pedidos/pedidos.routes';
 import { adminConfiguracionRoutes, clienteConfiguracionRoutes } from './modules/configuracion/configuracion.routes';
-import { uploadsRoutes } from './modules/uploads/uploads.routes';
 import notificacionesRoutes from './modules/notificaciones/notificaciones.routes';
 import { mermasRoutes } from './modules/mermas/mermas.routes';
 import { fiadosRoutes } from './modules/fiados/fiados.routes';
@@ -55,10 +53,8 @@ app.use(cors({ origin: validarOrigen, credentials: true }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Servir únicamente archivos estáticos públicos (productos y tienda)
-// Los comprobantes bancarios quedan excluidos de express.static
-app.use('/uploads/productos', express.static(productosUploadDir));
-app.use('/uploads/tienda', express.static(tiendaUploadDir));
+// Los archivos públicos (productos/tienda) se sirven por CloudFront OAC y los
+// comprobantes privados solo mediante URL prefirmada autenticada.
 
 // Health check
 app.get('/health', (_req, res) => {
@@ -76,7 +72,6 @@ app.use('/cliente/pedidos', clientePedidosRoutes);
 app.use('/admin/pedidos', adminPedidosRoutes);
 app.use('/configuracion', adminConfiguracionRoutes);
 app.use('/cliente', clienteConfiguracionRoutes);
-app.use('/uploads', uploadsRoutes);
 app.use('/notificaciones', notificacionesRoutes);
 app.use('/mermas', mermasRoutes);
 app.use('/fiados', fiadosRoutes);

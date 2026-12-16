@@ -1,4 +1,5 @@
 import { encodeId } from '../utils/formatters';
+import { normalizarUrlArchivoPublico } from '../config/s3';
 
 export const toProductoDto = (producto: any) => {
   if (!producto) return null;
@@ -19,7 +20,7 @@ export const toProductoDto = (producto: any) => {
     tipo: producto.tipoPro || null,
     codigoQR: producto.codigoQR || null,
     sku: producto.skuPro || null,
-    imagen: producto.imagenPro || null,
+    imagen: normalizarUrlArchivoPublico(producto.imagenPro),
     activo: Boolean(producto.activoPro),
     idMarca: encodeId(producto.idMarca || producto.marca?.idMarca || producto.marca?.id) || null,
     idCat: encodeId(producto.idCat || producto.categoria?.idCat || producto.categoria?.id) || null,
@@ -66,7 +67,7 @@ export const toProductoListDto = (producto: any) => {
         : null,
     codigoQR: producto.codigoQR || null,
     sku: producto.skuPro || null,
-    imagen: producto.imagenPro || null,
+    imagen: normalizarUrlArchivoPublico(producto.imagenPro),
     tamano: producto.tamanoPro || null,
     presentacion: producto.presentacionPro || null,
     activo: Boolean(producto.activoPro),

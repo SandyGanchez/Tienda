@@ -1,4 +1,3 @@
-import fs from 'fs';
 import { Request, Response } from 'express';
 import { productosController } from '../../../src/modules/productos/productos.controller';
 import { productosService } from '../../../src/modules/productos/productos.service';
@@ -13,9 +12,6 @@ describe('ProductosController', () => {
       status: jest.fn().mockReturnThis(),
       json: jest.fn().mockReturnThis(),
     };
-    jest.spyOn(fs, 'unlink').mockImplementation(((path: any, cb: any) => {
-      if (typeof cb === 'function') cb();
-    }) as any);
   });
 
   afterEach(() => {
@@ -60,37 +56,6 @@ describe('ProductosController', () => {
     expect(mockRes.json).toHaveBeenCalledWith({ idPro: 20 });
   });
 
-  it('subirImagenLocal validaciones, subida y captura de error', async () => {
-    mockReq.params = { id: 'invalido' };
-    mockReq.file = { path: 'path', filename: 'foto.jpg' } as any;
-    await productosController.subirImagenLocal(mockReq as Request, mockRes as Response);
-    expect(mockRes.status).toHaveBeenCalledWith(400);
-
-    mockReq.params = { id: '1' };
-    mockReq.file = undefined;
-    await productosController.subirImagenLocal(mockReq as Request, mockRes as Response);
-    expect(mockRes.status).toHaveBeenCalledWith(400);
-
-    mockReq.file = { path: 'path', filename: 'foto.jpg' } as any;
-    jest.spyOn(productosService, 'actualizarImagenLocal').mockRejectedValueOnce({ status: 404 });
-    await productosController.subirImagenLocal(mockReq as Request, mockRes as Response);
-    expect(mockRes.status).toHaveBeenCalledWith(404);
-
-    // Error en base de datos al guardar imagen
-    jest.spyOn(productosService, 'actualizarImagenLocal').mockRejectedValueOnce(new Error('DB Error'));
-    await expect(productosController.subirImagenLocal(mockReq as Request, mockRes as Response)).rejects.toThrow(
-      'DB Error',
-    );
-
-    // Éxito
-    jest
-      .spyOn(productosService, 'actualizarImagenLocal')
-      .mockResolvedValueOnce({ idPro: 1, imagenPro: '/uploads/productos/foto.jpg' } as any);
-
-    await productosController.subirImagenLocal(mockReq as Request, mockRes as Response);
-    expect(mockRes.json).toHaveBeenCalledWith({ idPro: 1, imagenPro: '/uploads/productos/foto.jpg' });
-  });
-
   it('presignImagen y confirmarImagen', async () => {
     mockReq.params = { id: 'invalido' };
     await productosController.presignImagen(mockReq as Request, mockRes as Response);
@@ -101,10 +66,17 @@ describe('ProductosController', () => {
     await productosController.presignImagen(mockReq as Request, mockRes as Response);
     expect(mockRes.status).toHaveBeenCalledWith(400);
 
-    mockReq.body = { mimeType: 'image/png', extension: 'png' };
-    jest.spyOn(productosService, 'presignImagen').mockResolvedValue({ uploadUrl: 'http://url' } as any);
+    mockReq.body = { mimeType: 'image/png', size: 1234 };
+    const presignSpy = jest
+      .spyOn(productosService, 'presignImagen')
+      .mockResolvedValue({ uploadUrl: 'http://url' } as any);
     await productosController.presignImagen(mockReq as Request, mockRes as Response);
     expect(mockRes.json).toHaveBeenCalledWith({ uploadUrl: 'http://url' });
+    expect(presignSpy).toHaveBeenCalledWith(1, 'image/png', 1234);
+
+    mockReq.body = { mimeType: 'image/png' };
+    await productosController.presignImagen(mockReq as Request, mockRes as Response);
+    expect(mockRes.status).toHaveBeenCalledWith(400);
 
     // Confirmar
     mockReq.params = { id: 'invalido' };
@@ -116,10 +88,11 @@ describe('ProductosController', () => {
     await productosController.confirmarImagen(mockReq as Request, mockRes as Response);
     expect(mockRes.status).toHaveBeenCalledWith(400);
 
-    mockReq.body = { key: 'productos/key.png' };
-    jest.spyOn(productosService, 'confirmarImagen').mockResolvedValue({ idPro: 1 } as any);
+    mockReq.body = { key: 'uploads/productos/1/foto.png' };
+    const confirmSpy = jest.spyOn(productosService, 'confirmarImagen').mockResolvedValue({ idPro: 1 } as any);
     await productosController.confirmarImagen(mockReq as Request, mockRes as Response);
     expect(mockRes.json).toHaveBeenCalledWith({ idPro: 1 });
+    expect(confirmSpy).toHaveBeenCalledWith(1, 'uploads/productos/1/foto.png');
   });
 
   it('actualizar y eliminar validaciones y llamadas', async () => {

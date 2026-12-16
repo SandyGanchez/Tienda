@@ -1,13 +1,9 @@
-import { BaseStorageDriver, LocalStorageDriver, StorageService } from '../../src/services/storage.service';
-import { PresignedUploadOptions, PresignedUploadResult } from '../../src/config/s3';
+import { ICloudStorageDriver, StorageService } from '../../src/services/storage.service';
+import { PresignedUploadOptions, PresignedUploadResult, VerificacionSubida } from '../../src/config/s3';
 
-class MemoryStorageDriver extends BaseStorageDriver {
-  readonly tipo = 'MEMORY';
-  public files = new Map<string, string>();
-
-  override puedeManejar(rutaOKey?: string | null): boolean {
-    return Boolean(rutaOKey && rutaOKey.startsWith('memory://'));
-  }
+class MemoryStorageDriver implements ICloudStorageDriver {
+  public files = new Set<string>();
+  public deleted: string[] = [];
 
   async generarPresignedUpload(opciones: PresignedUploadOptions): Promise<PresignedUploadResult> {
     const key = `${opciones.folder}/test.png`;
@@ -16,7 +12,14 @@ class MemoryStorageDriver extends BaseStorageDriver {
       key,
       publicUrl: `memory://${key}`,
       fileName: 'test.png',
+      expiresIn: 900,
+      maxBytes: 10 * 1024 * 1024,
     };
+  }
+
+  async verificarSubida(keyOUrl: string): Promise<VerificacionSubida> {
+    if (!this.files.has(keyOUrl)) throw new Error('No existe en memoria');
+    return { key: keyOUrl, mimeType: 'image/png', sizeBytes: 10 };
   }
 
   async generarPresignedDownload(key: string): Promise<string> {
@@ -25,74 +28,40 @@ class MemoryStorageDriver extends BaseStorageDriver {
 
   async eliminarObjeto(rutaOKey: string): Promise<void> {
     this.files.delete(rutaOKey);
+    this.deleted.push(rutaOKey);
   }
 }
 
-describe('Liskov Substitution Principle (LSP) - Storage Drivers', () => {
-  it('LocalStorageDriver sustituye a S3CloudStorageDriver en StorageService', async () => {
-    const localDriver = new LocalStorageDriver();
-    const service = new StorageService(localDriver);
-
-    const upload = await service.generarPresignedUpload({
-      folder: 'comprobantes',
-      mimeType: 'image/jpeg',
-      nombreArchivoOriginal: 'test.jpg',
-    });
-
-    expect(upload.uploadUrl).toContain('/uploads/local/comprobantes/');
-    expect(upload.key).toContain('comprobantes/');
-    expect(upload.publicUrl).toContain('/uploads/local/comprobantes/');
-
-    const download = await service.generarPresignedDownload(upload.key);
-    expect(download).toBe(`/uploads/local/${upload.key}`);
-
-    // Debe ejecutar eliminación sin arrojar errores
-    await expect(service.eliminarArchivo(`/uploads/local/${upload.key}`)).resolves.not.toThrow();
-  });
-
-  it('Cualquier subtipo de BaseStorageDriver (ej. MemoryStorageDriver) es sustituible', async () => {
+describe('StorageService sustitución de drivers (LSP/DIP)', () => {
+  it('cualquier implementación de ICloudStorageDriver es sustituible en StorageService', async () => {
     const memDriver = new MemoryStorageDriver();
-    memDriver.files.set('memory://test-file.png', 'binary-content');
-
-    const service = new StorageService();
-    service.setDriver(memDriver);
+    memDriver.files.add('memory://test-file.png');
+    const service = new StorageService(memDriver);
 
     const upload = await service.generarPresignedUpload({
       folder: 'productos',
       mimeType: 'image/png',
+      contentLength: 10,
+      ownerSegments: [1],
       nombreArchivoOriginal: 'test.png',
     });
 
     expect(upload.uploadUrl).toBe('memory://upload/productos/test.png');
     expect(upload.key).toBe('productos/test.png');
+    memDriver.files.add(upload.key);
+    expect((await service.verificarSubida(upload.key, { mimePermitidos: new Set(['image/png']) })).sizeBytes).toBe(10);
 
     await service.eliminarArchivo('memory://test-file.png');
     expect(memDriver.files.has('memory://test-file.png')).toBe(false);
+    expect(memDriver.deleted).toContain('memory://test-file.png');
   });
 
-  it('preserva compatibilidad con drivers tradicionales que implementen ICloudStorageDriver', async () => {
-    const legacyDriver = {
-      generarPresignedUpload: jest.fn().mockResolvedValue({
-        uploadUrl: 'https://s3.legacy/up',
-        key: 'k',
-        publicUrl: 'https://s3.legacy/pub',
-        fileName: 'k.txt',
-      }),
-      generarPresignedDownload: jest.fn().mockResolvedValue('https://s3.legacy/down'),
-      eliminarObjeto: jest.fn().mockResolvedValue(undefined),
-    };
-
+  it('setCloudDriver permite inyectar un driver personalizado', async () => {
     const service = new StorageService();
-    service.setCloudDriver(legacyDriver);
+    const driver = new MemoryStorageDriver();
+    service.setCloudDriver(driver);
 
-    const up = await service.generarPresignedUpload({
-      folder: 'tienda',
-      mimeType: 'text/plain',
-      nombreArchivoOriginal: 'doc.txt',
-    });
-    expect(up.uploadUrl).toBe('https://s3.legacy/up');
-
-    const down = await service.generarPresignedDownload('k');
-    expect(down).toBe('https://s3.legacy/down');
+    const down = await service.generarPresignedDownload('comprobantes/1/2/doc.pdf');
+    expect(down).toBe('memory://download/comprobantes/1/2/doc.pdf');
   });
 });

@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { productosController } from './productos.controller';
 import { autenticar, autorizarRoles, rolesPos } from '../../middlewares/auth.middleware';
-import { uploadImagen } from '../../middlewares/upload.middleware';
 import { validarBody } from '../../middlewares/validate.middleware';
 import { crearProductoSchema, actualizarProductoSchema } from '../../schemas/producto.schema';
 
@@ -30,13 +29,6 @@ router.post(
   soloAdmin,
   validarBody(crearProductoSchema),
   productosController.crear.bind(productosController),
-);
-router.post(
-  '/productos/:id/imagen',
-  autenticar,
-  soloAdmin,
-  uploadImagen.single('imagen'),
-  productosController.subirImagenLocal.bind(productosController),
 );
 router.post(
   '/productos/:id/presign-imagen',

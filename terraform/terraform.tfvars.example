@@ -1,3 +1,7 @@
 # terraform.tfvars.example
-google_client_id     = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"
-google_client_secret = "YOUR_GOOGLE_CLIENT_SECRET"
+# Copia este archivo a terraform.tfvars (ignorado por git) y reemplaza los secretos
+# con valores aleatorios propios. Nunca versiones terraform.tfvars.
+jwt_secret           = "CAMBIAR"
+hashids_salt         = "CAMBIAR"
+google_client_id     = "CAMBIAR.apps.googleusercontent.com"
+google_client_secret = "CAMBIAR"

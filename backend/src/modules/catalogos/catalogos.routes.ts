@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { catalogosController } from './catalogos.controller';
 import { autenticar, autorizarRoles } from '../../middlewares/auth.middleware';
-import { uploadLogo } from '../../middlewares/upload.middleware';
 
 const router = Router();
 const soloAdmin = autorizarRoles('ADMINISTRADOR');
@@ -26,13 +25,6 @@ router.get('/sucursal', autenticar, soloAdmin, catalogosController.listarSucursa
 router.get('/sucursal/:id', autenticar, soloAdmin, catalogosController.obtenerSucursal.bind(catalogosController));
 router.post('/sucursal', autenticar, soloAdmin, catalogosController.crearSucursal.bind(catalogosController));
 router.put('/sucursal/:id', autenticar, soloAdmin, catalogosController.actualizarSucursal.bind(catalogosController));
-router.post(
-  '/sucursal/:id/logo',
-  autenticar,
-  soloAdmin,
-  uploadLogo.single('logo'),
-  catalogosController.subirLogoLocal.bind(catalogosController),
-);
 router.post(
   '/sucursal/:id/presign-logo',
   autenticar,

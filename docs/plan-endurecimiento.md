@@ -1,18 +1,18 @@
 # Plan maestro por fases — Endurecimiento, refactor y evolución (Tienda Doña Paty)
 
 > Fecha: 2026-12-16
-> Estado: aprobado. **Fase 0 (respaldos verificados) y Fase 1 (línea base, lint/format, CI) completadas el 2026-12-16.** Línea base en tag `baseline-20261216` (PR #33). **Fase 2 (identidad/sesión offline/SQLite cifrado) implementada en el PR de la rama `feat/fase2-auth-segura`** — ver `docs/adr/0002-identidad-offline-y-sesion-segura.md`. **Fase 3 (APK release firmado, hardening Android y OTA firmado) implementada en la rama `feat/fase3-apk-release-ota`** — ver `docs/adr/0003-apk-release-y-ota-firmado.md` y `docs/runbook-apk-release.md`; build release v1.1.0 (build 2) compilado y verificado localmente (firma v2, no-debuggable, sin backup/cleartext), pendiente validación funcional en dispositivo real y corte operativo debug→release. Siguiente: Fase 4. Recordatorio Fase 4: rotar `JWT_SECRET` y `HASHIDS_SALT`.
+> Estado: aprobado. **Fase 0 (respaldos verificados) y Fase 1 (línea base, lint/format, CI) completadas el 2026-12-16.** Línea base en tag `baseline-20261216` (PR #33). **Fase 2 (identidad/sesión offline/SQLite cifrado) implementada en el PR de la rama `feat/fase2-auth-segura`** — ver `docs/adr/0002-identidad-offline-y-sesion-segura.md`. **Fase 3 (APK release firmado, hardening Android y OTA firmado) implementada en la rama `feat/fase3-apk-release-ota`** — ver `docs/adr/0003-apk-release-y-ota-firmado.md` y `docs/runbook-apk-release.md`; build release v1.1.0 (build 2) compilado y verificado localmente (firma v2, no-debuggable, sin backup/cleartext), pendiente validación funcional en dispositivo real y corte operativo debug→release. **Fase 4 (secretos fail-fast, uploads S3 prefirmados sin disco, bucket privado + CloudFront OAC) implementada en la rama `feat/fase4-secretos-uploads-oac`** — ver `docs/adr/0004-secretos-uploads-y-oac.md` y `docs/runbook-uploads-oac.md`; `npm run verify` verde (Jest 40 suites/317 tests), imágenes legacy copiadas 174/174 a `uploads/...` y 164/164 referencias verificadas, Terraform importado/plan revisado sin destroys (1 alta OAC, 7 updates in-place); pendiente aplicar Terraform + desplegar backend/frontend/APK en ventana coordinada y re-login general por rotación de JWT. FCM se queda local por decisión del dueño. Siguiente: Fase 5.
 > Regla de oro: ninguna fase avanza si la anterior no cumple su Definition of Done (DoD) y no existe backup verificado. Cada PR es pequeño, reversible y con tests.
 > Protección de ramas: reglas versionadas en `.github/branch-protection.json` (checks de CI, PR obligatorio, sin force-push). Pendiente de aplicar en `develop`/`main` con un token con permiso de administrador del repo; el token actual solo tiene permiso `WRITE` y GitHub responde 404 al endpoint de protección.
 
-> **RECORDATORIO FASE 4 (no olvidar):** al llegar a Fase 4, el dueño debe rotar manualmente `JWT_SECRET` y `HASHIDS_SALT` (están activos desde los defaults de `terraform/variables.tf` en el repo) y mover las credenciales FCM a SSM SecureString.
+> **RECORDATORIO FASE 4 (estado al iniciar Implementación):** el dueño ya rotó `JWT_SECRET` y `HASHIDS_SALT` en `terraform/terraform.tfvars` local (no versionado) y se eliminaron los defaults del repo; **pendiente aplicar Terraform/desplegar para que el Lambda producción deje de usar los defaults antiguos** y avisar re-login general. **Decisión del dueño (2026-12-16):** FCM se queda **local por el momento**; no se migra a SSM Parameter Store en Fase 4 (diferido).
 
 ## Decisiones cerradas con el dueño
 
 - **Bucket de frontend:** sin backup y sin versionado (es un build reproducible).
 - **Respaldo DynamoDB:** debe ser portable a una DynamoDB externa (export `DYNAMODB_JSON` + script de restauración a tabla/cuenta destino configurable).
 - **Rotación de secretos (Fase 4):** se difiere hasta Fase 4; el dueño rotará manualmente `JWT_SECRET` y `HASHIDS_SALT` (están activos desde los defaults de `terraform/variables.tf` en el repo). Dejar recordatorio en Fase 4.
-- **FCM:** mover a SSM Parameter Store SecureString (gratis) en Fase 4; no es obligatoria la rotación porque el archivo no está en git.
+- **FCM:** **actualización Fase 4 (2026-12-16):** por decisión del dueño, FCM se queda local por ahora (archivo `backend/src/config/fcm-credentials.json` o `FCM_CREDENTIALS_JSON` en Lambda); **no se migra a SSM en Fase 4**. La idea original de SSM SecureString queda diferida para una fase posterior.
 - **Uploads:** servir por CloudFront + OAC reutilizando la distribución existente (coste fijo $0). Bucket de uploads privado y gestionado en Terraform.
 - **Sucursal:** una sola sucursal por ahora. `DEFAULT_SUCURSAL_ID=1` en `.env`/Terraform/frontend; eliminar todos los `|| 1` dispersos.
 - **Pedidos expirados:** sin EventBridge. Limpieza local acotada e idempotente dentro de los flujos de pedidos.
@@ -106,7 +106,7 @@ Objetivo: copia verificada y portable de DynamoDB, de uploads y de configuració
 - **4.1 Secretos**
   - Quitar defaults de `terraform/variables.tf` (jwt, hashids, google secret) con `validation` + `sensitive`.
   - **RECORDATORIO OBLIGATORIO — ROTACIÓN MANUAL DEL DUEÑO:** `JWT_SECRET` y `HASHIDS_SALT` están activos desde los defaults del repo. En esta fase el dueño debe rotarlos manualmente en `terraform/terraform.tfvars` local (no versionado) y, si aplica, `.env` local; desplegar; avisar re-login general por invalidación de JWT; verificar que `HASHIDS_SALT` no rompa IDs ofuscados persistidos. **No olvidar pedirlo al llegar a Fase 4.**
-  - FCM: mover a **SSM Parameter Store SecureString estándar (gratis)** (`aws_ssm_parameter`), Lambda lo lee al cold start con caché, IAM `ssm:GetParameter`/`kms:Decrypt` sobre ARN/ruta exacta; eliminar `FCM_CREDENTIALS_JSON` del env de Lambda.
+  - **FCM (DIFERIDO por decisión del dueño 2026-12-16):** se queda local por el momento; no se crea `aws_ssm_parameter` ni se elimina `FCM_CREDENTIALS_JSON` del Lambda en esta fase.
   - `env.ts` fail-fast para requeridos (sin fallbacks); actualizar `.env.example` quitando Neon/Postgres/DATABASE_URL.
 - **4.2 Uploads**
   - Eliminar en producción `POST /productos/:id/imagen`, `POST /cliente/pedidos/:id/comprobante`, `multer` local y lecturas `resolverComprobantePrivado`/`sendFile` de `/tmp`.
@@ -117,7 +117,9 @@ Objetivo: copia verificada y portable de DynamoDB, de uploads y de configuració
   - `ImagenesService` usa `UPLOADS_CDN_URL` (no bucket S3 hardcodeado) y normaliza URLs antiguas guardadas en DynamoDB a CloudFront; comprobar imágenes existentes.
 - **4.4 Headers de seguridad** (se implementan con Terraform en Fase 6): CSP compatible con Angular AOT/Firebase SW/presigned PUT, HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`.
 
-**DoD:** sin secretos por defecto en repo; arranque falla sin requeridos; `jwt_secret`/`hashids_salt` rotados (responsable: dueño); FCM vía SSM; cero escrituras a disco en prod; presign valida propiedad/MIME/tamaño; imágenes por CloudFront bucket privado; comprobantes no públicos.
+**DoD:** sin secretos por defecto en repo; arranque falla sin requeridos; `jwt_secret`/`hashids_salt` rotados (responsable: dueño; valores en `terraform.tfvars` local, pendiente aplicar/desplegar para reemplazar defaults activos en Lambda); FCM queda local por decisión del dueño (SSM diferido); cero escrituras a disco en prod; presign valida propiedad/MIME/tamaño; imágenes por CloudFront bucket privado; comprobantes no públicos.
+
+> **Estado Fase 4 (implementación):** rama `feat/fase4-secretos-uploads-oac`; ver `docs/adr/0004-secretos-uploads-y-oac.md` y `docs/runbook-uploads-oac.md`. Verificado localmente: `npm run verify` verde (Jest 40 suites/317 tests + Karma 101/101 incluyendo fail-fast de env, presign firmado, ownership/HeadObject, endpoints legacy 404 y ausencia de fallback en frontend), migración aditiva de 174 imágenes legacy a `uploads/...` (0 errores) + verificación DynamoDB 164/164, prueba real S3 de PUT prefirmado (200 con Content-Length/Content-Type firmados; 403 al alterar longitud), bucket y recursos S3 importados a Terraform con plan revisado (1 alta OAC, 7 updates in-place, 0 destroys). **Pendiente operativo:** respaldar `terraform.tfvars` (ya cubierto por Fase 0/config), compilar Lambda (`npm --prefix backend run build:lambda`), aplicar Terraform y desplegar backend+frontend+APK en ventana coordinada (privatea bucket y rota JWT: avisar re-login general), y validar subidas/preflight CORS/descarga de comprobantes en navegador y dispositivo real.
 
 ---
 
@@ -146,7 +148,7 @@ Objetivo: copia verificada y portable de DynamoDB, de uploads y de configuració
   - Uploads bucket: versionado activado + lifecycle noncurrent 30 días (bajo coste, protege imágenes), SSE-S3, OAC en distribución existente.
   - CloudFront: TLS mínimo 1.2, response headers policy con CSP/HSTS/seguridad, cacheo correcto (`index.html`/`version.json` sin caché; assets con hash sí).
   - Sin WAF, sin Secrets Manager, sin KMS CMK, sin EventBridge, sin X-Ray, sin AWS Backup de pago.
-- **6.3 IAM mínimo:** DynamoDB sin `Scan`/`PartiQL*`/acciones no usadas solo tabla+índices; S3 acotado a prefijos del bucket uploads; `ssm:GetParameter` (+`kms:Decrypt` default SSM) al parámetro FCM; logs solo su grupo.
+- **6.3 IAM mínimo:** DynamoDB sin `Scan`/`PartiQL*`/acciones no usadas solo tabla+índices; S3 acotado a prefijos del bucket uploads; FCM local sin SSM por ahora (si el dueño decide migrar, `ssm:GetParameter`/`kms:Decrypt` al parámetro exacto); logs solo su grupo.
 - **6.4 Same-origin CloudFront para API (web y Capacitor):**
   - Nueva behavior `/api/*` en la distribución existente apuntando a API Gateway HTTP API. Express normaliza el prefijo `/api` (compatibilidad dual con rutas antiguas durante transición) → cero coste y sin CloudFront Function.
   - Frontend web usa base `https://<cloudfront>/api` (relativa en runtime); dev mantiene `http://192.168.1.4:3000`.

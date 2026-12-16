@@ -1,12 +1,9 @@
-import fs from 'fs';
 import {
   pedidosService,
   normalizarConfiguracionTransferencia,
   normalizarPedidoAdmin,
   normalizarPedido,
   configuracionTransferenciaPedido,
-  resolverComprobantePrivado,
-  mimeRealComprobante,
 } from '../../../src/modules/pedidos/pedidos.service';
 import { pedidoRepository } from '../../../src/db/repositories/pedido.repository';
 import { productoRepository } from '../../../src/db/repositories/producto.repository';
@@ -70,46 +67,6 @@ describe('PedidosService Complete Branch Coverage', () => {
       expect(normalizarPedido(pedido as any).id).toBeDefined();
       expect(configuracionTransferenciaPedido(pedido as any)?.banco).toBe('BBVA');
       expect(configuracionTransferenciaPedido({} as any)).toBeNull();
-    });
-
-    it('resolverComprobantePrivado y mimeRealComprobante', () => {
-      expect(resolverComprobantePrivado(null)).toBeNull();
-      expect(resolverComprobantePrivado('https://s3.amazonaws.com/test.jpg')).toBeNull();
-      expect(resolverComprobantePrivado('../test.jpg')).toBeNull();
-
-      jest.spyOn(fs, 'existsSync').mockReturnValue(true);
-      expect(resolverComprobantePrivado('archivo.jpg')).toBeDefined();
-
-      jest.spyOn(fs, 'openSync').mockReturnValue(123 as any);
-      jest.spyOn(fs, 'closeSync').mockReturnValue(undefined as any);
-
-      // JPEG
-      jest.spyOn(fs, 'readSync').mockImplementation(((fd: any, buf: Buffer) => {
-        buf.set([0xff, 0xd8, 0xff, 0xe0]);
-        return 4;
-      }) as any);
-      expect(mimeRealComprobante('archivo-dummy.jpg')).toBe('image/jpeg');
-
-      // PNG
-      jest.spyOn(fs, 'readSync').mockImplementation(((fd: any, buf: Buffer) => {
-        buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-        return 8;
-      }) as any);
-      expect(mimeRealComprobante('archivo-dummy.png')).toBe('image/png');
-
-      // PDF
-      jest.spyOn(fs, 'readSync').mockImplementation(((fd: any, buf: Buffer) => {
-        buf.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
-        return 5;
-      }) as any);
-      expect(mimeRealComprobante('archivo-dummy.pdf')).toBe('application/pdf');
-
-      // Unknown
-      jest.spyOn(fs, 'readSync').mockImplementation(((fd: any, buf: Buffer) => {
-        buf.set([0x00, 0x00, 0x00, 0x00]);
-        return 4;
-      }) as any);
-      expect(mimeRealComprobante('archivo-dummy.bin')).toBeNull();
     });
   });
 
@@ -298,7 +255,7 @@ describe('PedidosService Complete Branch Coverage', () => {
 
       const canceladoConComprobante = await pedidosService.cancelarPedidoCliente(1, 1);
       expect(canceladoConComprobante?.estado).toBe('CANCELADO');
-      expect(eliminarSpy).toHaveBeenCalledWith('comprobantes/test.jpg', expect.any(String), '');
+      expect(eliminarSpy).toHaveBeenCalledWith('comprobantes/test.jpg');
 
       // Éxito cancelando sin comprobante
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
@@ -347,35 +304,57 @@ describe('PedidosService Complete Branch Coverage', () => {
 
       const res = await pedidosService.cancelarPedidoAdmin(1, 1, 1, 'Comprobante inválido o falso');
       expect(res?.estado).toBe('CANCELADO');
-      expect(eliminarSpy).toHaveBeenCalledWith('comprobantes/fake.jpg', expect.any(String), '');
+      expect(eliminarSpy).toHaveBeenCalledWith('comprobantes/fake.jpg');
     });
 
-    it('presignComprobante valida estados permitidos', async () => {
+    it('presignComprobante valida estados, MIME y tamaño, y firma key por cliente/pedido', async () => {
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce(null);
-      await expect(pedidosService.presignComprobante(1, 1, 'image/png')).rejects.toMatchObject({ status: 404 });
+      await expect(pedidosService.presignComprobante(1, 1, 'image/png', 100)).rejects.toMatchObject({ status: 404 });
 
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
         idPedido: 1,
         idCliente: 1,
         estado: 'PAGADO',
       } as any);
-      await expect(pedidosService.presignComprobante(1, 1, 'image/png')).rejects.toMatchObject({ status: 409 });
+      await expect(pedidosService.presignComprobante(1, 1, 'image/png', 100)).rejects.toMatchObject({ status: 409 });
 
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
         idPedido: 1,
         idCliente: 1,
         estado: 'PENDIENTE_PAGO',
       } as any);
-      jest.spyOn(storageService, 'generarPresignedUpload').mockResolvedValueOnce({ uploadUrl: 'http://upload' } as any);
+      await expect(pedidosService.presignComprobante(1, 1, 'audio/mp3', 100)).rejects.toMatchObject({ status: 400 });
 
-      const pres = await pedidosService.presignComprobante(1, 1, 'image/png', 'png', 'archivo.png');
+      jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
+        idPedido: 1,
+        idCliente: 1,
+        estado: 'PENDIENTE_PAGO',
+      } as any);
+      const storageSpy = jest.spyOn(storageService, 'generarPresignedUpload').mockResolvedValueOnce({
+        uploadUrl: 'http://upload',
+        key: 'comprobantes/1/1/archivo.png',
+        fileName: 'archivo.png',
+        expiresIn: 900,
+        maxBytes: 10 * 1024 * 1024,
+      });
+      const pres = await pedidosService.presignComprobante(1, 1, 'image/png', 1024, 'archivo.png');
       expect(pres).toBeDefined();
+      expect(pres.publicUrl).toBeUndefined();
+      expect(storageSpy).toHaveBeenCalledWith({
+        folder: 'comprobantes',
+        mimeType: 'image/png',
+        contentLength: 1024,
+        ownerSegments: [1, 1],
+        nombreArchivoOriginal: 'archivo.png',
+      });
     });
 
-    it('confirmarComprobante reemplaza comprobante anterior', async () => {
+    it('confirmarComprobante valida pertenencia/HeadObject y reemplaza comprobante anterior', async () => {
       // No encontrado
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce(null);
-      await expect(pedidosService.confirmarComprobante(1, 1, 'key')).rejects.toMatchObject({ status: 404 });
+      await expect(pedidosService.confirmarComprobante(1, 1, 'comprobantes/1/1/comprobante.jpg')).rejects.toMatchObject(
+        { status: 404 },
+      );
 
       // Estado no permitido
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
@@ -383,21 +362,50 @@ describe('PedidosService Complete Branch Coverage', () => {
         idCliente: 1,
         estado: 'ENTREGADO',
       } as any);
-      await expect(pedidosService.confirmarComprobante(1, 1, 'key')).rejects.toMatchObject({ status: 409 });
+      await expect(pedidosService.confirmarComprobante(1, 1, 'comprobantes/1/1/comprobante.jpg')).rejects.toMatchObject(
+        { status: 409 },
+      );
+
+      // Key de otro cliente/pedido rechazada antes de consultar S3
+      jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
+        idPedido: 1,
+        idCliente: 1,
+        estado: 'PENDIENTE_PAGO',
+      } as any);
+      const verificarSpy = jest.spyOn(storageService, 'verificarSubida');
+      await expect(pedidosService.confirmarComprobante(1, 1, 'comprobantes/2/1/comprobante.jpg')).rejects.toMatchObject(
+        { status: 400 },
+      );
+      expect(verificarSpy).not.toHaveBeenCalled();
 
       // Éxito
       jest.spyOn(pedidoRepository, 'getPedidoById').mockResolvedValueOnce({
         idPedido: 1,
         idCliente: 1,
         estado: 'PENDIENTE_PAGO',
-        comprobanteRuta: 'comprobantes/anterior.jpg',
+        comprobanteRuta: 'comprobantes/1/1/anterior.jpg',
       } as any);
-      jest.spyOn(pedidoRepository, 'updateComprobante').mockResolvedValueOnce({ idPedido: 1 } as any);
-      jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValueOnce();
+      verificarSpy.mockResolvedValueOnce({
+        key: 'comprobantes/1/1/nuevo.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 123,
+      });
+      const updateSpy = jest.spyOn(pedidoRepository, 'updateComprobante').mockResolvedValueOnce({ idPedido: 1 } as any);
+      const eliminarSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValueOnce();
       jest.spyOn(pedidosService, 'obtenerPedidoSeguro').mockResolvedValueOnce({ id: 'enc1' } as any);
 
-      const res = await pedidosService.confirmarComprobante(1, 1, 'comprobantes/nuevo.jpg');
+      const res = await pedidosService.confirmarComprobante(1, 1, 'comprobantes/1/1/nuevo.jpg', 'archivo.jpg');
       expect(res).toBeDefined();
+      expect(updateSpy).toHaveBeenCalledWith(
+        1,
+        1,
+        expect.objectContaining({
+          comprobanteRuta: 'comprobantes/1/1/nuevo.jpg',
+          comprobanteMime: 'image/jpeg',
+          estado: 'EN_REVISION',
+        }),
+      );
+      expect(eliminarSpy).toHaveBeenCalledWith('comprobantes/1/1/anterior.jpg');
     });
   });
 

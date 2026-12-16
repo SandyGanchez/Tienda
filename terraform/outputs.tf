@@ -38,3 +38,13 @@ output "api_gateway_endpoint" {
   value       = aws_apigatewayv2_api.http_api.api_endpoint
 }
 
+output "uploads_bucket_name" {
+  description = "Bucket S3 privado de uploads (productos, tienda y comprobantes)"
+  value       = aws_s3_bucket.uploads.id
+}
+
+output "uploads_cdn_url" {
+  description = "URL base de CloudFront para archivos publicos de uploads (/uploads/productos, /uploads/tienda)"
+  value       = "https://${aws_cloudfront_distribution.frontend.domain_name}"
+}
+

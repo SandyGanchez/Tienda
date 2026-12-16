@@ -1,22 +1,8 @@
-import fs from 'fs';
 import path from 'path';
 import { Request, Response } from 'express';
-import {
-  mimeRealComprobante,
-  normalizarPedido,
-  normalizarPedidoAdmin,
-  pedidosService,
-  IPedidosService,
-  resolverComprobantePrivado,
-} from './pedidos.service';
+import { normalizarPedido, normalizarPedidoAdmin, pedidosService, IPedidosService } from './pedidos.service';
 import { idValido, texto } from '../../utils/formatters';
-import {
-  esUrlS3,
-  extraerKeyS3,
-  extensionesComprobante,
-  generarPresignedDownload,
-  limpiarNombreArchivo,
-} from '../../config/s3';
+import { extensionesComprobante } from '../../config/s3';
 
 export class PedidosController {
   constructor(private service: IPedidosService = pedidosService) {}
@@ -74,49 +60,6 @@ export class PedidosController {
     res.json(pedido);
   }
 
-  async subirComprobanteLocal(req: Request, res: Response): Promise<void> {
-    const idPedido = idValido(req.params.id);
-    if (!idPedido) {
-      if (req.file) fs.unlink(req.file.path, () => undefined);
-      res.status(400).json({ message: 'El pedido no es válido.' });
-      return;
-    }
-    if (!req.cliente) {
-      if (req.file) fs.unlink(req.file.path, () => undefined);
-      res.status(401).json({ message: 'Sesión no válida' });
-      return;
-    }
-    if (!req.file) {
-      res.status(400).json({ message: 'Selecciona un archivo para el comprobante.' });
-      return;
-    }
-
-    const mime = mimeRealComprobante(req.file.path);
-    if (!mime || !extensionesComprobante.has(mime)) {
-      fs.unlink(req.file.path, () => undefined);
-      res.status(400).json({ message: 'El archivo no tiene un formato permitido.' });
-      return;
-    }
-
-    try {
-      const pedido = await this.service.confirmarComprobante(
-        idPedido,
-        req.cliente.idCliente,
-        req.file.filename,
-        req.file.originalname,
-        mime,
-      );
-      res.json(pedido);
-    } catch (error: any) {
-      fs.unlink(req.file.path, () => undefined);
-      if (error.status) {
-        res.status(error.status).json({ message: error.message });
-        return;
-      }
-      throw error;
-    }
-  }
-
   async presignComprobante(req: Request, res: Response): Promise<void> {
     const idPedido = idValido(req.params.id);
     if (!idPedido) {
@@ -128,11 +71,10 @@ export class PedidosController {
       return;
     }
     let mimeType = texto(req.body?.mimeType).toLowerCase();
-    const extension = texto(req.body?.extension).toLowerCase();
     const filename = texto(req.body?.filename || req.body?.nombreOriginal);
 
     if (!extensionesComprobante.has(mimeType)) {
-      const ext = (extension || (filename ? path.extname(filename) : '')).toLowerCase();
+      const ext = (filename ? path.extname(filename) : '').toLowerCase();
       if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
       else if (ext === '.png') mimeType = 'image/png';
       else if (ext === '.webp') mimeType = 'image/webp';
@@ -143,15 +85,20 @@ export class PedidosController {
       res.status(400).json({ message: 'Solo se permiten imágenes JPEG, PNG, WEBP o documentos PDF.' });
       return;
     }
+    const contentLength = Number(req.body?.contentLength ?? req.body?.size);
+    if (!Number.isInteger(contentLength) || contentLength < 1) {
+      res.status(400).json({ message: 'El tamaño del archivo (size) es obligatorio.' });
+      return;
+    }
 
     const presigned = await this.service.presignComprobante(
       idPedido,
       req.cliente.idCliente,
       mimeType,
-      extension,
-      filename,
+      contentLength,
+      filename || undefined,
     );
-    res.json({ ...presigned, idPedido, expiresIn: 900 });
+    res.json({ ...presigned, idPedido });
   }
 
   async confirmarComprobante(req: Request, res: Response): Promise<void> {
@@ -166,14 +113,13 @@ export class PedidosController {
     }
     const key = texto(req.body?.key || req.body?.comprobanteUrl || req.body?.publicUrl);
     const filename = texto(req.body?.filename || req.body?.nombreOriginal);
-    const mimeType = texto(req.body?.mimeType || req.body?.mime);
 
     if (!key) {
-      res.status(400).json({ message: 'La clave o URL del comprobante es obligatoria.' });
+      res.status(400).json({ message: 'La clave del comprobante es obligatoria.' });
       return;
     }
 
-    const pedido = await this.service.confirmarComprobante(idPedido, req.cliente.idCliente, key, filename, mimeType);
+    const pedido = await this.service.confirmarComprobante(idPedido, req.cliente.idCliente, key, filename);
     res.json(pedido);
   }
 
@@ -188,7 +134,7 @@ export class PedidosController {
       return;
     }
     const pedido = await this.service.obtenerPedidoSeguro(idPedido, req.cliente.idCliente);
-    if (!pedido || !pedido.tieneComprobante) {
+    if (!pedido) {
       res.status(404).json({ message: 'Comprobante no encontrado.' });
       return;
     }
@@ -205,17 +151,7 @@ export class PedidosController {
       res.redirect(pedido.comprobanteUrl);
       return;
     }
-    const rutaFisica = resolverComprobantePrivado(pedido.comprobante?.nombre);
-    if (!rutaFisica) {
-      res.status(404).json({ message: 'Comprobante no encontrado.' });
-      return;
-    }
-    res.type(pedido.comprobante?.mime || 'application/octet-stream');
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename*=UTF-8''${encodeURIComponent(pedido.comprobante?.nombre || 'comprobante')}`,
-    );
-    res.sendFile(rutaFisica);
+    res.status(404).json({ message: 'Comprobante no encontrado.' });
   }
 
   // ADMIN
@@ -261,7 +197,7 @@ export class PedidosController {
       return;
     }
     const pedido = await this.service.obtenerPedidoAdmin(idPedido, idSuc);
-    if (!pedido || !pedido.tieneComprobante) {
+    if (!pedido) {
       res.status(404).json({ message: 'Comprobante no encontrado.' });
       return;
     }
@@ -278,17 +214,7 @@ export class PedidosController {
       res.redirect(pedido.comprobanteUrl);
       return;
     }
-    const rutaFisica = resolverComprobantePrivado(pedido.comprobante?.nombre);
-    if (!rutaFisica) {
-      res.status(404).json({ message: 'Comprobante no encontrado.' });
-      return;
-    }
-    res.type(pedido.comprobante?.mime || 'application/octet-stream');
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename*=UTF-8''${encodeURIComponent(pedido.comprobante?.nombre || 'comprobante')}`,
-    );
-    res.sendFile(rutaFisica);
+    res.status(404).json({ message: 'Comprobante no encontrado.' });
   }
 
   async rechazarPedidoAdmin(req: Request, res: Response): Promise<void> {
