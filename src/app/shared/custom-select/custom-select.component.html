@@ -23,7 +23,7 @@
     <div class="flex items-center gap-1.5 shrink-0 ml-2">
       <!-- Clear button (if clearable and has value) -->
       <span
-        *ngIf="clearable && selectedValue != null && !disabled"
+        *ngIf="clearable && selectedValue !== null && selectedValue !== undefined && !disabled"
         (click)="clearSelection($event)"
         class="material-symbols-outlined text-[16px] text-on-surface-variant/50 hover:text-error hover:bg-error/10 p-0.5 rounded-full transition-colors"
         title="Limpiar selección"

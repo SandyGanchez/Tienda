@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, ElementRef, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { ToastController, ViewWillEnter } from '@ionic/angular';
 import { environment } from '../../environments/environment';
 import { ProductoParaCarrito } from '../models/carrito';
@@ -9,6 +9,7 @@ import { ClienteAuthService } from '../services/cliente-auth.service';
 import { ImagenesService } from '../services/imagenes.service';
 
 export interface ProductoPublico extends ProductoParaCarrito {
+  uuid?: string | null;
   tipo?: string | null;
   marca?: string | { id?: string | null; nombre?: string | null } | null;
   categoria?: string | { id?: string | null; nombre?: string | null } | null;
@@ -21,13 +22,27 @@ export interface ProductoPublico extends ProductoParaCarrito {
   styleUrls: ['./catalogo.page.scss'],
   standalone: false,
 })
-export class CatalogoPage implements OnInit, ViewWillEnter {
+export class CatalogoPage implements OnInit, ViewWillEnter, OnDestroy {
   productos: ProductoPublico[] = [];
+  productosFiltrados: ProductoPublico[] = [];
+  productosVisibles: ProductoPublico[] = [];
   busqueda = '';
   categoria = 'todas';
   marca = 'todas';
   cargando = true;
   errorCarga = false;
+
+  readonly TAMANO_LOTE = 16;
+  limiteLote = 16;
+  private observer?: IntersectionObserver;
+
+  @ViewChild('sentinela') set sentinelaElement(element: ElementRef<HTMLDivElement> | undefined) {
+    if (element?.nativeElement) {
+      this.iniciarObservador(element.nativeElement);
+    } else {
+      this.destruirObservador();
+    }
+  }
 
   readonly auth = inject(AuthService);
   readonly clienteAuth = inject(ClienteAuthService);
@@ -59,9 +74,43 @@ export class CatalogoPage implements OnInit, ViewWillEnter {
     return this.valoresUnicos(this.productos.map((producto) => this.obtenerNombreMarca(producto)));
   }
 
-  get productosFiltrados(): ProductoPublico[] {
+  trackByProducto(index: number, producto: ProductoPublico): string | number {
+    return producto.uuid || (producto as any).id || index;
+  }
+
+  ngOnInit(): void {
+    this.cargarProductos();
+  }
+
+  ionViewWillEnter(): void {
+    this.cargarProductos();
+  }
+
+  ngOnDestroy(): void {
+    this.destruirObservador();
+  }
+
+  cargarProductos(): void {
+    this.cargando = true;
+    this.errorCarga = false;
+    this.http.get<ProductoPublico[]>(`${environment.API_BASE_URL}/public/productos`).subscribe({
+      next: (productos) => {
+        this.productos = Array.isArray(productos) ? productos : [];
+        this.actualizarFiltros();
+        this.cargando = false;
+      },
+      error: () => {
+        this.productos = [];
+        this.actualizarFiltros();
+        this.errorCarga = true;
+        this.cargando = false;
+      },
+    });
+  }
+
+  actualizarFiltros(): void {
     const termino = this.busqueda.trim().toLocaleLowerCase('es-MX');
-    return this.productos.filter((producto) => {
+    this.productosFiltrados = this.productos.filter((producto) => {
       const catNombre = this.obtenerNombreCategoria(producto);
       const marcaNombre = this.obtenerNombreMarca(producto);
 
@@ -74,30 +123,40 @@ export class CatalogoPage implements OnInit, ViewWillEnter {
       const coincideMarca = this.marca === 'todas' || marcaNombre === this.marca;
       return coincideTexto && coincideCategoria && coincideMarca;
     });
+
+    this.limiteLote = this.TAMANO_LOTE;
+    this.productosVisibles = this.productosFiltrados.slice(0, this.limiteLote);
   }
 
-  ngOnInit(): void {
-    this.cargarProductos();
+  cargarMasProductos(): void {
+    if (this.productosVisibles.length >= this.productosFiltrados.length) return;
+    this.limiteLote += this.TAMANO_LOTE;
+    this.productosVisibles = this.productosFiltrados.slice(0, this.limiteLote);
   }
 
-  ionViewWillEnter(): void {
-    this.cargarProductos();
-  }
-
-  cargarProductos(): void {
-    this.cargando = true;
-    this.errorCarga = false;
-    this.http.get<ProductoPublico[]>(`${environment.API_BASE_URL}/public/productos`).subscribe({
-      next: (productos) => {
-        this.productos = Array.isArray(productos) ? productos : [];
-        this.cargando = false;
+  private iniciarObservador(el: HTMLElement): void {
+    this.destruirObservador();
+    if (typeof IntersectionObserver === 'undefined') return;
+    this.observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          this.cargarMasProductos();
+        }
       },
-      error: () => {
-        this.productos = [];
-        this.errorCarga = true;
-        this.cargando = false;
-      },
-    });
+      { rootMargin: '300px' },
+    );
+    this.observer.observe(el);
+  }
+
+  private destruirObservador(): void {
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = undefined;
+    }
+  }
+
+  onBusquedaChange(): void {
+    this.actualizarFiltros();
   }
 
   imagen(ruta: string | null): string | null {
@@ -111,26 +170,24 @@ export class CatalogoPage implements OnInit, ViewWillEnter {
   seleccionarCategoria(categoria: string): void {
     if (categoria === 'todas') {
       this.categoria = 'todas';
-      return;
+    } else {
+      const encontrada = this.categorias.find((c) => c.toLowerCase().includes(categoria.toLowerCase()));
+      this.categoria = encontrada || categoria;
     }
-    const encontrada = this.categorias.find(
-      (c) => c.toLowerCase().includes(categoria.toLowerCase())
-    );
-    this.categoria = encontrada || categoria;
+    this.actualizarFiltros();
   }
 
   limpiarFiltros(): void {
     this.busqueda = '';
     this.categoria = 'todas';
     this.marca = 'todas';
+    this.actualizarFiltros();
   }
 
   async agregar(producto: ProductoPublico): Promise<void> {
     const agregado = this.carrito.agregar(producto);
     const toast = await this.toastController.create({
-      message: agregado
-        ? `${producto.nombre} se agregó al carrito.`
-        : 'No hay más existencia disponible para agregar.',
+      message: agregado ? `${producto.nombre} se agregó al carrito.` : 'No hay más existencia disponible para agregar.',
       duration: 1800,
       position: 'bottom',
       color: agregado ? 'success' : 'warning',
@@ -156,5 +213,3 @@ export class CatalogoPage implements OnInit, ViewWillEnter {
     );
   }
 }
-
-

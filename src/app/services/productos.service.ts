@@ -5,10 +5,7 @@ import { CrearProductoDto, Producto, ProductoResponse } from '../models/producto
 import { environment } from '../../environments/environment';
 import { ImagenesService } from './imagenes.service';
 
-import {
-  ProductoPublico,
-  ProductosOperations,
-} from './productos.interface';
+import { ProductoPublico, ProductosOperations } from './productos.interface';
 export { ProductoPublico };
 
 /**

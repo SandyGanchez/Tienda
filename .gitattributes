@@ -1,0 +1,31 @@
+# Normalización de finales de línea y archivos binarios
+* text=auto eol=lf
+
+# Scripts de Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios explícitos
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.apk binary
+*.aab binary
+*.jar binary
+*.zip binary
+*.jks binary
+*.keystore binary
+*.pdf binary
+*.sqlite binary
+*.db binary
+*.exe binary
+*.dll binary
+*.so binary
+*.wasm binary

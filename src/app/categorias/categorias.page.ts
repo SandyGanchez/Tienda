@@ -103,10 +103,9 @@ export class CategoriasPage implements OnInit {
     this.guardandoCatalogo = true;
     try {
       const editandoId = this.itemEditando?.id;
-      const categoria =
-        !editandoId
-          ? await firstValueFrom(this.catalogosApi.crearCategoria(dto))
-          : await firstValueFrom(this.catalogosApi.actualizarCategoria(String(editandoId), dto));
+      const categoria = !editandoId
+        ? await firstValueFrom(this.catalogosApi.crearCategoria(dto))
+        : await firstValueFrom(this.catalogosApi.actualizarCategoria(String(editandoId), dto));
       this.categorias = this.reemplazarPorId(this.categorias, categoria, 'id');
       if (this.sqlite.disponible) {
         void this.sqlite.sincronizarCategorias(this.categorias);
@@ -123,13 +122,7 @@ export class CategoriasPage implements OnInit {
   }
 
   async eliminarCategoria(categoria: Categoria): Promise<void> {
-    if (
-      !(await this.confirmarAccion(
-        'Eliminar categoría',
-        `¿Quieres eliminar “${categoria.nombre}”?`,
-        'Eliminar',
-      ))
-    )
+    if (!(await this.confirmarAccion('Eliminar categoría', `¿Quieres eliminar “${categoria.nombre}”?`, 'Eliminar')))
       return;
     try {
       const respuesta = await firstValueFrom(this.catalogosApi.eliminarCategoria(categoria.id));

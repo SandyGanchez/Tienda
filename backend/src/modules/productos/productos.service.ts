@@ -7,6 +7,8 @@ import { toProductoDto, toProductoListDto } from '../../dtos/producto.dto';
 import { productoRepository, IProductoRepository } from '../../db/repositories/producto.repository';
 import { catalogoRepository } from '../../db/repositories/catalogo.repository';
 import { pedidoRepository } from '../../db/repositories/pedido.repository';
+import { mermaRepository } from '../../db/repositories/merma.repository';
+import { ventaRepository } from '../../db/repositories/venta.repository';
 import { storageService, IStorageService } from '../../services/storage.service';
 import { CompositeProductLookupProvider, defaultProductLookupProvider } from './product-lookup.provider';
 
@@ -245,6 +247,7 @@ export class ProductosService implements IProductosService {
       codigoQR: textoNullable(body.codigoQR),
       skuPro: textoNullable(body.sku),
       imagenPro,
+      ...(body.activo !== undefined ? { activoPro: Boolean(body.activo) } : {}),
       idMarca,
       idCat,
     });
@@ -304,6 +307,54 @@ export class ProductosService implements IProductosService {
     const producto = await this.obtenerProducto(idPro);
     if (!producto) {
       throw errorFuncional('Producto no encontrado', 404);
+    }
+
+    // ON DELETE RESTRICT: Verificar existencias
+    const existencia = Number(producto.existencia ?? (producto as any).existenciaPro ?? 0);
+    if (existencia > 0) {
+      throw errorFuncional(
+        `Este producto tiene ${existencia} existencias en inventario y no puede eliminarse. Para mantener la auditoría, desactívelo o ajuste su stock a cero.`,
+        409,
+      );
+    }
+
+    // ON DELETE RESTRICT: Verificar si tiene mermas asociadas
+    try {
+      const mermas = await mermaRepository.listMermas(1);
+      if (mermas.some((m) => m.idPro === idPro)) {
+        throw errorFuncional(
+          'Este producto tiene registros de merma o auditoría asociados y no puede eliminarse. Desactívelo para ocultarlo del catálogo.',
+          409,
+        );
+      }
+    } catch (e: any) {
+      if (e.statusCode === 409 || e.status === 409) throw e;
+    }
+
+    // ON DELETE RESTRICT: Verificar si tiene ventas asociadas
+    try {
+      const ventas = await ventaRepository.listVentas(1);
+      if (ventas.some((v) => v.detalles?.some((d) => d.idPro === idPro))) {
+        throw errorFuncional(
+          'Este producto tiene ventas asociadas y no puede eliminarse para preservar el historial fiscal y de auditoría. Desactívelo para ocultarlo.',
+          409,
+        );
+      }
+    } catch (e: any) {
+      if (e.statusCode === 409 || e.status === 409) throw e;
+    }
+
+    // ON DELETE RESTRICT: Verificar si tiene pedidos online asociados
+    try {
+      const pedidos = await pedidoRepository.listPedidosAdmin(1);
+      if (pedidos.some((p) => p.detalles?.some((d) => d.idPro === idPro))) {
+        throw errorFuncional(
+          'Este producto tiene pedidos en línea asociados y no puede eliminarse. Desactívelo para ocultarlo del catálogo.',
+          409,
+        );
+      }
+    } catch (e: any) {
+      if (e.statusCode === 409 || e.status === 409) throw e;
     }
 
     if (producto.imagen) {

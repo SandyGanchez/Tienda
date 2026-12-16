@@ -94,6 +94,25 @@ describe('MermasService Complete Coverage', () => {
       ).rejects.toMatchObject({ status: 400 });
     });
 
+    it('debe permitir registrar merma si forzarMerma es true aunque el stock sea insuficiente', async () => {
+      jest.spyOn(productoRepository, 'getProductoById').mockResolvedValue(dummyProducto as any);
+      jest.spyOn(mermaRepository, 'createMerma').mockResolvedValue({
+        ...dummyMerma,
+        cantidad: 20,
+      });
+
+      const res = await mermasService.registrarMerma(dummyEmpleado, {
+        idPro: 5,
+        cantidad: 20,
+        tipo: 'CADUCADO',
+        motivo: 'Regularización de merma física',
+        forzarMerma: true,
+      });
+
+      expect(res).toBeDefined();
+      expect(res.cantidad).toBe(20);
+    });
+
     it('debe registrar exitosamente la merma y calcular los importes correctamente', async () => {
       jest.spyOn(productoRepository, 'getProductoById').mockResolvedValue(dummyProducto as any);
       jest.spyOn(mermaRepository, 'createMerma').mockResolvedValue(dummyMerma);

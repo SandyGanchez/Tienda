@@ -31,9 +31,7 @@ export class MarcaSyncHandler implements SyncOperationHandler {
     } catch (err: unknown) {
       if (err instanceof HttpErrorResponse && err.status === 409) {
         const marcas = await firstValueFrom(this.catalogos.getMarcas());
-        const encontrada = marcas.find(
-          (m) => (m.nombre || '').toLowerCase() === (payload.nombre || '').toLowerCase(),
-        );
+        const encontrada = marcas.find((m) => (m.nombre || '').toLowerCase() === (payload.nombre || '').toLowerCase());
         if (encontrada) {
           marcaReal = encontrada;
         } else {

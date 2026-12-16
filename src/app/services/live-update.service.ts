@@ -1,6 +1,8 @@
 import { inject, Injectable } from '@angular/core';
-import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { ToastController } from '@ionic/angular';
 import { BehaviorSubject } from 'rxjs';
 import { environment } from '../../environments/environment';
@@ -10,6 +12,14 @@ export interface AppVersionManifest {
   url: string;
   mandatory?: boolean;
   notes?: string;
+  apkVersion?: string;
+  apkVersionCode?: number;
+  apkUrl?: string;
+  apkWebUrl?: string;
+  requiereReinstalacion?: boolean;
+  motivoReinstalacion?: string;
+  permisosModificados?: string[];
+  updatedAt?: string;
 }
 
 export interface LiveUpdateState {
@@ -21,6 +31,12 @@ export interface LiveUpdateState {
   esWeb: boolean;
   descartado: boolean;
   error?: string | null;
+  requiereReinstalacion: boolean;
+  motivoReinstalacion?: string | null;
+  permisosModificados?: string[];
+  apkUrl?: string | null;
+  apkWebUrl?: string | null;
+  apkVersion?: string | null;
 }
 
 @Injectable({
@@ -31,6 +47,7 @@ export class LiveUpdateService {
   private comprobando = false;
   private localWebVersion: string | null = null;
   private intervalId: any = null;
+  private readonly NOTIF_UPDATE_ID = 9999;
 
   private readonly estadoSubject = new BehaviorSubject<LiveUpdateState>({
     disponible: false,
@@ -41,6 +58,12 @@ export class LiveUpdateService {
     esWeb: !Capacitor.isNativePlatform(),
     descartado: false,
     error: null,
+    requiereReinstalacion: false,
+    motivoReinstalacion: null,
+    permisosModificados: [],
+    apkUrl: null,
+    apkWebUrl: null,
+    apkVersion: null,
   });
 
   readonly estado$ = this.estadoSubject.asObservable();
@@ -58,10 +81,56 @@ export class LiveUpdateService {
         console.warn('[LiveUpdate] Error al notificar app ready:', e);
       }
 
-      // 2. Verificar actualizaciones en segundo plano
+      // Crear canal de notificación para actualizaciones en Android
+      try {
+        await LocalNotifications.createChannel({
+          id: 'actualizaciones_channel',
+          name: 'Actualizaciones de la Aplicación',
+          description: 'Progreso y estado de las actualizaciones automáticas',
+          importance: 3,
+          visibility: 1,
+          vibration: false,
+        });
+      } catch {
+        // Ignorar si no es soportado
+      }
+
+      // Escuchar si el usuario toca la notificación de actualización completa
+      try {
+        await LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
+          if (action.notification?.id === this.NOTIF_UPDATE_ID) {
+            void this.aplicarActualizacion();
+          }
+        });
+      } catch {
+        // Ignorar
+      }
+
+      // 2. Verificar actualizaciones en segundo plano en arranque
       void this.verificarActualizaciones();
+
+      // 3. Verificar cuando la app vuelve a primer plano (resume / switch de app)
+      try {
+        await App.addListener('appStateChange', (state) => {
+          if (state.isActive) {
+            void this.verificarActualizaciones();
+          }
+        });
+      } catch (e) {
+        console.warn('[LiveUpdate] Listener appStateChange no disponible:', e);
+      }
+
+      // 4. Chequeo periódico cada 15 minutos en dispositivo móvil
+      if (typeof window !== 'undefined') {
+        setInterval(
+          () => {
+            void this.verificarActualizaciones();
+          },
+          15 * 60 * 1000,
+        );
+      }
     } else {
-      // 3. Monitor de versiones en entorno Web / Navegador
+      // 5. Monitor de versiones en entorno Web / Navegador
       await this.iniciarMonitorWeb();
     }
   }
@@ -78,9 +147,12 @@ export class LiveUpdateService {
 
     if (typeof window !== 'undefined') {
       // Comprobar cada 5 minutos
-      this.intervalId = setInterval(() => {
-        void this.comprobarVersionWeb();
-      }, 5 * 60 * 1000);
+      this.intervalId = setInterval(
+        () => {
+          void this.comprobarVersionWeb();
+        },
+        5 * 60 * 1000,
+      );
 
       // Comprobar cuando el usuario regresa a la pestaña activa
       document.addEventListener('visibilitychange', () => {
@@ -149,6 +221,44 @@ export class LiveUpdateService {
         return;
       }
 
+      // 1. Blindaje de APK: Verificar si se requiere reinstalación del APK por permisos o cambios nativos
+      try {
+        const appInfo = await App.getInfo();
+        const currentCode = Number(appInfo.build) || 1;
+        const requiereReinstalacion =
+          Boolean(manifest.requiereReinstalacion) ||
+          Boolean(manifest.apkVersionCode && manifest.apkVersionCode > currentCode);
+
+        if (requiereReinstalacion) {
+          console.log(
+            `[LiveUpdate] Reinstalación de APK requerida (Actual: v${appInfo.version} build ${currentCode}, Requerida: v${manifest.apkVersion || '1.0'} build ${manifest.apkVersionCode || currentCode}).`,
+          );
+          this.actualizarEstado({
+            disponible: true,
+            descargando: false,
+            completada: false,
+            requiereReinstalacion: true,
+            motivoReinstalacion:
+              manifest.motivoReinstalacion ||
+              'Esta versión contiene cambios en los permisos y módulos del sistema Android que requieren reinstalar la aplicación.',
+            permisosModificados: manifest.permisosModificados || [
+              'Notificaciones del sistema y segundo plano',
+              'Seguridad y biometría',
+            ],
+            apkUrl:
+              manifest.apkUrl ||
+              `${environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net'}/downloads/tienda-donapaty.apk`,
+            apkWebUrl: manifest.apkWebUrl || `${environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net'}`,
+            apkVersion: manifest.apkVersion || '1.0',
+            descartado: false,
+          });
+          return;
+        }
+      } catch (errAppInfo) {
+        console.warn('[LiveUpdate] Error verificando información de la app nativa:', errAppInfo);
+      }
+
+      // 2. Si no requiere reinstalación de APK, proceder con actualización OTA del bundle web
       const current = await CapacitorUpdater.current();
       const currentVersion = current.bundle?.version || '0.0.0';
 
@@ -157,7 +267,14 @@ export class LiveUpdateService {
         return;
       }
 
-      console.log(`[LiveUpdate] Nueva versión detectada: ${manifest.version} (actual: ${currentVersion}). Iniciando descarga...`);
+      if (this.estadoActual.completada && this.estadoActual.version === manifest.version) {
+        if (manual) await this.mostrarMensaje('La actualización ya está descargada y lista para aplicar.');
+        return;
+      }
+
+      console.log(
+        `[LiveUpdate] Nueva versión detectada: ${manifest.version} (actual: ${currentVersion}). Iniciando descarga...`,
+      );
 
       // Mostrar barra de progreso
       this.actualizarEstado({
@@ -168,11 +285,15 @@ export class LiveUpdateService {
         esWeb: false,
         descartado: false,
         error: null,
+        requiereReinstalacion: false,
       });
 
+      void this.actualizarNotificacionProgreso(0, manifest.version);
+
       let downloadListener: any = null;
+      let lastPercent = 0;
+
       try {
-        // Escuchar el evento nativo con porcentaje real (0-100%)
         downloadListener = await CapacitorUpdater.addListener('download', (state: any) => {
           const raw = Number(state?.percent);
           const percent = Number.isFinite(raw) ? Math.min(100, Math.max(0, Math.round(raw))) : 0;
@@ -180,6 +301,12 @@ export class LiveUpdateService {
             descargando: true,
             progreso: percent,
           });
+
+          // Notificación en la barra de Android en tiempo real (cada 5% o al 100%)
+          if (percent - lastPercent >= 5 || percent === 100) {
+            lastPercent = percent;
+            void this.actualizarNotificacionProgreso(percent, manifest.version);
+          }
         });
       } catch (errListener) {
         console.warn('[LiveUpdate] Listener de progreso no disponible:', errListener);
@@ -191,8 +318,11 @@ export class LiveUpdateService {
           version: manifest.version,
         });
 
-        await CapacitorUpdater.set(downloaded);
+        // Configurar como siguiente bundle
+        await CapacitorUpdater.next({ id: downloaded.id });
         console.log(`[LiveUpdate] Actualización ${manifest.version} descargada y lista para aplicar.`);
+
+        void this.finalizarNotificacionProgreso(manifest.version);
 
         this.actualizarEstado({
           descargando: false,
@@ -215,6 +345,7 @@ export class LiveUpdateService {
         }
       } catch (downloadErr) {
         console.warn('[LiveUpdate] Error o interrupción al descargar paquete:', downloadErr);
+        void this.cancelarNotificacionProgreso();
         this.actualizarEstado({
           descargando: false,
           error: 'La descarga no pudo completarse. Se reanudará al recuperar conexión.',
@@ -238,6 +369,8 @@ export class LiveUpdateService {
   }
 
   async aplicarActualizacion(): Promise<void> {
+    void this.cancelarNotificacionProgreso();
+
     if (this.estadoActual.esWeb) {
       if (typeof window !== 'undefined') {
         window.location.reload();
@@ -257,8 +390,25 @@ export class LiveUpdateService {
     }
   }
 
+  descargarNuevoApk(): void {
+    const url =
+      this.estadoActual.apkUrl ||
+      `${environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net'}/downloads/tienda-donapaty.apk`;
+    if (typeof window !== 'undefined') {
+      window.open(url, '_system');
+    }
+  }
+
+  abrirWeb(): void {
+    const url = this.estadoActual.apkWebUrl || environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net';
+    if (typeof window !== 'undefined') {
+      window.open(url, '_system');
+    }
+  }
+
   descartarAviso(): void {
     this.actualizarEstado({ descartado: true });
+    void this.cancelarNotificacionProgreso();
   }
 
   private actualizarEstado(parcial: Partial<LiveUpdateState>): void {
@@ -269,18 +419,98 @@ export class LiveUpdateService {
   }
 
   private async consultarManifest(): Promise<AppVersionManifest | null> {
-    const manifestUrl = `${environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net'}/updates/version.json?t=${Date.now()}`;
+    const cloudFront = environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net';
+    const manifestUrl = `${cloudFront}/updates/version.json?t=${Date.now()}`;
+
+    // 1. En plataforma nativa móvil, usar CapacitorHttp para evadir bloqueos de CORS del WebView
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const res = await CapacitorHttp.get({
+          url: manifestUrl,
+          headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+          connectTimeout: 8000,
+          readTimeout: 8000,
+        });
+
+        if (res.status === 200 && res.data) {
+          const data = typeof res.data === 'string' ? JSON.parse(res.data.replace(/^\uFEFF/, '').trim()) : res.data;
+          return data as AppVersionManifest;
+        }
+      } catch (nativeHttpErr) {
+        console.warn('[LiveUpdate] Error en CapacitorHttp nativo al consultar version.json:', nativeHttpErr);
+      }
+    }
+
+    // 2. En Web o fallback, usar fetch estándar
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
 
-    const response = await fetch(manifestUrl, {
-      signal: controller.signal,
-      headers: { 'Cache-Control': 'no-cache' },
-    });
-    clearTimeout(timeoutId);
+    try {
+      const response = await fetch(manifestUrl, {
+        signal: controller.signal,
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      clearTimeout(timeoutId);
 
-    if (!response.ok) return null;
-    return await response.json();
+      if (!response.ok) return null;
+      const rawText = await response.text();
+      const cleaned = rawText.replace(/^\uFEFF/, '').trim();
+      return JSON.parse(cleaned) as AppVersionManifest;
+    } catch {
+      clearTimeout(timeoutId);
+      return null;
+    }
+  }
+
+  private async actualizarNotificacionProgreso(progreso: number, version: string): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: this.NOTIF_UPDATE_ID,
+            title: 'Actualizando Tienda Doña Paty',
+            body: `Descargando actualización (v${version}): ${progreso}%`,
+            ongoing: progreso < 100,
+            autoCancel: progreso >= 100,
+            channelId: 'actualizaciones_channel',
+          },
+        ],
+      });
+    } catch {
+      // Ignorar fallos de notificaciones locales
+    }
+  }
+
+  private async finalizarNotificacionProgreso(version: string): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: this.NOTIF_UPDATE_ID,
+            title: '¡Actualización lista!',
+            body: `Versión ${version} descargada con éxito. Toca para reiniciar.`,
+            ongoing: false,
+            autoCancel: true,
+            channelId: 'actualizaciones_channel',
+          },
+        ],
+      });
+    } catch {
+      // Silencioso
+    }
+  }
+
+  private async cancelarNotificacionProgreso(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      await LocalNotifications.cancel({
+        notifications: [{ id: this.NOTIF_UPDATE_ID }],
+      });
+    } catch {
+      // Silencioso
+    }
   }
 
   private async mostrarMensaje(mensaje: string): Promise<void> {

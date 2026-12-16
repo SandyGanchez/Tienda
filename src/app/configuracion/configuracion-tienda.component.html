@@ -1,19 +1,26 @@
 <section class="space-y-6">
-  
   <!-- Encabezado de la sección -->
   <header>
     <h2 class="font-heading font-bold text-2xl md:text-3xl text-primary">Mi tienda</h2>
-    <p class="font-sans text-sm text-on-surface-variant mt-1">Personaliza la información de tu negocio, contacto y cuentas de transferencia bancaria.</p>
+    <p class="font-sans text-sm text-on-surface-variant mt-1">
+      Personaliza la información de tu negocio, contacto y cuentas de transferencia bancaria.
+    </p>
   </header>
 
   <!-- Loading State -->
-  <div *ngIf="cargando" class="flex items-center gap-3 p-4 bg-surface-container-lowest rounded-2xl border border-surface-variant/30 shadow-sm">
+  <div
+    *ngIf="cargando"
+    class="flex items-center gap-3 p-4 bg-surface-container-lowest rounded-2xl border border-surface-variant/30 shadow-sm"
+  >
     <ion-spinner name="crescent" color="primary" class="w-5 h-5"></ion-spinner>
     <span class="font-sans text-sm text-on-surface-variant">Cargando información de la tienda...</span>
   </div>
 
   <!-- Selector de Sucursales (si hay múltiples) -->
-  <div *ngIf="sucursales.length > 1" class="bg-surface-container-lowest rounded-[24px] p-5 shadow-sm border border-surface-variant/30 space-y-2 max-w-md">
+  <div
+    *ngIf="sucursales.length > 1"
+    class="bg-surface-container-lowest rounded-[24px] p-5 shadow-sm border border-surface-variant/30 space-y-2 max-w-md"
+  >
     <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1">Sucursal a configurar</label>
     <app-custom-select
       [ngModel]="sucursalActual?.id"
@@ -27,49 +34,67 @@
   </div>
 
   <ng-container *ngIf="sucursales.length <= 1 || sucursalActual">
-    
     <!-- TARJETA 1: LOGO DE LA TIENDA -->
     <section class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30">
       <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5">
         <!-- Logo Image Preview -->
-        <div class="w-24 h-24 rounded-2xl bg-surface-container-low border border-surface-variant/40 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
-          <img *ngIf="resolverLogo() as logo; else logoFallback" [src]="logo" alt="Logo de la tienda" class="w-full h-full object-cover" />
+        <div
+          class="w-24 h-24 rounded-2xl bg-surface-container-low border border-surface-variant/40 flex items-center justify-center overflow-hidden shrink-0 shadow-sm"
+        >
+          <img
+            *ngIf="resolverLogo() as logo; else logoFallback"
+            [src]="logo"
+            alt="Logo de la tienda"
+            class="w-full h-full object-cover"
+          />
           <ng-template #logoFallback>
-            <span class="material-symbols-outlined text-4xl text-primary/60" style="font-variation-settings: 'FILL' 1;">storefront</span>
+            <span class="material-symbols-outlined text-4xl text-primary/60" style="font-variation-settings: 'FILL' 1"
+              >storefront</span
+            >
           </ng-template>
         </div>
 
         <div class="flex-1 text-center sm:text-left space-y-3">
           <div>
             <h3 class="font-heading font-bold text-lg text-on-surface">Logo de la tienda</h3>
-            <p class="font-sans text-xs text-on-surface-variant mt-0.5">Formatos admitidos: JPEG, PNG o WEBP (máximo 10 MB).</p>
+            <p class="font-sans text-xs text-on-surface-variant mt-0.5">
+              Formatos admitidos: JPEG, PNG o WEBP (máximo 10 MB).
+            </p>
           </div>
 
           <!-- Botones de Acción de Logo -->
           <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-            <button type="button" 
-                    class="border border-outline-variant/40 text-on-surface hover:bg-surface-container px-4 py-2 rounded-xl font-sans font-semibold text-xs flex items-center gap-1.5 transition-colors active:scale-95 shadow-xs"
-                    (click)="tomarLogo()">
+            <button
+              type="button"
+              class="border border-outline-variant/40 text-on-surface hover:bg-surface-container px-4 py-2 rounded-xl font-sans font-semibold text-xs flex items-center gap-1.5 transition-colors active:scale-95 shadow-xs"
+              (click)="tomarLogo()"
+            >
               <span class="material-symbols-outlined text-base">photo_camera</span>
               Tomar foto
             </button>
-            <button type="button" 
-                    class="border border-outline-variant/40 text-on-surface hover:bg-surface-container px-4 py-2 rounded-xl font-sans font-semibold text-xs flex items-center gap-1.5 transition-colors active:scale-95 shadow-xs"
-                    (click)="elegirLogo()">
+            <button
+              type="button"
+              class="border border-outline-variant/40 text-on-surface hover:bg-surface-container px-4 py-2 rounded-xl font-sans font-semibold text-xs flex items-center gap-1.5 transition-colors active:scale-95 shadow-xs"
+              (click)="elegirLogo()"
+            >
               <span class="material-symbols-outlined text-base">image</span>
               Elegir imagen
             </button>
-            <button *ngIf="logoPendiente" 
-                    type="button" 
-                    class="text-error hover:bg-error-container/20 px-3 py-2 rounded-xl font-sans font-semibold text-xs transition-colors"
-                    (click)="quitarPreview()">
+            <button
+              *ngIf="logoPendiente"
+              type="button"
+              class="text-error hover:bg-error-container/20 px-3 py-2 rounded-xl font-sans font-semibold text-xs transition-colors"
+              (click)="quitarPreview()"
+            >
               Descartar cambio
             </button>
-            <button *ngIf="!logoPendiente && (sucursalActual?.logoSuc || sucursalActual?.logo)" 
-                    type="button" 
-                    class="text-error hover:bg-error-container/20 px-3 py-2 rounded-xl font-sans font-semibold text-xs transition-colors disabled:opacity-50"
-                    [disabled]="guardando"
-                    (click)="quitarLogoActual()">
+            <button
+              *ngIf="!logoPendiente && (sucursalActual?.logoSuc || sucursalActual?.logo)"
+              type="button"
+              class="text-error hover:bg-error-container/20 px-3 py-2 rounded-xl font-sans font-semibold text-xs transition-colors disabled:opacity-50"
+              [disabled]="guardando"
+              (click)="quitarLogoActual()"
+            >
               Quitar logo
             </button>
           </div>
@@ -78,18 +103,22 @@
     </section>
 
     <!-- TARJETA 2: INFORMACIÓN Y CONTACTO -->
-    <section class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 space-y-5">
-      
+    <section
+      class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 space-y-5"
+    >
       <!-- Subtítulo Datos de la Tienda -->
       <div class="border-b border-surface-variant pb-2">
-        <h3 class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest">Información de la tienda</h3>
+        <h3 class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest">
+          Información de la tienda
+        </h3>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        
         <!-- Nombre -->
         <div class="md:col-span-2">
-          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1">Nombre del negocio *</label>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1"
+            >Nombre del negocio *</label
+          >
           <input
             class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-outline-variant/70"
             [class.border-error]="!!errores.nombreSuc"
@@ -104,7 +133,9 @@
 
         <!-- Descripción -->
         <div class="md:col-span-2">
-          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1">Descripción o lema</label>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1"
+            >Descripción o lema</label
+          >
           <textarea
             class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all resize-y min-h-[90px] placeholder:text-outline-variant/70"
             [class.border-error]="!!errores.descripcionSuc"
@@ -115,7 +146,7 @@
           ></textarea>
           <div class="flex justify-between items-center mt-1 px-1">
             <p *ngIf="errores.descripcionSuc" class="text-xs text-error font-sans">{{ errores.descripcionSuc }}</p>
-            <span class="text-[11px] font-sans text-outline ml-auto">{{ (form.descripcionSuc?.length || 0) }}/255</span>
+            <span class="text-[11px] font-sans text-outline ml-auto">{{ form.descripcionSuc?.length || 0 }}/255</span>
           </div>
         </div>
 
@@ -141,7 +172,9 @@
 
         <!-- Correo -->
         <div>
-          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1">Correo electrónico</label>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1"
+            >Correo electrónico</label
+          >
           <input
             class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-outline-variant/70"
             [class.border-error]="!!errores.correoSuc"
@@ -182,14 +215,16 @@
         </div>
 
         <!-- Dirección Registrada -->
-        <div class="md:col-span-2 p-3.5 bg-surface-container/60 rounded-xl border border-outline-variant/20 flex items-start gap-3 mt-1" *ngIf="sucursalActual?.direccion">
+        <div
+          class="md:col-span-2 p-3.5 bg-surface-container/60 rounded-xl border border-outline-variant/20 flex items-start gap-3 mt-1"
+          *ngIf="sucursalActual?.direccion"
+        >
           <span class="material-symbols-outlined text-primary shrink-0 mt-0.5">location_on</span>
           <div class="flex flex-col">
             <span class="font-sans font-semibold text-xs text-on-surface-variant">Dirección registrada</span>
             <span class="font-sans text-sm text-on-surface mt-0.5">{{ sucursalActual?.direccion }}</span>
           </div>
         </div>
-
       </div>
 
       <!-- Botón Guardar Información -->
@@ -201,24 +236,28 @@
           (click)="guardar()"
         >
           <ion-spinner *ngIf="guardando" name="crescent" class="w-4 h-4"></ion-spinner>
-          <span>{{ guardando ? 'Guardando...' : (sucursalActual ? 'Guardar cambios' : 'Crear configuración') }}</span>
+          <span>{{ guardando ? 'Guardando...' : sucursalActual ? 'Guardar cambios' : 'Crear configuración' }}</span>
         </button>
       </div>
-
     </section>
 
     <!-- TARJETA 3: PAGOS POR TRANSFERENCIA -->
-    <section class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 space-y-5">
-      
+    <section
+      class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 space-y-5"
+    >
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-variant pb-3">
         <div>
           <h3 class="font-heading font-bold text-lg text-primary">Pagos por transferencia</h3>
-          <p class="font-sans text-xs text-on-surface-variant mt-0.5">Configura los datos bancarios que recibirán los clientes al reservar un pedido online.</p>
+          <p class="font-sans text-xs text-on-surface-variant mt-0.5">
+            Configura los datos bancarios que recibirán los clientes al reservar un pedido online.
+          </p>
         </div>
-        <div class="flex items-center gap-2 self-start sm:self-auto bg-surface-container px-3 py-1.5 rounded-full border border-surface-variant/40">
+        <div
+          class="flex items-center gap-2 self-start sm:self-auto bg-surface-container px-3 py-1.5 rounded-full border border-surface-variant/40"
+        >
           <span class="font-sans font-semibold text-xs text-on-surface">Habilitado</span>
-          <ion-toggle 
-            [(ngModel)]="transferencia.activo" 
+          <ion-toggle
+            [(ngModel)]="transferencia.activo"
             [disabled]="cargandoTransferencia || guardandoTransferencia"
             color="primary"
             class="scale-90"
@@ -234,7 +273,6 @@
 
       <!-- Grid de Datos Bancarios -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4" *ngIf="!cargandoTransferencia">
-        
         <!-- Banco -->
         <div>
           <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1">Banco</label>
@@ -249,7 +287,9 @@
 
         <!-- Titular -->
         <div>
-          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1">Titular de la cuenta</label>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1"
+            >Titular de la cuenta</label
+          >
           <input
             class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-outline-variant/70"
             type="text"
@@ -261,7 +301,9 @@
 
         <!-- CLABE -->
         <div>
-          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1">CLABE interbancaria (18 dígitos)</label>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1"
+            >CLABE interbancaria (18 dígitos)</label
+          >
           <input
             class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-outline-variant/70 font-mono tracking-wider"
             type="text"
@@ -274,7 +316,9 @@
 
         <!-- Número de cuenta -->
         <div>
-          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1">Número de cuenta o tarjeta (opcional)</label>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1"
+            >Número de cuenta o tarjeta (opcional)</label
+          >
           <input
             class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-outline-variant/70 font-mono tracking-wider"
             type="text"
@@ -286,7 +330,9 @@
 
         <!-- Instrucciones -->
         <div class="md:col-span-2">
-          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1">Instrucciones de pago para el cliente</label>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1"
+            >Instrucciones de pago para el cliente</label
+          >
           <textarea
             class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all resize-y min-h-[90px] placeholder:text-outline-variant/70"
             maxlength="1000"
@@ -294,7 +340,6 @@
             [(ngModel)]="transferencia.instrucciones"
           ></textarea>
         </div>
-
       </div>
 
       <!-- Botón Guardar Configuración Bancaria -->
@@ -309,8 +354,6 @@
           <span>{{ guardandoTransferencia ? 'Guardando...' : 'Guardar configuración bancaria' }}</span>
         </button>
       </div>
-
     </section>
-
   </ng-container>
 </section>

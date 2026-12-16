@@ -9,13 +9,7 @@ import { CategoriasPage } from './categorias.page';
 import { SharedModule } from '../shared/shared.module';
 
 @NgModule({
-  imports: [
-    CommonModule,
-    FormsModule,
-    IonicModule,
-    CategoriasPageRoutingModule,
-    SharedModule
-  ],
-  declarations: [CategoriasPage]
+  imports: [CommonModule, FormsModule, IonicModule, CategoriasPageRoutingModule, SharedModule],
+  declarations: [CategoriasPage],
 })
 export class CategoriasPageModule {}

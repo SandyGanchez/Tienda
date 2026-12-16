@@ -144,14 +144,14 @@ export class PedidoOnlineDetallePage implements OnInit {
   async solicitarRechazo(): Promise<void> {
     if (!this.pedido || this.accionEnCurso) return;
     const motivo = await this.dialog.prompt({
-      title: 'Rechazar pago',
-      message: 'El motivo se mostrará al cliente y el inventario reservado será restaurado.',
+      title: 'Rechazar comprobante',
+      message: 'El motivo se mostrará al cliente para que pueda adjuntar un comprobante válido.',
       type: 'danger',
       icon: 'cancel',
       placeholder: 'Explica el motivo del rechazo...',
       minLength: 3,
       maxLength: 255,
-      confirmText: 'Rechazar pago',
+      confirmText: 'Rechazar comprobante',
       cancelText: 'Volver',
       isTextarea: true,
     });
@@ -159,7 +159,25 @@ export class PedidoOnlineDetallePage implements OnInit {
       void this.ejecutar('rechazar', motivo.trim());
     }
   }
-  async ejecutar(accion: 'aprobar' | 'rechazar' | 'listo' | 'entregar', motivo = ''): Promise<void> {
+  async solicitarCancelacion(): Promise<void> {
+    if (!this.pedido || this.accionEnCurso) return;
+    const motivo = await this.dialog.prompt({
+      title: 'Cancelar pedido',
+      message: 'El pedido se cancelará definitivamente y los productos reservados volverán al inventario disponible.',
+      type: 'danger',
+      icon: 'cancel',
+      placeholder: 'Explica el motivo de la cancelación (ej. comprobante falso o no verificado)...',
+      minLength: 3,
+      maxLength: 255,
+      confirmText: 'Cancelar pedido y liberar stock',
+      cancelText: 'Volver',
+      isTextarea: true,
+    });
+    if (motivo !== null) {
+      void this.ejecutar('cancelar', motivo.trim());
+    }
+  }
+  async ejecutar(accion: 'aprobar' | 'rechazar' | 'cancelar' | 'listo' | 'entregar', motivo = ''): Promise<void> {
     if (!this.pedido || this.accionEnCurso) return;
     this.accionEnCurso = accion;
     try {
@@ -169,18 +187,22 @@ export class PedidoOnlineDetallePage implements OnInit {
           ? this.api.aprobar(id)
           : accion === 'rechazar'
             ? this.api.rechazar(id, motivo)
-            : accion === 'listo'
-              ? this.api.listo(id)
-              : this.api.entregar(id),
+            : accion === 'cancelar'
+              ? this.api.cancelar(id, motivo)
+              : accion === 'listo'
+                ? this.api.listo(id)
+                : this.api.entregar(id),
       );
       await this.feedback(
         accion === 'aprobar'
           ? 'Pago aprobado y venta registrada.'
           : accion === 'rechazar'
-            ? 'Pago rechazado e inventario restaurado.'
-            : accion === 'listo'
-              ? 'Pedido marcado como listo.'
-              : 'Pedido marcado como entregado.',
+            ? 'Comprobante rechazado. Se solicitó uno nuevo al cliente.'
+            : accion === 'cancelar'
+              ? 'Pedido cancelado e inventario restaurado.'
+              : accion === 'listo'
+                ? 'Pedido marcado como listo.'
+                : 'Pedido marcado como entregado.',
         'success',
       );
     } catch (e: unknown) {

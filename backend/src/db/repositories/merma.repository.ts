@@ -23,6 +23,7 @@ export interface MermaEntity {
   idProv?: number | null;
   proveedorNombre?: string | null;
   estado: 'APLICADO' | 'PENDIENTE_REPOSICION' | 'DEVUELTO_PROVEEDOR';
+  forzarMerma?: boolean;
   fecha: string;
   fechaHora: string;
   createdAt: string;
@@ -89,10 +90,12 @@ export class MermaRepository extends BaseDynamoRepository<MermaEntity> implement
           TableName: TABLE_NAME,
           Key: Keys.producto(data.idSuc, data.idPro),
           UpdateExpression: 'ADD existenciaPro :negCant',
-          ConditionExpression: 'attribute_exists(PK) AND existenciaPro >= :cant',
+          ConditionExpression: (data as any).forzarMerma
+            ? 'attribute_exists(PK)'
+            : 'attribute_exists(PK) AND existenciaPro >= :cant',
           ExpressionAttributeValues: {
             ':negCant': -data.cantidad,
-            ':cant': data.cantidad,
+            ...(!(data as any).forzarMerma ? { ':cant': data.cantidad } : {}),
           },
         },
       },

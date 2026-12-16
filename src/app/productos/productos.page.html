@@ -61,7 +61,7 @@
         <button
           *ngFor="let c of categorias"
           class="whitespace-nowrap px-4 py-2 rounded-full font-sans font-semibold text-sm transition-colors border"
-          [ngClass]="filtroCategoria == c.id ? 'bg-primary-container text-white border-transparent shadow-sm' : 'bg-transparent text-primary border-outline-variant hover:bg-surface-variant'"
+          [ngClass]="filtroCategoria === c.id ? 'bg-primary-container text-white border-transparent shadow-sm' : 'bg-transparent text-primary border-outline-variant hover:bg-surface-variant'"
           (click)="filtroCategoria = c.id"
         >
           {{ c.nombre }}
@@ -135,7 +135,7 @@
       *ngIf="!cargandoProductos && productosFiltrados.length"
     >
       <app-product-card
-        *ngFor="let p of productosFiltrados"
+        *ngFor="let p of productosFiltrados; trackBy: trackByProducto"
         [producto]="p"
         mode="admin"
         (edit)="editarProducto($event)"

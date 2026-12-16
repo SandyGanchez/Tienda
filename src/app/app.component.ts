@@ -35,6 +35,7 @@ export class AppComponent implements OnInit {
     }
 
     await Promise.all([this.authService.restaurarSesion(), this.clienteAuthService.restaurarSesion()]);
+
     void this.pushService.inicializar();
     void this.syncService.reintentar();
     try {

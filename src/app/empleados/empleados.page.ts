@@ -111,7 +111,8 @@ export class EmpleadosPage implements OnInit {
       if (this.filtro === 'cajeros' && String(e.cargo).toUpperCase() !== 'CAJERO') return false;
 
       if (!q) return true;
-      const nombreCompleto = `${e.nombreEmp || e.nombre || ''} ${e.apellidoPatEmp || ''} ${e.apellidoMatEmp || ''}`.toLocaleLowerCase('es');
+      const nombreCompleto =
+        `${e.nombreEmp || e.nombre || ''} ${e.apellidoPatEmp || ''} ${e.apellidoMatEmp || ''}`.toLocaleLowerCase('es');
       return (
         nombreCompleto.includes(q) ||
         (e.correo && e.correo.toLowerCase().includes(q)) ||
@@ -270,4 +271,3 @@ export class EmpleadosPage implements OnInit {
     await toast.present();
   }
 }
-

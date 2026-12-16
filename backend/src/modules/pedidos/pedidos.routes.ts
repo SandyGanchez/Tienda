@@ -4,7 +4,7 @@ import { autenticar, autenticarCliente, soloAdministrador } from '../../middlewa
 import { crearPedidoLimiter } from '../../middlewares/rate-limit.middleware';
 import { uploadComprobante } from '../../middlewares/upload.middleware';
 import { validarBody } from '../../middlewares/validate.middleware';
-import { crearPedidoSchema, rechazarPedidoSchema } from '../../schemas/pedido.schema';
+import { crearPedidoSchema, rechazarPedidoSchema, cancelarPedidoAdminSchema } from '../../schemas/pedido.schema';
 
 const clienteRouter = Router();
 const adminRouter = Router();
@@ -58,6 +58,14 @@ adminRouter.post(
   validarBody(rechazarPedidoSchema),
   pedidosController.rechazarPedidoAdmin.bind(pedidosController),
 );
+adminRouter.post(
+  '/:id/cancelar',
+  autenticar,
+  soloAdministrador,
+  validarBody(cancelarPedidoAdminSchema),
+  pedidosController.cancelarPedidoAdmin.bind(pedidosController),
+);
+
 adminRouter.post(
   '/:id/aprobar',
   autenticar,

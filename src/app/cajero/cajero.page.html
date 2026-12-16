@@ -18,6 +18,17 @@
   <!-- Actions for Header: Movimiento, Corte, Escanear -->
   <div header-actions class="flex items-center gap-1.5 md:gap-2">
     <button
+      *ngIf="(sync.estado$ | async)?.conflictos as totalConflictos"
+      type="button"
+      (click)="abrirModalConflictos()"
+      class="flex items-center gap-1 px-2.5 py-1.5 md:px-3 md:py-2 rounded-xl bg-error text-on-error hover:bg-error/90 active:scale-95 transition-all text-xs font-sans font-bold cursor-pointer shadow-sm animate-pulse"
+      title="Hay ventas con conflicto de inventario pendientes de resolución"
+    >
+      <span class="material-symbols-outlined text-[18px]">warning</span>
+      <span>{{ totalConflictos }} Conflicto{{ totalConflictos > 1 ? 's' : '' }}</span>
+    </button>
+
+    <button
       type="button"
       class="flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 md:py-2 rounded-xl border border-surface-variant hover:bg-surface-container text-on-surface-variant active:scale-95 transition-all text-xs font-sans font-semibold cursor-pointer shadow-sm"
       (click)="mostrarMovimiento = true"
@@ -114,7 +125,7 @@
 
           <ng-container *ngIf="!cargandoProductos">
             <app-product-card
-              *ngFor="let producto of resultados"
+              *ngFor="let producto of resultados; trackBy: trackByProducto"
               [producto]="producto"
               mode="cajero"
               (add)="agregar($event)"
@@ -975,6 +986,31 @@
 
     <!-- CONTENIDO DEL CORTE -->
     <div *ngIf="!cargandoCorte && resumen as r" class="p-4 md:p-6 space-y-6">
+      <!-- Alerta de conflictos de sincronización -->
+      <div
+        *ngIf="(sync.estado$ | async)?.conflictos as totalConflictos"
+        class="bg-error/10 border border-error/30 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-error shadow-sm"
+      >
+        <div class="flex items-center gap-3">
+          <span class="material-symbols-outlined text-2xl shrink-0">warning</span>
+          <div>
+            <p class="font-sans font-bold text-sm">
+              Hay {{ totalConflictos }} venta(s) con conflicto de sincronización
+            </p>
+            <p class="font-sans text-xs text-on-surface-variant">
+              Resuélvelas antes de cerrar para que las ventas se sincronicen o descarten correctamente.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          (click)="abrirModalConflictos()"
+          class="px-3.5 py-1.5 rounded-xl bg-error text-on-error font-sans font-semibold text-xs shrink-0 cursor-pointer shadow-sm active:scale-95 transition-all"
+        >
+          Resolver conflictos
+        </button>
+      </div>
+
       <!-- Tarjeta Info del Turno -->
       <div
         class="bg-surface-container-lowest rounded-2xl p-4 md:p-5 border border-surface-variant/30 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -1101,6 +1137,22 @@
             </div>
             <span class="text-base font-bold text-on-surface font-sans mt-1"
               >{{ r.totalTransferencia | currency:'MXN' }}</span
+            >
+          </div>
+
+          <!-- Fiado / Crédito (Informativo) -->
+          <div
+            class="bg-surface-container-lowest rounded-2xl p-3.5 border border-surface-variant/30 shadow-sm flex flex-col justify-between opacity-85"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-on-surface-variant font-sans">Crédito (Fiado)</span>
+              <span
+                class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 font-semibold font-sans"
+                >POR COBRAR</span
+              >
+            </div>
+            <span class="text-base font-bold text-on-surface font-sans mt-1"
+              >{{ (r.totalFiado || 0) | currency:'MXN' }}</span
             >
           </div>
         </div>
@@ -1401,6 +1453,135 @@
     >
       <ion-spinner *ngIf="guardandoAbono" name="crescent" class="w-4 h-4"></ion-spinner>
       <span>{{ guardandoAbono ? 'Registrando...' : 'Confirmar Abono' }}</span>
+    </button>
+  </div>
+</app-modal-shell>
+
+<!-- MODAL DE RESOLUCIÓN DE CONFLICTOS -->
+<app-modal-shell
+  [isOpen]="mostrarModalConflictos"
+  [title]="'Conflictos de Sincronización'"
+  [subtitle]="'Ventas locales con discrepancias de inventario en el servidor'"
+  [size]="'lg'"
+  [showFooter]="true"
+  (closed)="mostrarModalConflictos = false"
+>
+  <div class="p-4 md:p-6 space-y-4">
+    <div
+      *ngIf="conflictosLista.length === 0"
+      class="flex flex-col items-center justify-center py-12 text-on-surface-variant"
+    >
+      <span class="material-symbols-outlined text-4xl text-primary mb-2">check_circle</span>
+      <p class="font-heading font-bold text-base text-on-surface">No hay conflictos pendientes</p>
+      <p class="font-sans text-xs text-on-surface-variant mt-1">
+        Todas las ventas locales se han sincronizado con éxito.
+      </p>
+    </div>
+
+    <div *ngIf="conflictosLista.length > 0" class="space-y-4">
+      <div
+        class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 flex items-start gap-3 text-amber-700 dark:text-amber-300"
+      >
+        <span class="material-symbols-outlined text-xl shrink-0">info</span>
+        <div class="font-sans text-xs space-y-1">
+          <p class="font-bold">¿Por qué ocurre un conflicto?</p>
+          <p>
+            Estas ventas se cobraron en el punto de venta sin conexión a internet, pero al conectarse, el servidor
+            detectó que el stock en línea ya se había agotado por ventas en otra terminal o pedidos en línea.
+          </p>
+          <p>
+            Puedes <b>Forzar sincronización</b> para autorizar el sobregiro (stock negativo temporal para auditoría y
+            registro de ingresos) o <b>Descartar</b> si la venta no debe contabilizarse.
+          </p>
+        </div>
+      </div>
+
+      <div
+        *ngFor="let item of conflictosLista"
+        class="bg-surface-container-lowest border border-surface-variant/40 rounded-2xl p-4 shadow-sm space-y-3"
+      >
+        <!-- Encabezado de la venta -->
+        <div
+          class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-surface-variant/20 pb-3"
+        >
+          <div>
+            <span class="font-sans text-[11px] text-on-surface-variant uppercase tracking-wider font-semibold"
+              >Venta Folio</span
+            >
+            <h4 class="font-mono font-bold text-sm text-on-surface">{{ item.uuid.substring(0, 13) }}...</h4>
+          </div>
+          <div class="flex items-center gap-3">
+            <span
+              class="px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant font-sans text-xs font-semibold"
+            >
+              {{ item.payloadParsed?.metodoPago || 'EFECTIVO' }}
+            </span>
+            <span class="font-heading font-bold text-base text-primary">
+              {{ item.payloadParsed?.total || 0 | currency:'MXN' }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Mensaje de error / motivo del conflicto -->
+        <div class="bg-error/10 border border-error/20 rounded-xl p-3 flex items-start gap-2.5 text-error">
+          <span class="material-symbols-outlined text-lg shrink-0 mt-0.5">report_problem</span>
+          <div class="font-sans text-xs">
+            <span class="font-bold block">Motivo del rechazo del servidor:</span>
+            <span>{{ item.error || 'Stock insuficiente para uno o más productos.' }}</span>
+          </div>
+        </div>
+
+        <!-- Productos incluidos en la venta -->
+        <div *ngIf="item.payloadParsed?.detalles as detalles" class="space-y-1.5 pt-1">
+          <span class="font-sans text-[11px] text-on-surface-variant uppercase font-semibold">Productos vendidos:</span>
+          <div class="bg-surface-container-low rounded-xl p-2.5 space-y-1.5 max-h-36 overflow-y-auto">
+            <div *ngFor="let det of detalles" class="flex items-center justify-between text-xs font-sans">
+              <span class="text-on-surface truncate pr-2">
+                {{ det.cantidad }}x {{ det.nombrePro || ('ID: ' + det.idPro) }}
+              </span>
+              <span class="font-semibold text-on-surface shrink-0">{{ det.subtotal | currency:'MXN' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Acciones de resolución -->
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-surface-variant/20">
+          <button
+            type="button"
+            (click)="descartarConflicto(item.uuid)"
+            [disabled]="procesandoConflictoUuid === item.uuid"
+            class="px-3 py-2 rounded-xl border border-error/40 text-error hover:bg-error/10 text-xs font-sans font-semibold cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+          >
+            Descartar venta
+          </button>
+          <button
+            type="button"
+            (click)="forzarConflicto(item.uuid)"
+            [disabled]="procesandoConflictoUuid === item.uuid"
+            class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-sans font-semibold cursor-pointer shadow-sm flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50"
+          >
+            <ion-spinner
+              *ngIf="procesandoConflictoUuid === item.uuid"
+              name="crescent"
+              class="w-3.5 h-3.5"
+            ></ion-spinner>
+            <span *ngIf="procesandoConflictoUuid !== item.uuid" class="material-symbols-outlined text-[16px]"
+              >bolt</span
+            >
+            <span>Forzar con sobregiro autorizado</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div footer class="p-4 flex justify-end">
+    <button
+      type="button"
+      (click)="mostrarModalConflictos = false"
+      class="px-5 py-2.5 rounded-xl border border-surface-variant font-sans font-semibold text-sm text-on-surface-variant hover:bg-surface-container active:scale-95 transition-all cursor-pointer"
+    >
+      Cerrar
     </button>
   </div>
 </app-modal-shell>

@@ -124,6 +124,7 @@ export interface CrearVentaDto {
   montoRecibido: number | null;
   nota?: string | null;
   montoNota?: number | null;
+  forzarVenta?: boolean;
 }
 
 export interface VentaCancelada {

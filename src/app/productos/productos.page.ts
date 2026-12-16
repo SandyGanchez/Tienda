@@ -130,6 +130,19 @@ export class ProductosPage implements OnInit {
     this.cargarProductos();
     this.cargarMarcas();
     this.cargarCategorias();
+    this.precargarModuloEscaner();
+  }
+
+  private precargarModuloEscaner(): void {
+    if (Capacitor.getPlatform() === 'android') {
+      BarcodeScanner.isGoogleBarcodeScannerModuleAvailable()
+        .then(({ available }) => {
+          if (!available) {
+            void BarcodeScanner.installGoogleBarcodeScannerModule().catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   get productosFiltrados(): Producto[] {
@@ -153,9 +166,9 @@ export class ProductosPage implements OnInit {
       const coincideStock =
         this.filtroStock === 'todos' ||
         (this.filtroStock === 'bajo'
-          ? (producto.stockMinimo !== null &&
-             producto.existencia !== null &&
-             Number(producto.existencia) <= Number(producto.stockMinimo))
+          ? producto.stockMinimo !== null &&
+            producto.existencia !== null &&
+            Number(producto.existencia) <= Number(producto.stockMinimo)
           : this.estadoStock(producto) === this.filtroStock);
       return coincideTexto && coincideCategoria && coincideMarca && coincideStock;
     });
@@ -166,10 +179,7 @@ export class ProductosPage implements OnInit {
   }
   get totalStockBajoInventario(): number {
     return this.productos.filter(
-      (p) =>
-        p.stockMinimo !== null &&
-        p.existencia !== null &&
-        Number(p.existencia) <= Number(p.stockMinimo),
+      (p) => p.stockMinimo !== null && p.existencia !== null && Number(p.existencia) <= Number(p.stockMinimo),
     ).length;
   }
   get totalSinStock(): number {
@@ -389,8 +399,8 @@ export class ProductosPage implements OnInit {
       codigoQR: producto.codigoQR || '',
       sku: producto.sku || '',
       imagen: producto.imagen || '',
-      idMarca: producto.marca?.id ? String(producto.marca.id) : (producto.idMarca ? String(producto.idMarca) : null),
-      idCat: producto.categoria?.id ? String(producto.categoria.id) : (producto.idCat ? String(producto.idCat) : null),
+      idMarca: producto.marca?.id ? String(producto.marca.id) : producto.idMarca ? String(producto.idMarca) : null,
+      idCat: producto.categoria?.id ? String(producto.categoria.id) : producto.idCat ? String(producto.idCat) : null,
     };
     this.reiniciarFotoPendiente();
     this.erroresProducto = {};
@@ -442,8 +452,12 @@ export class ProductosPage implements OnInit {
               sku: datos.sku,
               imagen: base64Foto || datos.imagen,
               activo: true,
-              marca: datos.idMarca ? { id: datos.idMarca, nombre: this.marcas.find((m) => m.id === datos.idMarca)?.nombre || null } : null,
-              categoria: datos.idCat ? { id: datos.idCat, nombre: this.categorias.find((c) => c.id === datos.idCat)?.nombre || null } : null,
+              marca: datos.idMarca
+                ? { id: datos.idMarca, nombre: this.marcas.find((m) => m.id === datos.idMarca)?.nombre || null }
+                : null,
+              categoria: datos.idCat
+                ? { id: datos.idCat, nombre: this.categorias.find((c) => c.id === datos.idCat)?.nombre || null }
+                : null,
               pendienteSync: 1,
             };
             this.actualizarProductoEnLista(productoOffline);
@@ -574,46 +588,56 @@ export class ProductosPage implements OnInit {
     await this.scanFeedback.preparar();
     try {
       if (!Capacitor.isNativePlatform()) {
-        const soporte = await BarcodeScanner.isSupported().catch(() => ({ supported: false }));
-        if (!soporte.supported) {
-          this.leyendoCodigo = false;
-          await this.tomarFotoParaCodigo();
-          return;
-        }
-      }
-      const soporte = await BarcodeScanner.isSupported();
-      if (!soporte.supported) {
-        this.mensajeBusqueda = 'La cámara no está disponible. Puedes escribir el código manualmente.';
+        this.leyendoCodigo = false;
+        await this.tomarFotoParaCodigo();
         return;
       }
+
+      const soporte = await BarcodeScanner.isSupported().catch(() => ({ supported: false }));
+      if (!soporte.supported) {
+        this.leyendoCodigo = false;
+        await this.tomarFotoParaCodigo();
+        return;
+      }
+
+      let moduloListo = true;
       if (Capacitor.getPlatform() === 'android') {
         try {
           const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
           if (!available) {
-            await BarcodeScanner.installGoogleBarcodeScannerModule();
+            void BarcodeScanner.installGoogleBarcodeScannerModule().catch(() => {});
+            moduloListo = false;
           }
         } catch {
-          // Continuar normalmente
+          moduloListo = false;
         }
       }
-      const permisos = await BarcodeScanner.checkPermissions();
-      const estado = permisos.camera === 'granted' ? permisos : await BarcodeScanner.requestPermissions();
-      if (estado.camera !== 'granted') {
-        this.mensajeBusqueda =
-          'Necesitas permitir acceso a la cámara para escanear. Puedes escribir el código manualmente.';
-        return;
+
+      if (moduloListo) {
+        try {
+          const resultado = await BarcodeScanner.scan({ formats: this.formatosComerciales, autoZoom: true });
+          const codigo = resultado.barcodes[0]?.rawValue?.trim();
+          if (codigo) {
+            await this.scanFeedback.feedbackLecturaCorrecta();
+            await this.procesarCodigo(codigo);
+            return;
+          }
+        } catch (scanError: unknown) {
+          if (this.esCancelacionCamara(scanError)) {
+            return;
+          }
+          console.warn('BarcodeScanner.scan no disponible, recurriendo a foto:', scanError);
+        }
       }
-      const resultado = await BarcodeScanner.scan({ formats: this.formatosComerciales, autoZoom: true });
-      const codigo = resultado.barcodes[0]?.rawValue?.trim();
-      if (!codigo) {
-        this.mensajeBusqueda = 'No se detectó ningún código. Puedes escribirlo manualmente.';
-        return;
-      }
-      await this.scanFeedback.feedbackLecturaCorrecta();
-      await this.procesarCodigo(codigo);
+
+      // Si Google Code Scanner no está disponible o falló, recurrir a la cámara nativa de forma transparente
+      this.leyendoCodigo = false;
+      await this.tomarFotoParaCodigo();
     } catch (error: unknown) {
-      console.error('No se pudo escanear el código', error);
-      this.mensajeBusqueda = 'No se pudo usar la cámara. Puedes escribir el código manualmente.';
+      if (!this.esCancelacionCamara(error)) {
+        console.error('No se pudo escanear el código', error);
+        this.mensajeBusqueda = 'No se pudo usar la cámara. Puedes escribir el código manualmente.';
+      }
     } finally {
       this.leyendoCodigo = false;
     }
@@ -667,7 +691,10 @@ export class ProductosPage implements OnInit {
           try {
             const img = new Image();
             img.src = foto.webPath || ruta;
-            await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+            await new Promise((res, rej) => {
+              img.onload = res;
+              img.onerror = rej;
+            });
             const detector = new (window as any).BarcodeDetector();
             const detectados = await detector.detect(img);
             if (detectados.length > 0) {
@@ -702,9 +729,7 @@ export class ProductosPage implements OnInit {
         }
         return;
       }
-      this.codigosDetectados = resultado.barcodes
-        .map((b) => b.rawValue?.trim() || '')
-        .filter((val) => val.length > 0);
+      this.codigosDetectados = resultado.barcodes.map((b) => b.rawValue?.trim() || '').filter((val) => val.length > 0);
       this.feedbackCamaraPendiente = true;
       this.mostrarSelectorCodigos = true;
     } catch (error: unknown) {
@@ -720,7 +745,9 @@ export class ProductosPage implements OnInit {
   }
 
   private esCancelacionCamara(error: unknown): boolean {
-    return error instanceof Error && (error.message.includes('User cancelled') || error.message.includes('cancelled'));
+    if (!error) return false;
+    const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+    return msg.includes('cancel');
   }
 
   async seleccionarCodigo(codigo: string): Promise<void> {
@@ -831,7 +858,7 @@ export class ProductosPage implements OnInit {
       allowEditing: false,
       saveToGallery: false,
       correctOrientation: true,
-      webUseInput: false,
+      webUseInput: !Capacitor.isNativePlatform(),
     });
   }
 
@@ -1053,5 +1080,9 @@ export class ProductosPage implements OnInit {
     if (error.status === 0) return 'No fue posible conectar con el servidor.';
     if (typeof error.error?.message === 'string') return error.error.message;
     return predeterminado;
+  }
+
+  trackByProducto(index: number, p: any): string | number {
+    return p?.uuid || p?.id || index;
   }
 }

@@ -7,6 +7,12 @@ import { CajaPage } from './caja.page';
 import { SharedModule } from '../shared/shared.module';
 @NgModule({
   declarations: [CajaPage],
-  imports: [CommonModule, FormsModule, IonicModule, SharedModule, RouterModule.forChild([{ path: '', component: CajaPage }])],
+  imports: [
+    CommonModule,
+    FormsModule,
+    IonicModule,
+    SharedModule,
+    RouterModule.forChild([{ path: '', component: CajaPage }]),
+  ],
 })
 export class CajaPageModule {}

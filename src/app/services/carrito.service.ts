@@ -86,9 +86,7 @@ export class CarritoService {
     this.actualizar([]);
   }
 
-  actualizarDisponibilidad(
-    productos: Array<{ id: string; existencia?: number | null; precioVenta?: number }>,
-  ): void {
+  actualizarDisponibilidad(productos: Array<{ id: string; existencia?: number | null; precioVenta?: number }>): void {
     const disponibles = new Map(productos.map((producto) => [String(producto.id), producto]));
     const actualizados = this.items.reduce<ItemCarrito[]>((resultado, item) => {
       const producto = disponibles.get(item.id);

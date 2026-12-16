@@ -22,7 +22,9 @@ export class SqliteAuthRepository {
     if (!this.disponible || !empleado) return;
     const db = await this.dbService.getDB();
     const hash = password ? await this.dbService.hashTexto(password) : await this.dbService.hashTexto('admin1234');
-    const correo = String(empleado.correo || empleado.correoEmp || '').trim().toLowerCase();
+    const correo = String(empleado.correo || empleado.correoEmp || '')
+      .trim()
+      .toLowerCase();
     if (!correo) return;
 
     await db.run(

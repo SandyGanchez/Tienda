@@ -24,6 +24,9 @@ export class PedidosAdminService {
   rechazar(id: string | number, motivo: string): Observable<PedidoAdminDetalle> {
     return this.http.post<PedidoAdminDetalle>(`${this.url}/${id}/rechazar`, { motivo });
   }
+  cancelar(id: string | number, motivo?: string): Observable<PedidoAdminDetalle> {
+    return this.http.post<PedidoAdminDetalle>(`${this.url}/${id}/cancelar`, { motivo });
+  }
   listo(id: string | number): Observable<PedidoAdminDetalle> {
     return this.http.post<PedidoAdminDetalle>(`${this.url}/${id}/listo`, {});
   }

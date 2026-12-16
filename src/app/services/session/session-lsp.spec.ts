@@ -69,7 +69,7 @@ describe('Liskov Substitution Principle (LSP) - Storage & Session Stores', () =>
 
     it('AuthSessionStore debe heredar y ser sustituible como BaseSessionStore', () => {
       TestBed.configureTestingModule({
-        providers: [AuthSessionStore, SessionStorageDriver],
+        providers: [AuthSessionStore, LocalStorageDriver],
       });
       const store: BaseSessionStore<AuthSession> = TestBed.inject(AuthSessionStore);
 

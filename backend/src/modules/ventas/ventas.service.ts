@@ -75,10 +75,11 @@ export class VentasService implements IVentasService {
     let totalCalculado = 0;
     let costoTotalCalculado = 0;
     const itemsParaVenta = [];
+    const forzar = Boolean(body.forzarVenta || body.permitirSobregiro);
     for (const [idPro, cantidad] of cantidades.entries()) {
       const prod = await this.prodRepo.getProductoById(idPro, empleado?.idSuc || 1);
       if (!prod) throw errorFuncional('El producto no existe', 404);
-      if (prod.existenciaPro < cantidad) {
+      if (!forzar && prod.existenciaPro < cantidad) {
         throw errorFuncional(
           `Existencias insuficientes para "${prod.nombrePro}". Disponibles: ${prod.existenciaPro}`,
           409,
@@ -126,6 +127,7 @@ export class VentasService implements IVentasService {
       cambio: pagoResult.cambio,
       metodoPago,
       items: itemsParaVenta,
+      forzarVenta: forzar,
     });
 
     return toVentaRegistradaDto(venta, empleado);

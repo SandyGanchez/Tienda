@@ -76,6 +76,36 @@ export class SyncService {
     await this.sincronizarPendientes();
   }
 
+  async forzarConflicto(uuid: string): Promise<void> {
+    const cola = await this.sqlite.pendientesSync();
+    const item = cola.find((x) => x.uuid === uuid);
+    if (!item) return;
+
+    try {
+      const payload = JSON.parse(item.payload);
+      payload.forzarVenta = true;
+      payload.permitirSobregiro = true;
+      await this.sqlite.actualizarPayloadCola(uuid, payload);
+      await this.sqlite.actualizarCola(uuid, 'PENDIENTE', null);
+      await this.sqlite.marcarEntidadSync(item.tipo, uuid, 'PENDIENTE', null);
+      await this.refrescarContadores();
+      void this.sincronizarPendientes();
+    } catch (err) {
+      console.error('[SyncService] Error al forzar resolución de conflicto:', err);
+      throw err;
+    }
+  }
+
+  async descartarConflicto(uuid: string, motivo: string = 'Descartada por el usuario'): Promise<void> {
+    const cola = await this.sqlite.pendientesSync();
+    const item = cola.find((x) => x.uuid === uuid);
+    const tipo = item ? item.tipo : 'VENTA';
+
+    await this.sqlite.actualizarCola(uuid, 'DESCARTADA', motivo);
+    await this.sqlite.marcarEntidadSync(tipo, uuid, 'DESCARTADA', motivo);
+    await this.refrescarContadores();
+  }
+
   estadoConexion(): EstadoSync {
     return this.subject.value;
   }

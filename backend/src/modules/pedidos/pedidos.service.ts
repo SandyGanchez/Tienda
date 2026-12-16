@@ -70,6 +70,7 @@ export interface IAdminPedidoService {
   listarPedidosAdmin(idSuc: number): Promise<any>;
   obtenerPedidoAdmin(idPedido: number, idSuc: number): Promise<any>;
   rechazarPedidoAdmin(idPedido: number, idSuc: number, idEmp: number, motivoInput: string): Promise<any>;
+  cancelarPedidoAdmin(idPedido: number, idSuc: number, idEmp: number, motivoInput?: string): Promise<any>;
   aprobarPedidoAdmin(idPedido: number, idSuc: number, idEmp: number): Promise<any>;
   cambiarEstadoOperativo(idPedido: number, idSuc: number, estadoActual: string, estadoNuevo: string): Promise<any>;
 }
@@ -99,9 +100,35 @@ export class PedidosService implements IPedidosService {
     return conf;
   }
 
-  async liberarPedidosExpirados(_idCliente?: number | null) {
-    // Single-table DynamoDB: expiraciones automáticas controladas por tiempo o TTL
-    return;
+  async liberarPedidosExpirados(idCliente?: number | null, idSuc = 1) {
+    try {
+      const pedidos = idCliente
+        ? await this.pedidoRepo.listPedidosCliente(idCliente)
+        : await this.pedidoRepo.listPedidosAdmin(idSuc);
+
+      if (!Array.isArray(pedidos) || pedidos.length === 0) return;
+
+      const ahora = Date.now();
+      const candidatos = pedidos.filter((p: any) => {
+        if (p.estado !== 'PENDIENTE_PAGO' && p.estado !== 'RECHAZADO') {
+          return false;
+        }
+        if (!p.fechaLimitePago) {
+          return false;
+        }
+        return new Date(p.fechaLimitePago).getTime() < ahora;
+      });
+
+      for (const p of candidatos) {
+        try {
+          await this.pedidoRepo.expirarPedido(p.idCliente, p.idPedido);
+        } catch (err) {
+          console.error(`Error al expirar pedido automático ${p.idPedido}:`, err);
+        }
+      }
+    } catch (err) {
+      console.error('Error al liberar pedidos expirados:', err);
+    }
   }
 
   async obtenerPedidoSeguro(idPedido: number, idCliente: number) {
@@ -140,8 +167,7 @@ export class PedidosService implements IPedidosService {
     }
 
     if (
-      p.estado === 'PENDIENTE_PAGO' &&
-      !rutaComprobante &&
+      (p.estado === 'PENDIENTE_PAGO' || p.estado === 'RECHAZADO') &&
       p.fechaLimitePago &&
       new Date(p.fechaLimitePago).getTime() < Date.now()
     ) {
@@ -371,12 +397,12 @@ export class PedidosService implements IPedidosService {
     void this.fcmService.enviarACliente(idCliente, {
       titulo: 'Pedido Registrado',
       cuerpo: `Tu pedido #${folio} ha sido registrado exitosamente. Recuerda subir tu comprobante antes de vencer.`,
-      data: { idPedido: String(pedido.idPedido), url: '/mis-pedidos' },
+      data: { idPedido: String(pedido.idPedido), url: `/mis-pedidos/${pedido.idPedido}` },
     });
     void this.fcmService.enviarAEmpleados({
       titulo: 'Nuevo Pedido en Línea',
       cuerpo: `Se registró el pedido #${folio} por un total de $${pedido.totalPedido}.`,
-      data: { idPedido: String(pedido.idPedido), url: '/pedidos-admin' },
+      data: { idPedido: String(pedido.idPedido), url: `/pedidos-online/${pedido.idPedido}` },
     });
 
     return await this.obtenerPedidoSeguro(pedido.idPedido, idCliente);
@@ -387,14 +413,31 @@ export class PedidosService implements IPedidosService {
     if (!pedido) throw errorFuncional('Pedido no encontrado.', 404);
 
     if (
-      (pedido.estado !== 'PENDIENTE_PAGO' && pedido.estado !== 'PENDIENTE') ||
-      pedido.comprobanteRuta ||
-      pedido.comprobanteUrl
+      pedido.estado === 'PAGADO' ||
+      pedido.estado === 'LISTO' ||
+      pedido.estado === 'ENTREGADO' ||
+      pedido.estado === 'CANCELADO' ||
+      pedido.estado === 'EXPIRADO'
     ) {
-      throw errorFuncional(`El pedido ya no puede cancelarse porque está ${pedido.estado}.`, 409);
+      throw errorFuncional(`El pedido ya no puede cancelarse porque está en estado ${pedido.estado}.`, 409);
     }
 
-    await this.pedidoRepo.cancelarPedido(idCliente, idPedido);
+    this.stateMachine.validarTransicion('CANCELAR', pedido.estado);
+
+    const anteriorComprobante = pedido.comprobanteRuta || pedido.comprobanteUrl;
+    await this.pedidoRepo.cancelarPedido(idCliente, idPedido, undefined, 'Cancelado por el cliente');
+
+    if (anteriorComprobante) {
+      void this.storage.eliminarArchivo(anteriorComprobante, comprobantesUploadDir, '');
+    }
+
+    const folio = folioPedido(idPedido);
+    void this.fcmService.enviarAEmpleados({
+      titulo: 'Pedido Cancelado por Cliente',
+      cuerpo: `El cliente canceló el pedido #${folio}. El inventario ha sido liberado.`,
+      data: { idPedido: String(idPedido), url: `/pedidos-online/${idPedido}` },
+    });
+
     return await this.obtenerPedidoSeguro(idPedido, idCliente);
   }
 
@@ -409,9 +452,7 @@ export class PedidosService implements IPedidosService {
     if (!pedido) throw errorFuncional('Pedido no encontrado.', 404);
 
     if (
-      pedido.estado === 'PENDIENTE_PAGO' &&
-      !pedido.comprobanteRuta &&
-      !pedido.comprobanteUrl &&
+      (pedido.estado === 'PENDIENTE_PAGO' || pedido.estado === 'RECHAZADO') &&
       pedido.fechaLimitePago &&
       new Date(pedido.fechaLimitePago).getTime() < Date.now()
     ) {
@@ -441,9 +482,7 @@ export class PedidosService implements IPedidosService {
     if (!pedido) throw errorFuncional('Pedido no encontrado.', 404);
 
     if (
-      pedido.estado === 'PENDIENTE_PAGO' &&
-      !pedido.comprobanteRuta &&
-      !pedido.comprobanteUrl &&
+      (pedido.estado === 'PENDIENTE_PAGO' || pedido.estado === 'RECHAZADO') &&
       pedido.fechaLimitePago &&
       new Date(pedido.fechaLimitePago).getTime() < Date.now()
     ) {
@@ -476,7 +515,7 @@ export class PedidosService implements IPedidosService {
     void this.fcmService.enviarAEmpleados({
       titulo: 'Comprobante de Pago Subido',
       cuerpo: `El cliente subió comprobante para el pedido #${folio}. Requiere validación.`,
-      data: { idPedido: String(idPedido), url: '/pedidos-admin' },
+      data: { idPedido: String(idPedido), url: `/pedidos-online/${idPedido}` },
     });
 
     return await this.obtenerPedidoSeguro(idPedido, idCliente);
@@ -505,7 +544,48 @@ export class PedidosService implements IPedidosService {
     void this.fcmService.enviarACliente(pedido.idCliente, {
       titulo: 'Comprobante Rechazado',
       cuerpo: `Tu comprobante del pedido #${folio} fue rechazado: ${motivo}. Por favor sube uno nuevo.`,
-      data: { idPedido: String(idPedido), url: '/mis-pedidos' },
+      data: { idPedido: String(idPedido), url: `/mis-pedidos/${idPedido}` },
+    });
+
+    return await this.obtenerPedidoAdmin(idPedido, idSuc);
+  }
+
+  async cancelarPedidoAdmin(idPedido: number, idSuc: number, idEmp: number, motivoInput?: string) {
+    if (!idPedido) throw errorFuncional('El pedido no es válido.', 400);
+
+    const motivo = motivoInput ? texto(motivoInput) : 'Cancelado por administración';
+    if (motivoInput && (motivo.length < 3 || motivo.length > 255)) {
+      throw errorFuncional('El motivo debe tener entre 3 y 255 caracteres.', 400);
+    }
+
+    const pedidos = await this.pedidoRepo.listPedidosAdmin(idSuc);
+    const pedido = pedidos.find((p: any) => p.idPedido === idPedido);
+    if (!pedido) throw errorFuncional('Pedido no encontrado.', 404);
+
+    if (
+      pedido.estado === 'PAGADO' ||
+      pedido.estado === 'LISTO' ||
+      pedido.estado === 'ENTREGADO' ||
+      pedido.estado === 'CANCELADO' ||
+      pedido.estado === 'EXPIRADO'
+    ) {
+      throw errorFuncional(`No se puede cancelar el pedido en su estado actual (${pedido.estado}).`, 409);
+    }
+
+    this.stateMachine.validarTransicion('CANCELAR', pedido.estado);
+
+    const anteriorComprobante = pedido.comprobanteRuta || pedido.comprobanteUrl;
+    await this.pedidoRepo.cancelarPedido(pedido.idCliente, idPedido, idEmp, motivo);
+
+    if (anteriorComprobante) {
+      void this.storage.eliminarArchivo(anteriorComprobante, comprobantesUploadDir, '');
+    }
+
+    const folio = folioPedido(idPedido);
+    void this.fcmService.enviarACliente(pedido.idCliente, {
+      titulo: 'Pedido Cancelado',
+      cuerpo: `Tu pedido #${folio} fue cancelado por la tienda: ${motivo}.`,
+      data: { idPedido: String(idPedido), url: `/mis-pedidos/${idPedido}` },
     });
 
     return await this.obtenerPedidoAdmin(idPedido, idSuc);
@@ -526,7 +606,7 @@ export class PedidosService implements IPedidosService {
     void this.fcmService.enviarACliente(pedido.idCliente, {
       titulo: '¡Pago Aprobado!',
       cuerpo: `Tu comprobante del pedido #${folio} ha sido aprobado. Lo estamos preparando.`,
-      data: { idPedido: String(idPedido), url: '/mis-pedidos' },
+      data: { idPedido: String(idPedido), url: `/mis-pedidos/${idPedido}` },
     });
 
     return await this.obtenerPedidoAdmin(idPedido, idSuc);
@@ -545,7 +625,7 @@ export class PedidosService implements IPedidosService {
       void this.fcmService.enviarACliente(pedido.idCliente, {
         titulo: '¡Tu Pedido está LISTO!',
         cuerpo: `Tu pedido #${folio} ya está listo para recoger en la tienda.`,
-        data: { idPedido: String(idPedido), url: '/mis-pedidos' },
+        data: { idPedido: String(idPedido), url: `/mis-pedidos/${idPedido}` },
       });
     }
 

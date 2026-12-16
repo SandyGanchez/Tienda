@@ -4,6 +4,7 @@ import { AuthService } from '../services/auth.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
 import { ImagenesService } from '../services/imagenes.service';
 import { PushNotificationService } from '../services/push-notification.service';
+import { BiometricService } from '../services/biometric.service';
 
 export interface PerfilUsuario {
   nombre: string;
@@ -29,12 +30,15 @@ export class PerfilPage implements ViewWillEnter {
   readonly clienteAuth = inject(ClienteAuthService);
   readonly imagenes = inject(ImagenesService);
   readonly pushService = inject(PushNotificationService);
+  readonly biometric = inject(BiometricService);
   private readonly toastCtrl = inject(ToastController);
 
   probandoNotificacion = false;
   sincronizandoNotificaciones = false;
 
   async ionViewWillEnter(): Promise<void> {
+    await this.biometric.inicializar();
+
     // Si en el navegador ya hay permiso concedido pero aún no hay token cargado, intentar inicializar
     if (
       typeof window !== 'undefined' &&
@@ -43,6 +47,26 @@ export class PerfilPage implements ViewWillEnter {
       !this.pushService.tokenActual
     ) {
       await this.pushService.inicializar(true);
+    }
+  }
+
+  async toggleBiometria(event: any): Promise<void> {
+    const valorDeseado = Boolean(event.detail.checked);
+    if (valorDeseado === this.biometric.habilitado) return;
+
+    if (valorDeseado) {
+      const ok = await this.biometric.setHabilitado(true);
+      if (ok) {
+        await this.mostrarToast('Acceso biométrico activado con éxito en este dispositivo.', 'success');
+      } else {
+        if (event.target) {
+          event.target.checked = false;
+        }
+        await this.mostrarToast('No se pudo verificar la biometría o fue cancelada.', 'warning');
+      }
+    } else {
+      await this.biometric.setHabilitado(false);
+      await this.mostrarToast('Acceso biométrico desactivado.', 'warning');
     }
   }
 

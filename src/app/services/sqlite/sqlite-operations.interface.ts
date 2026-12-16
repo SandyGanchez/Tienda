@@ -95,13 +95,14 @@ export interface SqliteSyncQueueOperations {
   pendientesSync(): Promise<ItemColaSync[]>;
   actualizarCola(
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error?: string | null,
   ): Promise<void>;
+  actualizarPayloadCola(uuid: string, payload: unknown): Promise<void>;
   marcarEntidadSync(
     tipo: string,
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error?: string | null,
   ): Promise<void>;
 }
@@ -112,7 +113,8 @@ export interface SqliteAuthOperations {
 }
 
 export interface SqliteFullOperations
-  extends SqliteDatabaseLifecycle,
+  extends
+    SqliteDatabaseLifecycle,
     SqliteProductoOperations,
     SqliteCatalogoOperations,
     SqliteCajaOperations,

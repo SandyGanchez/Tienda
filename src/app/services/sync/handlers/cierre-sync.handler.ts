@@ -23,7 +23,9 @@ export class CierreSyncHandler implements SyncOperationHandler {
 
   async ejecutar(op: ItemColaSync, payload: any): Promise<SyncHandlerResult | void> {
     const pendientes = await this.sqlite.pendientesSync();
-    if (pendientes.some((x) => Number(x.id) < Number(op.id) && x.estado !== 'SINCRONIZADA')) {
+    if (
+      pendientes.some((x) => Number(x.id) < Number(op.id) && x.estado !== 'SINCRONIZADA' && x.estado !== 'DESCARTADA')
+    ) {
       return { detenerCola: true };
     }
     const caja = await firstValueFrom(this.cajas.cerrar(payload.efectivoContado, payload.observaciones));

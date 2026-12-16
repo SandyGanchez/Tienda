@@ -12,6 +12,7 @@ export interface Caja {
   totalEfectivo: number;
   totalTarjeta: number;
   totalTransferencia: number;
+  totalFiado?: number;
   totalIngresos: number;
   totalRetiros: number;
   efectivoEsperado: number;

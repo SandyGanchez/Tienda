@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, NgZone } from '@angular/core';
 import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications, Token, ActionPerformed, PushNotificationSchema } from '@capacitor/push-notifications';
@@ -17,12 +17,21 @@ export class PushNotificationService {
   private readonly toast = inject(ToastController);
   private readonly authSession = inject(AUTH_SESSION_STORE);
   private readonly clienteSession = inject(CLIENTE_SESSION_STORE);
+  private readonly zone = inject(NgZone);
 
   private readonly TOKEN_STORAGE_KEY = 'tienda.fcm.token';
-  private fcmToken: string | null = typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null;
+  private fcmToken: string | null =
+    typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null;
   private plataforma: 'ANDROID' | 'WEB' = 'WEB';
   private inicializado = false;
   public ultimoError: string | null = null;
+  public urlPendiente: string | null = null;
+
+  consumirUrlPendiente(): string | null {
+    const url = this.urlPendiente;
+    this.urlPendiente = null;
+    return url;
+  }
 
   get tokenActual(): string | null {
     return this.fcmToken || (typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null);
@@ -89,18 +98,15 @@ export class PushNotificationService {
       // Notificación recibida en primer plano (Foreground)
       await PushNotifications.addListener('pushNotificationReceived', async (notification: PushNotificationSchema) => {
         console.log('[FCM-Android] Notificación recibida en primer plano:', notification);
-        await this.mostrarNotificacionEnApp(
-          notification.title || 'DonaPaty',
-          notification.body || '',
-          notification.data?.url,
-        );
+        const targetUrl = this.resolverUrlNotificacion(notification.data);
+        await this.mostrarNotificacionEnApp(notification.title || 'DonaPaty', notification.body || '', targetUrl);
       });
 
       // Notificación tocada / abierta por el usuario (Background / Closed)
       await PushNotifications.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
         console.log('[FCM-Android] Acción de notificación tocada:', notification);
-        const targetUrl = notification.notification.data?.url || '/mis-pedidos';
-        void this.router.navigateByUrl(targetUrl);
+        const targetUrl = this.resolverUrlNotificacion(notification.notification?.data);
+        this.navegarUrlNotificacion(targetUrl);
       });
 
       // Solicitar registro en Firebase
@@ -123,7 +129,8 @@ export class PushNotificationService {
 
       let permission = Notification.permission;
       if (permission === 'denied') {
-        this.ultimoError = 'Las notificaciones están bloqueadas en este navegador. Haz clic en el candado junto a la URL y permite las notificaciones.';
+        this.ultimoError =
+          'Las notificaciones están bloqueadas en este navegador. Haz clic en el candado junto a la URL y permite las notificaciones.';
         console.warn('[FCM-Web]', this.ultimoError);
         return;
       }
@@ -205,8 +212,8 @@ export class PushNotificationService {
         const data = payload.data as Record<string, string> | undefined;
         const title = payload.notification?.title || data?.['title'] || 'DonaPaty';
         const body = payload.notification?.body || data?.['body'] || '';
-        const url = payload.fcmOptions?.link || data?.['url'];
-        void this.mostrarNotificacionEnApp(title, body, url);
+        const targetUrl = this.resolverUrlNotificacion(data || (payload.fcmOptions as any));
+        void this.mostrarNotificacionEnApp(title, body, targetUrl);
       });
     } catch (error: any) {
       const rawMsg = error?.message || String(error);
@@ -225,36 +232,88 @@ export class PushNotificationService {
   }
 
   /**
+   * Resuelve y normaliza la URL de destino de una notificación
+   */
+  public resolverUrlNotificacion(data?: Record<string, any> | null): string {
+    const esEmpleado = Boolean(this.authSession?.token);
+
+    if (!data) {
+      return esEmpleado ? '/pedidos-online' : '/mis-pedidos';
+    }
+
+    let url = data['url'] || data['link'] || '';
+
+    // Si viene la ruta antigua errónea '/pedidos-admin', mapearla a '/pedidos-online'
+    if (url.startsWith('/pedidos-admin')) {
+      url = url.replace('/pedidos-admin', '/pedidos-online');
+    }
+
+    const idPedido = data['idPedido'];
+
+    if (idPedido) {
+      if (!url || url === '/mis-pedidos' || url === '/pedidos-online') {
+        url = esEmpleado ? `/pedidos-online/${idPedido}` : `/mis-pedidos/${idPedido}`;
+      }
+    }
+
+    if (!url) {
+      url = esEmpleado ? '/pedidos-online' : '/mis-pedidos';
+    }
+
+    return url;
+  }
+
+  /**
+   * Navega de forma segura a una URL garantizando ejecución dentro de NgZone
+   */
+  public navegarUrlNotificacion(url: string): void {
+    if (!url) return;
+    this.urlPendiente = url;
+    this.zone.run(() => {
+      if (this.router.url === url) {
+        void this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => {
+          void this.router.navigateByUrl(url);
+        });
+      } else {
+        void this.router.navigateByUrl(url);
+      }
+    });
+  }
+
+  /**
    * Muestra un Toast interactivo si la app está en primer plano
    */
   private async mostrarNotificacionEnApp(titulo: string, cuerpo: string, url?: string): Promise<void> {
-    const toast = await this.toast.create({
-      header: titulo,
-      message: cuerpo,
-      position: 'top',
-      duration: 5000,
-      color: 'primary',
-      buttons: [
-        {
-          text: 'Ver',
-          handler: () => {
-            if (url) void this.router.navigateByUrl(url);
+    this.zone.run(async () => {
+      const toast = await this.toast.create({
+        header: titulo,
+        message: cuerpo,
+        position: 'top',
+        duration: 6000,
+        color: 'primary',
+        buttons: [
+          {
+            text: 'Ver',
+            handler: () => {
+              if (url) this.navegarUrlNotificacion(url);
+            },
           },
-        },
-        {
-          text: 'Cerrar',
-          role: 'cancel',
-        },
-      ],
+          {
+            text: 'Cerrar',
+            role: 'cancel',
+          },
+        ],
+      });
+      await toast.present();
     });
-    await toast.present();
   }
 
   /**
    * Envía el token al backend de AWS si el usuario está autenticado
    */
   async sincronizarTokenConBackend(
-    token = this.fcmToken || (typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null),
+    token = this.fcmToken ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null),
     plataforma = this.plataforma,
   ): Promise<boolean> {
     if (!token) return false;
@@ -290,7 +349,8 @@ export class PushNotificationService {
    * Elimina el token del backend al cerrar sesión
    */
   async desregistrarToken(): Promise<void> {
-    const token = this.fcmToken || (typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null);
+    const token =
+      this.fcmToken || (typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null);
     if (!token) return;
 
     try {

@@ -14,6 +14,11 @@ describe('CajaService Complete Coverage', () => {
     empleadoNombre: 'Cajero Uno',
   };
 
+  beforeEach(() => {
+    jest.spyOn(cajaRepository, 'getSesionByUuid').mockResolvedValue(null);
+    jest.spyOn(cajaRepository, 'getMovimientoByUuid').mockResolvedValue(null);
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -106,6 +111,39 @@ describe('CajaService Complete Coverage', () => {
 
       const cerrada = await cajaService.cerrarCaja(1, 610, 'Cierre sin novedades');
       expect(cerrada.estado).toBe('CERRADA');
+    });
+
+    it('debe calcular totalFiado correctamente en el resumen de caja', async () => {
+      jest.spyOn(cajaRepository, 'getSesionAbierta').mockResolvedValue(dummySesion);
+      jest.spyOn(ventaRepository, 'listVentas').mockResolvedValue([
+        {
+          idVenta: 1,
+          idSuc: 1,
+          idEmp: 1,
+          idSesionCaja: 1,
+          totalVenta: 100,
+          metodoPago: 'EFECTIVO',
+          fechaVenta: '',
+          detalles: [],
+        },
+        {
+          idVenta: 2,
+          idSuc: 1,
+          idEmp: 1,
+          idSesionCaja: 1,
+          totalVenta: 75,
+          metodoPago: 'FIADO',
+          fechaVenta: '',
+          detalles: [],
+        },
+      ]);
+      jest.spyOn(cajaRepository, 'listMovimientos').mockResolvedValue([]);
+
+      const resumen = await cajaService.calcularResumenCaja(dummySesion);
+      expect(resumen.totalFiado).toBe(75);
+      expect(resumen.totalEfectivo).toBe(100);
+      expect(resumen.totalVentas).toBe(175);
+      expect(resumen.efectivoEsperado).toBe(Number(dummySesion.fondoInicial) + 100);
     });
   });
 

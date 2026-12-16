@@ -26,13 +26,20 @@ self.addEventListener('activate', (event) => {
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Mensaje recibido en segundo plano:', payload);
 
-  const notificationTitle = payload.notification?.title || payload.data?.title || 'DonaPaty';
+  // Si el mensaje ya incluye bloque 'notification', el SDK compat de Firebase lo muestra automáticamente.
+  // Solo mostramos notificación manualmente si es un payload exclusivo de datos para evitar notificaciones duplicadas.
+  if (payload.notification) {
+    return;
+  }
+
+  const rawUrl = payload.data?.url || payload.data?.link || payload.fcmOptions?.link || '/';
+  const notificationTitle = payload.data?.title || 'DonaPaty';
   const notificationOptions = {
-    body: payload.notification?.body || payload.data?.body || 'Tienes una nueva actualización en tu pedido.',
+    body: payload.data?.body || 'Tienes una nueva actualización en tu pedido.',
     icon: '/assets/icon/favicon.png',
     badge: '/assets/icon/favicon.png',
     data: {
-      url: payload.fcmOptions?.link || payload.data?.url || '/mis-pedidos',
+      url: rawUrl,
       ...payload.data
     }
   };
@@ -42,18 +49,45 @@ messaging.onBackgroundMessage((payload) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const urlToOpen = event.notification.data?.url || '/mis-pedidos';
+
+  const notifData = event.notification?.data || {};
+  const fcmMsg = notifData.FCM_MSG || {};
+  const fcmData = fcmMsg.data || fcmMsg.notification?.data || {};
+
+  const rawUrl =
+    notifData.url ||
+    notifData.link ||
+    fcmData.url ||
+    fcmData.link ||
+    fcmMsg.fcmOptions?.link ||
+    fcmMsg.notification?.click_action ||
+    '/';
+
+  let targetUrl = self.location.origin;
+  try {
+    targetUrl = new URL(rawUrl, self.location.origin).href;
+  } catch (e) {
+    targetUrl = self.location.origin;
+  }
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
       for (let i = 0; i < windowClients.length; i++) {
         const client = windowClients[i];
-        if (client.url.includes(urlToOpen) && 'focus' in client) {
-          return client.focus();
+        if ('focus' in client) {
+          try {
+            await client.focus();
+            if ('navigate' in client) {
+              return await client.navigate(targetUrl);
+            }
+            return;
+          } catch (e) {
+            console.warn('[firebase-messaging-sw.js] Error navegando ventana existente:', e);
+          }
         }
       }
       if (clients.openWindow) {
-        return clients.openWindow(urlToOpen);
+        return clients.openWindow(targetUrl);
       }
     })
   );
