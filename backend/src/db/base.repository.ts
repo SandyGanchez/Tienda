@@ -13,6 +13,20 @@ export const MAX_PAGINAS_DEFENSIVO = 100;
 export const MAX_ELEMENTOS_DEFENSIVO = 10000;
 export const MAX_ITEMS_TRANSACCION = 100;
 
+export const MAX_URL_CURSOR = 4096;
+
+const ATRIBUTOS_TECNICOS = ['PK', 'SK', 'GSI1PK', 'GSI1SK', 'GSI2PK', 'GSI2SK'] as const;
+
+/**
+ * Devuelve una copia sin claves técnicas/GSI para evitar que un Put de
+ * actualización herede índices obsoletos desde la entidad leída.
+ */
+export function sinAtributosTecnicos<T extends object>(entidad: T): T {
+  const copia: Record<string, unknown> = { ...(entidad as unknown as Record<string, unknown>) };
+  for (const atributo of ATRIBUTOS_TECNICOS) delete copia[atributo];
+  return copia as T;
+}
+
 export function validarLimiteTransaccion(items: ReadonlyArray<unknown>): void {
   if (items.length > MAX_ITEMS_TRANSACCION) {
     throw errorFuncional(`La transacción excede el límite de ${MAX_ITEMS_TRANSACCION} ítems de DynamoDB`, 400);

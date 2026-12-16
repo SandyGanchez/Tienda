@@ -6,6 +6,7 @@ import { idempotencyRepository } from './idempotency.repository';
 import {
   queryAllDynamo,
   queryPageDynamo,
+  sinAtributosTecnicos,
   validarLimiteTransaccion,
   type ItemTransaccion,
   type PaginaResultado,
@@ -284,10 +285,10 @@ export class PedidoRepository implements IPedidoRepository {
         new PutCommand({
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `${nuevoEstado}#${existing.fechaCreacion}`,
-            ...updated,
           },
           ...(estadoEsperado
             ? {
@@ -340,10 +341,10 @@ export class PedidoRepository implements IPedidoRepository {
         new PutCommand({
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `${data.estado}#${existing.fechaCreacion}`,
-            ...updated,
           },
           ConditionExpression: 'attribute_exists(PK)',
         }),
@@ -382,10 +383,10 @@ export class PedidoRepository implements IPedidoRepository {
         Put: {
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `CANCELADO#${existing.fechaCreacion}`,
-            ...updated,
           },
           ConditionExpression:
             'attribute_exists(PK) AND estado IN (:pendientePago, :pendiente, :revision, :revisionAlt, :rechazado, :pagado)',
@@ -461,10 +462,10 @@ export class PedidoRepository implements IPedidoRepository {
         new PutCommand({
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `RECHAZADO#${existing.fechaCreacion}`,
-            ...updated,
           },
           ConditionExpression:
             'attribute_exists(PK) AND estado IN (:revision, :revisionAlt, :pendientePago, :pendiente)',
@@ -517,10 +518,10 @@ export class PedidoRepository implements IPedidoRepository {
         Put: {
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `PAGADO#${existing.fechaCreacion}`,
-            ...updated,
           },
           ConditionExpression:
             'attribute_exists(PK) AND estado IN (:enRevision, :revision, :pendientePago, :pendiente)',
@@ -603,10 +604,10 @@ export class PedidoRepository implements IPedidoRepository {
         Put: {
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `EXPIRADO#${existing.fechaCreacion}`,
-            ...updated,
           },
           ConditionExpression:
             'attribute_exists(PK) AND estado IN (:pendientePago, :pendiente, :rechazado) AND fechaLimitePago <= :ahora',

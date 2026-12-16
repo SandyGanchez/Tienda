@@ -3,7 +3,7 @@ import { docClient, TABLE_NAME } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
 import { type EmpleadoEntity } from './auth.repository';
 import { errorFuncional } from '../../utils/formatters';
-import { queryAllDynamo, type ItemTransaccion } from '../base.repository';
+import { queryAllDynamo, sinAtributosTecnicos, type ItemTransaccion } from '../base.repository';
 
 export interface IEmpleadoRepository {
   listEmpleados(idSuc: number): Promise<EmpleadoEntity[]>;
@@ -105,12 +105,12 @@ export class EmpleadoRepository implements IEmpleadoRepository {
         Put: {
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.empleado(idEmp),
             GSI1PK: `SUC#${updated.idSuc}#EMPLEADOS`,
             GSI1SK: `${updated.apellidoPatEmp}#${updated.nombreEmp}`,
             GSI2PK: `EMAIL#${newEmailNorm}`,
             GSI2SK: `EMP#${idEmp}`,
-            ...updated,
           },
         },
       },

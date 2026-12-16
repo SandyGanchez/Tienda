@@ -1,7 +1,7 @@
 import { BatchGetCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { BaseDynamoRepository, type ItemTransaccion } from '../base.repository';
+import { BaseDynamoRepository, sinAtributosTecnicos, type ItemTransaccion } from '../base.repository';
 import { errorFuncional } from '../../errors/app-error';
 
 export interface ProductoEntity {
@@ -215,11 +215,11 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
         Put: {
           TableName: this.tableName,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.producto(idSuc, idPro),
             GSI1PK: `CAT#${updated.idCat || 0}#PRODS`,
             GSI1SK: String(updated.precioVentaPro).padStart(8, '0'),
-            ...(updated.codigoQR && { GSI2PK: `QR#${updated.codigoQR}`, GSI2SK: `PROD#${idPro}` }),
-            ...updated,
+            ...(updated.codigoQR ? { GSI2PK: `QR#${updated.codigoQR}`, GSI2SK: `PROD#${idPro}` } : {}),
           },
           // SQL Optimistic Locking: Verifica que la versión coincida para evitar Lost Updates
           ConditionExpression: 'attribute_exists(PK) AND (attribute_not_exists(version) OR version = :ver)',

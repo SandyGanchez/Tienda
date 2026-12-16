@@ -42,6 +42,9 @@ describe('PedidoRepository (limpieza e idempotencia)', () => {
     const estadoPut = items[0].Put;
     expect(estadoPut?.ConditionExpression).toContain('estado IN (:pendientePago, :pendiente, :rechazado)');
     expect(estadoPut?.ConditionExpression).toContain('fechaLimitePago <= :ahora');
+    expect(estadoPut?.Item?.GSI1SK).toBe('EXPIRADO#2026-09-19T10:00:00.000Z');
+    expect(estadoPut?.Item?.PK).toBe('CLI#3');
+    expect(estadoPut?.Item?.SK).toBe('PEDIDO#15');
     const stockUpdate = items[1].Update;
     expect(stockUpdate?.UpdateExpression).toBe('ADD existenciaPro :cant');
     expect(stockUpdate?.ExpressionAttributeValues?.[':cant']).toBe(2);

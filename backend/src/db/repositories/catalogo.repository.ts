@@ -1,7 +1,7 @@
 import { DeleteCommand, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { queryAllDynamo, queryPageDynamo } from '../base.repository';
+import { queryAllDynamo, queryPageDynamo, sinAtributosTecnicos } from '../base.repository';
 
 export interface CategoriaEntity {
   idCat: number;
@@ -115,10 +115,10 @@ export class CatalogoRepository implements ICatalogoRepository {
       new PutCommand({
         TableName: TABLE_NAME,
         Item: {
+          ...sinAtributosTecnicos(updated),
           ...Keys.categoria(idSuc, idCat),
           GSI1PK: 'CATEGORIAS',
           GSI1SK: updated.nombreCat,
-          ...updated,
         },
       }),
     );
@@ -226,10 +226,10 @@ export class CatalogoRepository implements ICatalogoRepository {
       new PutCommand({
         TableName: TABLE_NAME,
         Item: {
+          ...sinAtributosTecnicos(updated),
           ...Keys.marca(idSuc, idMarca),
           GSI1PK: 'MARCAS',
           GSI1SK: updated.nombreMarca,
-          ...updated,
         },
       }),
     );
