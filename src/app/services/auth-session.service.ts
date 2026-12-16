@@ -1,28 +1,20 @@
 import { inject, Injectable } from '@angular/core';
 import { AuthSession } from '../models/auth';
-import { BaseSessionStore } from './session/base-session-store';
 import { LocalStorageDriver } from './storage/local-storage.driver';
+import { SecureStorageService } from './storage/secure-storage.service';
+import { PersistentSessionStore } from './session/persistent-session-store';
+import { normalizarSesionEmpleado } from './session/session-codec';
 
 /**
- * =========================================================================
- * Liskov Substitution Principle (LSP) - Auth Session Store
- * =========================================================================
- * Subtipo de BaseSessionStore para empleados/administradores.
- * Utiliza LocalStorageDriver para persistir la sesión en el dispositivo/navegador.
+ * Store de sesión de empleados. En web persiste en localStorage; en nativo
+ * utiliza SecureStorage (Android Keystore / iOS Keychain) y se hidrata
+ * explícitamente tras validar biometría cuando está habilitada.
  */
 @Injectable({ providedIn: 'root' })
-export class AuthSessionStore extends BaseSessionStore<AuthSession> {
+export class AuthSessionStore extends PersistentSessionStore<AuthSession> {
   constructor() {
-    const localDriver = inject(LocalStorageDriver);
-    try {
-      const legacy = sessionStorage.getItem('tienda.auth.session');
-      if (legacy && !localDriver.getItem('tienda.auth.session')) {
-        localDriver.setItem('tienda.auth.session', legacy);
-        sessionStorage.removeItem('tienda.auth.session');
-      }
-    } catch {
-      // Ignorar fallos de acceso a sessionStorage
-    }
-    super('tienda.auth.session', localDriver);
+    const local = inject(LocalStorageDriver);
+    const secure = inject(SecureStorageService);
+    super('tienda.auth.session', normalizarSesionEmpleado, { local, secure });
   }
 }

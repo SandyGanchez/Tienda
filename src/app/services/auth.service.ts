@@ -3,11 +3,18 @@ import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom, Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AuthSession, EmpleadoSesion, Rol } from '../models/auth';
+import { AuthSession, AuthSessionOffline, AuthSessionOnline, EmpleadoSesion, Rol } from '../models/auth';
 import { AuthSessionStore } from './auth-session.service';
+import { BiometricService } from './biometric.service';
 import { GoogleIdentityService } from './google-identity.service';
-import { SqliteService } from './sqlite.service';
 import { PushNotificationService } from './push-notification.service';
+import { SqliteService } from './sqlite.service';
+import {
+  crearSesionOffline,
+  esSesionOfflineVigente,
+  normalizarRespuestaEmpleado,
+  normalizarSesionEmpleado,
+} from './session/session-codec';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -17,71 +24,120 @@ export class AuthService {
   private readonly google = inject(GoogleIdentityService);
   private readonly sqlite = inject(SqliteService);
   private readonly pushService = inject(PushNotificationService);
+  private readonly biometric = inject(BiometricService);
   readonly sesion$ = this.store.sesion$;
 
   get sesion(): AuthSession | null {
     return this.store.sesion;
   }
+
+  get modo(): 'online' | 'offline' | null {
+    return this.sesion?.modo ?? null;
+  }
+
   get token(): string | null {
-    return this.store.token;
+    const sesion = this.sesion;
+    return sesion?.modo === 'online' ? sesion.token : null;
   }
+
+  get estaOffline(): boolean {
+    return this.modo === 'offline';
+  }
+
   estaAutenticado(): boolean {
-    return Boolean(this.token);
+    const sesion = this.sesion;
+    if (!sesion) return false;
+    if (sesion.modo === 'offline') return esSesionOfflineVigente(sesion);
+    return Boolean(sesion.token);
   }
+
   tieneRol(...roles: Rol[]): boolean {
     return Boolean(this.sesion && roles.includes(this.sesion.empleado.cargo));
   }
 
-  private credencialesOffline: { correo: string; password: string } | null = null;
+  /** Hidrata la sesión persistida. En Android con biometría habilitada exige desbloqueo previo. */
+  async hidratarSesion(): Promise<void> {
+    if (!this.biometric.puedeRestaurarSesion) return;
+    await this.store.hidratarDesdeDisco();
+    const sesion = this.store.sesion;
+    if (sesion?.modo === 'offline' && !esSesionOfflineVigente(sesion)) {
+      await this.cerrarSesionLocal();
+    }
+  }
 
-  login(correo: string, password: string): Observable<AuthSession> {
-    return this.http.post<AuthSession>(`${environment.API_BASE_URL}/auth/login`, {
+  async tieneSesionGuardada(): Promise<boolean> {
+    return this.store.tienePersistida();
+  }
+
+  login(correo: string, password: string): Observable<{ token: string; empleado: EmpleadoSesion }> {
+    return this.http.post<{ token: string; empleado: EmpleadoSesion }>(`${environment.API_BASE_URL}/auth/login`, {
       correo: correo.trim().toLowerCase(),
       password,
     });
   }
 
-  async loginOffline(correo: string, password: string): Promise<AuthSession | null> {
-    const empleado = await this.sqlite.verificarUsuarioOffline(correo, password);
-    if (!empleado) return null;
+  async iniciarSesionOnline(correo: string, password: string): Promise<AuthSessionOnline> {
+    const respuesta = await firstValueFrom(this.login(correo, password));
+    const sesion = normalizarRespuestaEmpleado(respuesta);
+    if (!sesion) throw new Error('Respuesta de autenticación inválida.');
 
-    this.credencialesOffline = { correo: correo.trim().toLowerCase(), password };
-    const sesion: AuthSession = {
-      token: `offline-token-${Date.now()}`,
-      empleado,
-    };
+    await this.establecerSesion(sesion);
+
+    if (this.sqlite.disponible) {
+      try {
+        await this.sqlite.guardarUsuarioOffline(sesion.empleado, password);
+      } catch (error) {
+        console.warn('[Auth] No se pudo registrar la credencial offline en este dispositivo:', error);
+      }
+    }
     return sesion;
   }
 
-  async reautenticarSiEsNecesario(): Promise<boolean> {
-    if (!this.token || !this.token.startsWith('offline-token-')) {
-      return Boolean(this.token);
-    }
-    if (!this.credencialesOffline) {
-      return false;
-    }
+  async iniciarSesionOffline(correo: string, password: string): Promise<AuthSessionOffline | null> {
+    if (!this.sqlite.disponible) return null;
+    let empleado: EmpleadoSesion | null = null;
     try {
-      const sesion = await firstValueFrom(
-        this.login(this.credencialesOffline.correo, this.credencialesOffline.password),
-      );
-      this.guardarSesion(sesion, this.credencialesOffline.password);
-      return true;
+      empleado = await this.sqlite.verificarUsuarioOffline(correo, password);
     } catch (error) {
-      console.error('No fue posible reautenticar sesión online automáticamente:', error);
-      return false;
+      console.warn('[Auth] No se pudo verificar la credencial offline:', error);
+      return null;
     }
+    if (!empleado) return null;
+
+    const sesion = crearSesionOffline(empleado);
+    await this.establecerSesion(sesion);
+    return sesion;
   }
 
-  async loginGoogle(): Promise<AuthSession> {
+  async loginGoogleEmpleado(): Promise<AuthSessionOnline> {
     const idToken = await this.google.obtenerIdToken();
-    return firstValueFrom(this.http.post<AuthSession>(`${environment.API_BASE_URL}/auth/google`, { idToken }));
+    const respuesta = await firstValueFrom(
+      this.http.post<{ token: string; empleado: EmpleadoSesion }>(`${environment.API_BASE_URL}/auth/google`, {
+        idToken,
+      }),
+    );
+    const sesion = normalizarRespuestaEmpleado(respuesta);
+    if (!sesion) throw new Error('Respuesta de autenticación inválida.');
+    await this.establecerSesion(sesion);
+    return sesion;
   }
 
-  guardarSesion(sesion: AuthSession, password?: string): void {
-    this.store.guardar(sesion);
-    void this.pushService.sincronizarTokenConBackend();
-    if (this.sqlite.disponible && sesion.empleado) {
-      void this.sqlite.guardarUsuarioOffline(sesion.empleado, password);
+  /** Alias de compatibilidad. */
+  loginGoogle(): Promise<AuthSessionOnline> {
+    return this.loginGoogleEmpleado();
+  }
+
+  async guardarSesion(sesion: AuthSession): Promise<void> {
+    await this.establecerSesion(sesion);
+  }
+
+  private async establecerSesion(sesion: AuthSession): Promise<void> {
+    const normalizada = normalizarSesionEmpleado(sesion);
+    if (!normalizada) throw new Error('La sesión no es válida.');
+    this.store.guardar(normalizada);
+    await this.store.persistir(normalizada);
+    if (normalizada.modo === 'online') {
+      void this.pushService.sincronizarTokenConBackend();
     }
   }
 
@@ -90,17 +146,32 @@ export class AuthService {
   }
 
   async restaurarSesion(): Promise<void> {
-    if (!this.token) return;
-    if (this.token.startsWith('offline-token-')) {
+    const actual = this.sesion;
+    if (!actual) return;
+
+    if (actual.modo === 'offline') {
+      if (!esSesionOfflineVigente(actual)) {
+        await this.cerrarSesionLocal();
+      }
       return;
     }
+
     try {
       const respuesta = await firstValueFrom(this.me());
-      this.guardarSesion({ token: this.token!, empleado: respuesta.empleado });
+      const actualizada = normalizarSesionEmpleado({
+        modo: 'online',
+        token: actual.token,
+        empleado: respuesta.empleado,
+      });
+      if (actualizada) {
+        await this.guardarSesion(actualizada);
+      } else {
+        await this.cerrarSesionLocal();
+      }
     } catch (error: unknown) {
       const esOffline = error instanceof HttpErrorResponse && (error.status === 0 || error.status === 504);
       if (!esOffline) {
-        this.limpiarSesion();
+        await this.cerrarSesionLocal();
       }
     }
   }
@@ -108,12 +179,19 @@ export class AuthService {
   async logout(): Promise<void> {
     await this.pushService.desregistrarToken();
     this.store.limpiar();
+    await this.store.eliminarPersistida();
     await this.google.logout();
     await this.router.navigateByUrl('/login', { replaceUrl: true });
   }
 
   limpiarSesion(): void {
     this.store.limpiar();
+    void this.store.eliminarPersistida();
+  }
+
+  async cerrarSesionLocal(): Promise<void> {
+    this.store.limpiar();
+    await this.store.eliminarPersistida();
   }
 
   esCancelacionGoogle(error: unknown): boolean {

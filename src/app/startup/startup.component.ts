@@ -1,11 +1,13 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
 import { IonicModule } from '@ionic/angular';
 import { AuthService } from '../services/auth.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
 import { BiometricService } from '../services/biometric.service';
 import { PushNotificationService } from '../services/push-notification.service';
+import { SyncService } from '../services/sync.service';
 
 @Component({
   selector: 'app-startup',
@@ -20,14 +22,34 @@ export class StartupComponent implements OnInit {
   private readonly biometric = inject(BiometricService);
   private readonly router = inject(Router);
   private readonly pushService = inject(PushNotificationService);
+  private readonly syncService = inject(SyncService);
 
   async ngOnInit(): Promise<void> {
     try {
-      // 1. Restaurar sesiones en paralelo
-      await Promise.all([this.auth.restaurarSesion(), this.clienteAuth.restaurarSesion()]);
-
-      // 2. Inicializar detector biométrico
+      // 1. Inicializar detector biométrico antes de tocar cualquier sesión persistida
       await this.biometric.inicializar();
+
+      const esNativo = Capacitor.isNativePlatform();
+      if (esNativo) {
+        const haySesionGuardada =
+          (await this.auth.tieneSesionGuardada()) || (await this.clienteAuth.tieneSesionGuardada());
+
+        // 2. En Android con biometría habilitada, validar biometría ANTES de hidratar tokens/sesión
+        if (haySesionGuardada && this.biometric.disponible && this.biometric.habilitado) {
+          const resultado = await this.biometric.autenticar('Confirma tu identidad para acceder a Tienda Doña Paty');
+          if (!resultado.exito) {
+            await this.router.navigateByUrl('/login', { replaceUrl: true });
+            return;
+          }
+        }
+
+        // 3. Hidratar sesiones desde almacenamiento seguro (Keystore/Keychain)
+        await Promise.all([this.auth.hidratarSesion(), this.clienteAuth.hidratarSesion()]);
+      }
+
+      // 4. Validar sesiones contra backend (o expiración offline)
+      await Promise.all([this.auth.restaurarSesion(), this.clienteAuth.restaurarSesion()]);
+      void this.syncService.reintentar();
 
       const tieneEmpleado = this.auth.estaAutenticado();
       const tieneCliente = this.clienteAuth.estaAutenticado();
@@ -46,21 +68,7 @@ export class StartupComponent implements OnInit {
         return;
       }
 
-      // 3. Si hay sesión persistente y biometría está habilitada en Android
-      if (this.biometric.disponible && this.biometric.habilitado) {
-        const resultado = await this.biometric.autenticar('Confirma tu identidad para acceder a Tienda Doña Paty');
-
-        if (resultado.exito) {
-          // Desbloqueo biométrico exitoso: saltar el login 100% y entrar directo a la aplicación
-          await this.irSegunSesion(tieneEmpleado);
-        } else {
-          // Cancelado o fallido: llevar a Login para que pueda ingresar con contraseña o reintentar con el botón
-          await this.router.navigateByUrl('/login', { replaceUrl: true });
-        }
-      } else {
-        // Biometría no requerida o no disponible: entrar directo sin pasar por login
-        await this.irSegunSesion(tieneEmpleado);
-      }
+      await this.irSegunSesion(tieneEmpleado);
     } catch (e) {
       console.warn('[Startup] Error durante la inicialización:', e);
       await this.router.navigateByUrl('/login', { replaceUrl: true });

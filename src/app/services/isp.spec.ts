@@ -106,8 +106,8 @@ describe('Interface Segregation Principle (ISP) - Segregated Client Interfaces',
     it('debe cumplir con SqliteDatabaseLifecycle', () => {
       const lifecycle: SqliteDatabaseLifecycle = sqlite;
       expect(typeof lifecycle.initDB).toBe('function');
-      expect(typeof lifecycle.hashTexto).toBe('function');
       expect(typeof lifecycle.disponible).toBe('boolean');
+      expect((lifecycle as unknown as Record<string, unknown>)['hashTexto']).toBeUndefined();
     });
 
     it('debe cumplir con SqliteProductoOperations sin requerir metodos de caja', () => {

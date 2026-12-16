@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { clienteSeguro, verificarToken } from '../utils/security';
 import { idValido } from '../utils/formatters';
 import { authRepository } from '../db/repositories/auth.repository';
+import { construirEmpleadoSesion } from '../utils/session.mapper';
 
 export async function autenticar(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization || '';
@@ -32,22 +33,12 @@ export async function autenticar(req: Request, res: Response, next: NextFunction
       return;
     }
 
-    req.empleado = {
-      idEmp: empleado.idEmp,
-      nombre: [empleado.nombreEmp, empleado.apellidoPatEmp, empleado.apellidoMatEmp].filter(Boolean).join(' '),
-      nombreEmp: empleado.nombreEmp,
-      apellidoPatEmp: empleado.apellidoPatEmp,
-      apellidoMatEmp: empleado.apellidoMatEmp || null,
-      correo: empleado.correoEmp,
-      telefono: empleado.telefono || null,
-      fechaIngreso: null,
-      fotoPerfil: empleado.fotoPerfil || null,
-      idCargo: empleado.idCargo || 1,
-      cargo: empleado.cargoNombre || empleado.cargo || 'ADMINISTRADOR',
-      idSuc: empleado.idSuc || 1,
-      nombreSuc: empleado.nombreSuc || 'Doña paty',
-      estadoEmp: Boolean(empleado.estadoEmp),
-    };
+    const sesionEmpleado = construirEmpleadoSesion(empleado);
+    if (!sesionEmpleado) {
+      res.status(403).json({ message: 'Tu cuenta no tiene un cargo autorizado' });
+      return;
+    }
+    req.empleado = sesionEmpleado;
     next();
   } catch {
     res.status(401).json({ message: 'Sesión no válida' });
@@ -157,22 +148,12 @@ export async function autenticarCualquiera(req: Request, res: Response, next: Ne
       return;
     }
 
-    req.empleado = {
-      idEmp: empleado.idEmp,
-      nombre: [empleado.nombreEmp, empleado.apellidoPatEmp, empleado.apellidoMatEmp].filter(Boolean).join(' '),
-      nombreEmp: empleado.nombreEmp,
-      apellidoPatEmp: empleado.apellidoPatEmp,
-      apellidoMatEmp: empleado.apellidoMatEmp || null,
-      correo: empleado.correoEmp,
-      telefono: empleado.telefono || null,
-      fechaIngreso: null,
-      fotoPerfil: empleado.fotoPerfil || null,
-      idCargo: empleado.idCargo || 1,
-      cargo: empleado.cargoNombre || empleado.cargo || 'ADMINISTRADOR',
-      idSuc: empleado.idSuc || 1,
-      nombreSuc: empleado.nombreSuc || 'Doña paty',
-      estadoEmp: Boolean(empleado.estadoEmp),
-    };
+    const sesionEmpleado = construirEmpleadoSesion(empleado);
+    if (!sesionEmpleado) {
+      res.status(403).json({ message: 'Tu cuenta no tiene un cargo autorizado' });
+      return;
+    }
+    req.empleado = sesionEmpleado;
     next();
   } catch {
     res.status(401).json({ message: 'Sesión no válida' });

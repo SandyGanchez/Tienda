@@ -78,6 +78,7 @@ describe('Liskov Substitution Principle (LSP) - Storage & Session Stores', () =>
       expect(store.token).toBeNull();
 
       const testSession: AuthSession = {
+        modo: 'online',
         token: 'jwt-token-123',
         empleado: {
           id: '1',

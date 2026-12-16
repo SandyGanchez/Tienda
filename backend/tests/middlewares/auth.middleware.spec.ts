@@ -78,6 +78,33 @@ describe('Auth & Authorization Middlewares', () => {
       expect(mockReq.empleado?.idEmp).toBe(1);
       expect(mockReq.empleado?.cargo).toBe('ADMINISTRADOR');
     });
+
+    it('debe responder 403 si el empleado no tiene un cargo autorizado (sin default ADMINISTRADOR)', async () => {
+      const token = emitirSesionEmpleado({ idEmp: 1 });
+      mockReq.headers = { authorization: `Bearer ${token}` };
+
+      jest.spyOn(authRepository, 'findEmpleadoById').mockResolvedValue({
+        idEmp: 1,
+        idSuc: 1,
+        idCargo: null,
+        nombreEmp: 'Sin Rol',
+        apellidoPatEmp: null,
+        apellidoMatEmp: null,
+        correoEmp: 'sinrol@tienda.com',
+        contrasenaHash: 'hash',
+        telefono: null,
+        fotoPerfil: null,
+        cargoNombre: undefined,
+        cargo: undefined,
+        nombreSuc: 'Doña paty',
+        estadoEmp: true,
+      } as any);
+
+      await autenticar(mockReq as Request, mockRes as Response, mockNext);
+      expect(mockRes.status).toHaveBeenCalledWith(403);
+      expect(mockNext).not.toHaveBeenCalled();
+      expect(mockReq.empleado).toBeUndefined();
+    });
   });
 
   describe('autenticarCliente', () => {

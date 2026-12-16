@@ -47,6 +47,14 @@ describe('Security & Auth Utilities', () => {
     it('debe fallar al verificar un token inválido o manipulado', () => {
       expect(() => verificarToken('token.falso.invalido')).toThrow();
     });
+
+    it('debe emitir JWT cortos: empleado 24h y cliente 7d', () => {
+      const payloadEmpleado = verificarToken(emitirSesionEmpleado({ idEmp: 7 }));
+      const payloadCliente = verificarToken(emitirSesionCliente({ idCliente: 42 }));
+
+      expect((payloadEmpleado.exp || 0) - (payloadEmpleado.iat || 0)).toBe(24 * 60 * 60);
+      expect((payloadCliente.exp || 0) - (payloadCliente.iat || 0)).toBe(7 * 24 * 60 * 60);
+    });
   });
 
   describe('empleadoSeguro y clienteSeguro', () => {

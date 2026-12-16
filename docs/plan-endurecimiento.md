@@ -1,7 +1,7 @@
 # Plan maestro por fases — Endurecimiento, refactor y evolución (Tienda Doña Paty)
 
 > Fecha: 2026-12-16
-> Estado: aprobado. **Fase 0 (respaldos verificados) y Fase 1 (línea base, lint/format, CI) completadas el 2026-12-16.** Línea base en tag `baseline-20261216` (PR #33). Siguiente: Fase 2.
+> Estado: aprobado. **Fase 0 (respaldos verificados) y Fase 1 (línea base, lint/format, CI) completadas el 2026-12-16.** Línea base en tag `baseline-20261216` (PR #33). **Fase 2 (identidad/sesión offline/SQLite cifrado) implementada en el PR de la rama `feat/fase2-auth-segura`** — ver `docs/adr/0002-identidad-offline-y-sesion-segura.md`. Siguiente: Fase 3.
 > Regla de oro: ninguna fase avanza si la anterior no cumple su Definition of Done (DoD) y no existe backup verificado. Cada PR es pequeño, reversible y con tests.
 > Protección de ramas: reglas versionadas en `.github/branch-protection.json` (checks de CI, PR obligatorio, sin force-push). Pendiente de aplicar en `develop`/`main` con un token con permiso de administrador del repo; el token actual solo tiene permiso `WRITE` y GitHub responde 404 al endpoint de protección.
 

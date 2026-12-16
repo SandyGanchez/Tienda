@@ -9,6 +9,7 @@ import {
 } from '../../utils/security';
 import { texto, errorFuncional } from '../../utils/formatters';
 import { authRepository, AuthRepository } from '../../db/repositories/auth.repository';
+import { resolverRolEmpleado } from '../../types/auth.types';
 
 export class AuthService {
   constructor(private authRepo: AuthRepository = authRepository) {}
@@ -28,8 +29,8 @@ export class AuthService {
     if (!empleado.estadoEmp) {
       throw errorFuncional('Tu cuenta está desactivada', 403);
     }
-    const cargoNombre = empleado.cargoNombre || empleado.cargo || 'ADMINISTRADOR';
-    if (!['ADMINISTRADOR', 'CAJERO'].includes(cargoNombre)) {
+    const cargoNombre = resolverRolEmpleado(empleado);
+    if (!cargoNombre) {
       throw errorFuncional('Tu cuenta no tiene un cargo autorizado', 403);
     }
     const empSeguro = empleadoSeguro({
@@ -69,8 +70,8 @@ export class AuthService {
       throw errorFuncional('Tu cuenta está desactivada', 403);
     }
 
-    const cargoNombre = empleado.cargoNombre || empleado.cargo || 'ADMINISTRADOR';
-    if (!['ADMINISTRADOR', 'CAJERO'].includes(cargoNombre)) {
+    const cargoNombre = resolverRolEmpleado(empleado);
+    if (!cargoNombre) {
       throw errorFuncional('Tu cuenta no tiene un cargo autorizado', 403);
     }
 

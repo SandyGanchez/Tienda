@@ -2,7 +2,15 @@ import { Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { BiometricAuth, CheckBiometryResult } from '@aparajita/capacitor-biometric-auth';
 
-const STORAGE_KEY_BIOMETRIC_ENABLED = 'tienda.biometric.enabled';
+export const BIOMETRIC_ENABLED_STORAGE_KEY = 'tienda.biometric.enabled';
+
+export function biometriaHabilitadaEnStorage(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(BIOMETRIC_ENABLED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export interface BiometricAuthResult {
   exito: boolean;
@@ -18,6 +26,7 @@ export class BiometricService {
   private _habilitado = false;
   private _inicializado = false;
   private _autenticando = false;
+  private _sesionDesbloqueada = false;
 
   get esAndroid(): boolean {
     return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -29,6 +38,21 @@ export class BiometricService {
 
   get habilitado(): boolean {
     return this._habilitado;
+  }
+
+  get sesionDesbloqueada(): boolean {
+    return this._sesionDesbloqueada;
+  }
+
+  /**
+   * Indica si es seguro hidratar la sesión persistida en memoria.
+   * En web o sin biometría habilitada siempre es true; en Android con
+   * biometría habilitada exige una autenticación biométrica exitosa previa.
+   */
+  get puedeRestaurarSesion(): boolean {
+    if (!Capacitor.isNativePlatform()) return true;
+    if (!biometriaHabilitadaEnStorage()) return true;
+    return this._sesionDesbloqueada;
   }
 
   async inicializar(): Promise<void> {
@@ -49,12 +73,12 @@ export class BiometricService {
       if (!this._disponible) {
         this._habilitado = false;
         try {
-          localStorage.removeItem(STORAGE_KEY_BIOMETRIC_ENABLED);
+          localStorage.removeItem(BIOMETRIC_ENABLED_STORAGE_KEY);
         } catch {
           // Silencioso
         }
       } else {
-        const guardado = localStorage.getItem(STORAGE_KEY_BIOMETRIC_ENABLED);
+        const guardado = localStorage.getItem(BIOMETRIC_ENABLED_STORAGE_KEY);
         this._habilitado = guardado === 'true';
       }
     } catch (error) {
@@ -75,7 +99,7 @@ export class BiometricService {
     if (!activar) {
       this._habilitado = false;
       try {
-        localStorage.removeItem(STORAGE_KEY_BIOMETRIC_ENABLED);
+        localStorage.removeItem(BIOMETRIC_ENABLED_STORAGE_KEY);
       } catch {
         // Silencioso
       }
@@ -89,8 +113,9 @@ export class BiometricService {
 
     if (resultado.exito) {
       this._habilitado = true;
+      this._sesionDesbloqueada = true;
       try {
-        localStorage.setItem(STORAGE_KEY_BIOMETRIC_ENABLED, 'true');
+        localStorage.setItem(BIOMETRIC_ENABLED_STORAGE_KEY, 'true');
       } catch {
         // Silencioso
       }
@@ -119,6 +144,7 @@ export class BiometricService {
         androidTitle: 'Acceso Biométrico',
         androidSubtitle: 'Tienda Doña Paty',
       });
+      this._sesionDesbloqueada = true;
       return { exito: true };
     } catch (error: any) {
       const mensaje = error?.message || '';

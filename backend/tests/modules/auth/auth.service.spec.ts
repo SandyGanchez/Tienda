@@ -88,6 +88,27 @@ describe('AuthService', () => {
       });
     });
 
+    it('no debe asumir ADMINISTRADOR cuando el empleado no tiene cargo', async () => {
+      const hash = await bcrypt.hash('CorrectPassword123', 10);
+      jest.spyOn(authRepository, 'findEmpleadoByEmail').mockResolvedValue({
+        idEmp: 1,
+        idSuc: 1,
+        idCargo: null,
+        nombreEmp: 'Sin Rol',
+        apellidoPatEmp: 'Tienda',
+        correoEmp: 'sinrol@tienda.com',
+        contrasenaHash: hash,
+        estadoEmp: true,
+        cargoNombre: undefined,
+        cargo: undefined,
+      } as any);
+
+      await expect(authService.loginEmpleado('sinrol@tienda.com', 'CorrectPassword123')).rejects.toMatchObject({
+        status: 403,
+        message: 'Tu cuenta no tiene un cargo autorizado',
+      });
+    });
+
     it('debe retornar token y datos seguros en login exitoso', async () => {
       const hash = await bcrypt.hash('CorrectPassword123', 10);
       jest.spyOn(authRepository, 'findEmpleadoByEmail').mockResolvedValue({

@@ -11,6 +11,8 @@ import { ProductosOperations } from './productos.interface';
 import { ProductosService } from './productos.service';
 import { CategoriaCatalogService, MarcaCatalogService } from './catalogos.interface';
 import { CatalogosService } from './catalogos.service';
+import { CredentialVerifier } from './auth/credential-verifier.interface';
+import { Pbkdf2Sha256CredentialVerifier } from './auth/pbkdf2-credential-verifier';
 
 /**
  * =========================================================================
@@ -53,3 +55,8 @@ export const CATALOGOS_SERVICE = new InjectionToken<MarcaCatalogService & Catego
     factory: () => inject(CatalogosService),
   },
 );
+
+export const CREDENTIAL_VERIFIER = new InjectionToken<CredentialVerifier>('CREDENTIAL_VERIFIER', {
+  providedIn: 'root',
+  factory: () => inject(Pbkdf2Sha256CredentialVerifier),
+});
