@@ -6,10 +6,12 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { ToastController } from '@ionic/angular';
 import { BehaviorSubject } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { coincideChecksumSha256, verificarFirmaManifiestoOta, validarUrlsManifiestoOta } from './ota-signature';
 
 export interface AppVersionManifest {
   version: string;
   url: string;
+  sha256: string;
   mandatory?: boolean;
   notes?: string;
   apkVersion?: string;
@@ -20,6 +22,15 @@ export interface AppVersionManifest {
   motivoReinstalacion?: string;
   permisosModificados?: string[];
   updatedAt?: string;
+  sizeBytes?: number;
+  signatureAlgorithm?: string;
+  signature?: string;
+}
+
+interface OtaPendiente {
+  id: string;
+  version: string;
+  sha256: string;
 }
 
 export interface LiveUpdateState {
@@ -48,6 +59,11 @@ export class LiveUpdateService {
   private localWebVersion: string | null = null;
   private intervalId: any = null;
   private readonly NOTIF_UPDATE_ID = 9999;
+  private readonly PENDING_OTA_KEY = 'tienda.ota.pending';
+  private readonly CLOUDFRONT_BASE = (environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net').replace(
+    /\/+$/,
+    '',
+  );
 
   private readonly estadoSubject = new BehaviorSubject<LiveUpdateState>({
     disponible: false,
@@ -80,6 +96,10 @@ export class LiveUpdateService {
       } catch (e) {
         console.warn('[LiveUpdate] Error al notificar app ready:', e);
       }
+
+      // 1.1 Aplicar bundle OTA pendiente SOLO al arranque (antes de cualquier operación de usuario)
+      const aplicandoPendiente = await this.aplicarPendienteAlArranque();
+      if (aplicandoPendiente) return;
 
       // Crear canal de notificación para actualizaciones en Android
       try {
@@ -260,6 +280,7 @@ export class LiveUpdateService {
 
       // 2. Si no requiere reinstalación de APK, proceder con actualización OTA del bundle web
       const current = await CapacitorUpdater.current();
+      const currentBundleId = current.bundle?.id || 'builtin';
       const currentVersion = current.bundle?.version || '0.0.0';
 
       if (manifest.version === currentVersion) {
@@ -316,11 +337,29 @@ export class LiveUpdateService {
         const downloaded = await CapacitorUpdater.download({
           url: manifest.url,
           version: manifest.version,
+          checksum: manifest.sha256,
         });
 
-        // Configurar como siguiente bundle
-        await CapacitorUpdater.next({ id: downloaded.id });
-        console.log(`[LiveUpdate] Actualización ${manifest.version} descargada y lista para aplicar.`);
+        if (!coincideChecksumSha256(downloaded.checksum, manifest.sha256)) {
+          try {
+            await CapacitorUpdater.delete({ id: downloaded.id });
+          } catch {
+            // Ignorar fallo de limpieza
+          }
+          throw new Error('El checksum del paquete descargado no coincide con el manifiesto firmado.');
+        }
+
+        // No se aplica ni recarga en medio de una sesión: se guarda como pendiente
+        // y se activa en el próximo arranque en frío (ver aplicarPendienteAlArranque).
+        await this.limpiarBundlesObsoletos(currentBundleId, downloaded.id);
+        this.guardarPendiente({
+          id: downloaded.id,
+          version: manifest.version,
+          sha256: manifest.sha256,
+        });
+        console.log(
+          `[LiveUpdate] Actualización ${manifest.version} descargada y verificada; se aplicará al reiniciar.`,
+        );
 
         void this.finalizarNotificacionProgreso(manifest.version);
 
@@ -331,18 +370,11 @@ export class LiveUpdateService {
           version: manifest.version,
         });
 
-        if (manifest.mandatory) {
-          const toast = await this.toast.create({
-            message: 'Se aplicó una actualización crítica. Reiniciando la app...',
-            duration: 2500,
-            position: 'top',
-            color: 'primary',
-          });
-          await toast.present();
-          setTimeout(async () => {
-            await CapacitorUpdater.reload();
-          }, 2000);
-        }
+        await this.mostrarMensaje(
+          manifest.mandatory
+            ? 'Actualización crítica descargada. Se aplicará al cerrar y volver a abrir la app.'
+            : 'Actualización descargada. Se aplicará al cerrar y volver a abrir la app.',
+        );
       } catch (downloadErr) {
         console.warn('[LiveUpdate] Error o interrupción al descargar paquete:', downloadErr);
         void this.cancelarNotificacionProgreso();
@@ -378,15 +410,112 @@ export class LiveUpdateService {
       return;
     }
 
+    // En Android nunca recargamos en caliente: podría haber una venta o caja abierta.
+    // El bundle pendiente se activa en el próximo arranque en frío.
     if (Capacitor.isNativePlatform()) {
+      await this.mostrarMensaje('Cierra y vuelve a abrir la aplicación para aplicar la actualización.');
+    }
+  }
+
+  private guardarPendiente(pendiente: OtaPendiente): void {
+    try {
+      localStorage.setItem(this.PENDING_OTA_KEY, JSON.stringify(pendiente));
+    } catch {
+      // Si no hay almacenamiento, el bundle quedará descargado pero no se aplicará al reinicio
+    }
+  }
+
+  private leerPendiente(): OtaPendiente | null {
+    try {
+      const raw = localStorage.getItem(this.PENDING_OTA_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (
+        typeof parsed['id'] !== 'string' ||
+        !parsed['id'] ||
+        typeof parsed['version'] !== 'string' ||
+        !parsed['version'] ||
+        typeof parsed['sha256'] !== 'string' ||
+        !/^[a-f0-9]{64}$/i.test(parsed['sha256'])
+      ) {
+        return null;
+      }
+      return { id: parsed['id'], version: parsed['version'], sha256: parsed['sha256'].toLowerCase() };
+    } catch {
+      return null;
+    }
+  }
+
+  private limpiarPendiente(): void {
+    try {
+      localStorage.removeItem(this.PENDING_OTA_KEY);
+    } catch {
+      // Ignorar
+    }
+  }
+
+  private async aplicarPendienteAlArranque(): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    const pendiente = this.leerPendiente();
+    if (!pendiente) return false;
+
+    try {
+      const listado = await CapacitorUpdater.list();
+      const bundle = listado.bundles?.find((b) => b.id === pendiente.id);
+      if (
+        !bundle ||
+        bundle.version !== pendiente.version ||
+        bundle.status !== 'pending' ||
+        !coincideChecksumSha256(bundle.checksum, pendiente.sha256)
+      ) {
+        console.warn('[LiveUpdate] Bundle OTA pendiente no encontrado o con checksum inválido; se descarta.');
+        this.limpiarPendiente();
+        return false;
+      }
+
+      const actual = await CapacitorUpdater.current();
+      if (actual.bundle?.version === pendiente.version) {
+        this.limpiarPendiente();
+        return false;
+      }
+
+      console.log(`[LiveUpdate] Aplicando bundle OTA pendiente v${pendiente.version} en el arranque...`);
+      this.limpiarPendiente();
       try {
-        await CapacitorUpdater.reload();
-      } catch (e) {
-        console.warn('[LiveUpdate] Error al recargar app nativa:', e);
-        if (typeof window !== 'undefined') {
-          window.location.reload();
+        await CapacitorUpdater.set({ id: pendiente.id });
+        return true;
+      } catch (error) {
+        console.warn('[LiveUpdate] No se pudo aplicar el bundle OTA pendiente:', error);
+        this.guardarPendiente(pendiente);
+        return false;
+      }
+    } catch (error) {
+      console.warn('[LiveUpdate] Error comprobando bundle OTA pendiente:', error);
+      return false;
+    }
+  }
+
+  private async limpiarBundlesObsoletos(idActual: string, idConservar: string): Promise<void> {
+    try {
+      const listado = await CapacitorUpdater.list();
+      for (const bundle of listado.bundles || []) {
+        if (
+          !bundle?.id ||
+          bundle.id === idActual ||
+          bundle.id === idConservar ||
+          bundle.id === 'builtin' ||
+          (bundle.status !== 'pending' && bundle.status !== 'error')
+        ) {
+          continue;
+        }
+        try {
+          await CapacitorUpdater.delete({ id: bundle.id });
+        } catch {
+          // Un bundle activo/siguiente no se puede borrar; se ignora.
         }
       }
+    } catch {
+      // Limpieza oportunista: no bloquea la actualización.
     }
   }
 
@@ -418,9 +547,21 @@ export class LiveUpdateService {
     });
   }
 
+  private async validarManifiesto(raw: unknown): Promise<AppVersionManifest | null> {
+    if (!(await verificarFirmaManifiestoOta(raw))) {
+      console.warn('[LiveUpdate] Manifiesto OTA rechazado: firma RSA-PSS o formato inválido.');
+      return null;
+    }
+    const manifest = raw as AppVersionManifest;
+    if (!validarUrlsManifiestoOta(manifest, this.CLOUDFRONT_BASE)) {
+      console.warn('[LiveUpdate] Manifiesto OTA rechazado: URLs fuera del CloudFront configurado.');
+      return null;
+    }
+    return manifest;
+  }
+
   private async consultarManifest(): Promise<AppVersionManifest | null> {
-    const cloudFront = environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net';
-    const manifestUrl = `${cloudFront}/updates/version.json?t=${Date.now()}`;
+    const manifestUrl = `${this.CLOUDFRONT_BASE}/updates/version.json?t=${Date.now()}`;
 
     // 1. En plataforma nativa móvil, usar CapacitorHttp para evadir bloqueos de CORS del WebView
     if (Capacitor.isNativePlatform()) {
@@ -434,7 +575,8 @@ export class LiveUpdateService {
 
         if (res.status === 200 && res.data) {
           const data = typeof res.data === 'string' ? JSON.parse(res.data.replace(/^\uFEFF/, '').trim()) : res.data;
-          return data as AppVersionManifest;
+          const validado = await this.validarManifiesto(data);
+          if (validado) return validado;
         }
       } catch (nativeHttpErr) {
         console.warn('[LiveUpdate] Error en CapacitorHttp nativo al consultar version.json:', nativeHttpErr);
@@ -455,7 +597,8 @@ export class LiveUpdateService {
       if (!response.ok) return null;
       const rawText = await response.text();
       const cleaned = rawText.replace(/^\uFEFF/, '').trim();
-      return JSON.parse(cleaned) as AppVersionManifest;
+      const parsed: unknown = JSON.parse(cleaned);
+      return await this.validarManifiesto(parsed);
     } catch {
       clearTimeout(timeoutId);
       return null;
@@ -490,7 +633,7 @@ export class LiveUpdateService {
           {
             id: this.NOTIF_UPDATE_ID,
             title: '¡Actualización lista!',
-            body: `Versión ${version} descargada con éxito. Toca para reiniciar.`,
+            body: `Versión ${version} verificada. Se aplicará al cerrar y volver a abrir la app.`,
             ongoing: false,
             autoCancel: true,
             channelId: 'actualizaciones_channel',
