@@ -21,7 +21,6 @@ export const TOKENS = {
   ProductosService: 'IProductosService',
   PedidosService: 'IPedidosService',
   VentasService: 'IVentasService',
-  UploadsService: 'IUploadsService',
   CajaService: 'ICajaService',
   MermasService: 'IMermasService',
   FiadosService: 'IFiadosService',
@@ -102,10 +101,6 @@ appContainer.registerFactory(TOKENS.PedidosService, () => {
 appContainer.registerFactory(TOKENS.VentasService, () => {
   const { ventasService } = require('./modules/ventas/ventas.service');
   return ventasService;
-});
-appContainer.registerFactory(TOKENS.UploadsService, () => {
-  const { uploadsService } = require('./modules/uploads/uploads.service');
-  return uploadsService;
 });
 appContainer.registerFactory(TOKENS.CajaService, () => {
   const { cajaService } = require('./modules/caja/caja.service');

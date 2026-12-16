@@ -1,6 +1,7 @@
 import { catalogosService, validarSucursal } from '../../../src/modules/catalogos/catalogos.service';
 import { catalogoRepository } from '../../../src/db/repositories/catalogo.repository';
 import { sucursalRepository } from '../../../src/db/repositories/sucursal.repository';
+import { storageService } from '../../../src/services/storage.service';
 
 describe('CatalogosService', () => {
   afterEach(() => {
@@ -205,51 +206,68 @@ describe('CatalogosService', () => {
       });
     });
 
-    it('presignLogo debe generar presigned url o rechazar si sucursal no existe', async () => {
+    it('presignLogo debe generar presigned url con owner, límites o rechazar si sucursal no existe', async () => {
       jest.spyOn(catalogosService, 'obtenerSucursal').mockResolvedValueOnce(null);
-      await expect(catalogosService.presignLogo(1, 'image/png')).rejects.toMatchObject({
+      await expect(catalogosService.presignLogo(1, 'image/png', 1024, 'logo.png')).rejects.toMatchObject({
         status: 404,
       });
 
       jest.spyOn(catalogosService, 'obtenerSucursal').mockResolvedValueOnce({ idSuc: 1, nombreSuc: 'Suc 1' } as any);
-      const res = await catalogosService.presignLogo(1, 'image/png', 'logo.png');
+      const storageSpy = jest.spyOn(storageService, 'generarPresignedUpload').mockResolvedValueOnce({
+        uploadUrl: 'https://s3.test/upload',
+        key: 'uploads/tienda/1/logo.png',
+        publicUrl: 'https://cdn.test.example.com/uploads/tienda/1/logo.png',
+        fileName: 'logo.png',
+        expiresIn: 900,
+        maxBytes: 10 * 1024 * 1024,
+      });
+      const res = await catalogosService.presignLogo(1, 'image/png', 1024, 'logo.png');
       expect(res.idSuc).toBe(1);
       expect(res.uploadUrl).toBeDefined();
+      expect(storageSpy).toHaveBeenCalledWith({
+        folder: 'tienda',
+        mimeType: 'image/png',
+        contentLength: 1024,
+        ownerSegments: [1],
+        nombreArchivoOriginal: 'logo.png',
+      });
+
+      jest.spyOn(catalogosService, 'obtenerSucursal').mockResolvedValueOnce({ idSuc: 1 } as any);
+      await expect(catalogosService.presignLogo(1, 'application/pdf', 1024)).rejects.toMatchObject({ status: 400 });
     });
 
-    it('confirmarLogo debe guardar logo y eliminar anterior si aplica', async () => {
+    it('confirmarLogo valida propiedad/HeadObject, guarda URL CDN y elimina logo anterior', async () => {
       jest.spyOn(catalogosService, 'obtenerSucursal').mockResolvedValueOnce(null);
-      await expect(catalogosService.confirmarLogo(1, 'logo.png')).rejects.toMatchObject({
+      await expect(catalogosService.confirmarLogo(1, 'uploads/tienda/1/logo.png')).rejects.toMatchObject({
         status: 404,
       });
 
       jest
         .spyOn(catalogosService, 'obtenerSucursal')
-        .mockResolvedValueOnce({ idSuc: 1, logoSuc: '/uploads/tienda/old.png' } as any)
-        .mockResolvedValueOnce({ id: 'enc1', idSuc: 1, logoSuc: 'https://example.com/logo.png' } as any);
-
-      jest
+        .mockResolvedValueOnce({ idSuc: 1, logo: '/uploads/tienda/old.png' } as any)
+        .mockResolvedValueOnce({ id: 'enc1', idSuc: 1, logo: 'https://cdn.test/logo.png' } as any);
+      jest.spyOn(storageService, 'verificarSubida').mockResolvedValueOnce({
+        key: 'uploads/tienda/1/logo.png',
+        mimeType: 'image/png',
+        sizeBytes: 100,
+      });
+      const updateSpy = jest
         .spyOn(sucursalRepository, 'updateLogo')
-        .mockResolvedValue({ idSuc: 1, logoSuc: 'https://example.com/logo.png' } as any);
+        .mockResolvedValue({ idSuc: 1, logoSuc: 'https://cdn.test.example.com/uploads/tienda/1/logo.png' } as any);
+      const deleteSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue();
 
-      const res = await catalogosService.confirmarLogo(1, 'https://example.com/logo.png');
+      const res = await catalogosService.confirmarLogo(1, 'uploads/tienda/1/logo.png');
       expect(res?.id).toBeDefined();
+      expect(updateSpy).toHaveBeenCalledWith(1, 'https://cdn.test.example.com/uploads/tienda/1/logo.png');
+      expect(deleteSpy).toHaveBeenCalledWith('/uploads/tienda/old.png');
 
-      // Confirmar con key s3
-      jest
-        .spyOn(catalogosService, 'obtenerSucursal')
-        .mockResolvedValueOnce({ idSuc: 1, logoSuc: null } as any)
-        .mockResolvedValueOnce({
-          id: 'enc1',
-          idSuc: 1,
-          logo: 'https://bucket.s3.region.amazonaws.com/tienda/key.png',
-        } as any);
-
-      const res2 = await catalogosService.confirmarLogo(1, 'tienda/key.png');
-      expect(res2?.id).toBeDefined();
+      jest.spyOn(catalogosService, 'obtenerSucursal').mockResolvedValueOnce({ idSuc: 2, logoSuc: null } as any);
+      await expect(catalogosService.confirmarLogo(2, 'uploads/tienda/1/logo.png')).rejects.toMatchObject({
+        status: 400,
+      });
     });
 
-    it('eliminarLogo debe poner logo en null', async () => {
+    it('eliminarLogo debe poner logo en null y borrar el objeto previo', async () => {
       jest.spyOn(catalogosService, 'obtenerSucursal').mockResolvedValueOnce(null);
       await expect(catalogosService.eliminarLogo(1)).rejects.toMatchObject({
         status: 404,
@@ -257,13 +275,14 @@ describe('CatalogosService', () => {
 
       jest
         .spyOn(catalogosService, 'obtenerSucursal')
-        .mockResolvedValueOnce({ idSuc: 1, logoSuc: '/uploads/tienda/logo.png' } as any)
+        .mockResolvedValueOnce({ idSuc: 1, logo: 'https://cdn.test.example.com/uploads/tienda/1/logo.png' } as any)
         .mockResolvedValueOnce({ idSuc: 1, logo: null } as any);
-
       jest.spyOn(sucursalRepository, 'updateLogo').mockResolvedValue({ idSuc: 1, logoSuc: null } as any);
+      const deleteSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue();
 
       const res = await catalogosService.eliminarLogo(1);
       expect(res?.logo).toBeNull();
+      expect(deleteSpy).toHaveBeenCalledWith('https://cdn.test.example.com/uploads/tienda/1/logo.png');
     });
 
     it('listarCargos debe retornar cargos permitidos', async () => {

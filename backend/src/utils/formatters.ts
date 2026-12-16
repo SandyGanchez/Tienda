@@ -1,11 +1,7 @@
-import fs from 'fs';
-import path from 'path';
 import Hashids from 'hashids';
 import { env } from '../config/env';
 
-const primarySalt = env.HASHIDS_SALT || 'TiendaHashidsSaltSecret2026';
-const hashids = new Hashids(primarySalt, 8);
-const fallbackHashids = env.JWT_SECRET ? new Hashids(env.JWT_SECRET, 8) : null;
+const hashids = new Hashids(env.HASHIDS_SALT, 8);
 
 export function encodeId(id: number | null | undefined): string | null {
   if (id === null || id === undefined) return null;
@@ -16,10 +12,6 @@ export function idValido(id: unknown): number | null {
   if (typeof id === 'string' && isNaN(Number(id))) {
     const decoded = hashids.decode(id);
     if (decoded.length > 0) return Number(decoded[0]);
-    if (fallbackHashids) {
-      const fallbackDecoded = fallbackHashids.decode(id);
-      if (fallbackDecoded.length > 0) return Number(fallbackDecoded[0]);
-    }
   }
   const n = Number(id);
   return Number.isInteger(n) && n > 0 ? n : null;
@@ -49,19 +41,6 @@ export function formatearHoraVenta(hora: unknown): string | null {
   if (!hora) return null;
   if (hora instanceof Date) return hora.toISOString().slice(11, 19);
   return String(hora).slice(0, 8);
-}
-
-export function eliminarUploadControlado(
-  rutaRelativa: string | null | undefined,
-  uploadDir: string,
-  prefijo: string,
-): void {
-  if (!rutaRelativa || typeof rutaRelativa !== 'string') return;
-  if (rutaRelativa.startsWith(prefijo)) {
-    const nombreArchivo = path.basename(rutaRelativa);
-    const rutaFisica = path.join(uploadDir, nombreArchivo);
-    fs.unlink(rutaFisica, () => undefined);
-  }
 }
 
 export function uuidValido(value: unknown): string | null {

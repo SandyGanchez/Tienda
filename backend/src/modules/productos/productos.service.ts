@@ -1,7 +1,3 @@
-import fs from 'fs';
-import path from 'path';
-import { env } from '../../config/env';
-import { productosUploadDir } from '../../middlewares/upload.middleware';
 import { idValido, texto, textoNullable, errorFuncional } from '../../utils/formatters';
 import { toProductoDto, toProductoListDto } from '../../dtos/producto.dto';
 import { productoRepository, IProductoRepository } from '../../db/repositories/producto.repository';
@@ -10,6 +6,7 @@ import { pedidoRepository } from '../../db/repositories/pedido.repository';
 import { mermaRepository } from '../../db/repositories/merma.repository';
 import { ventaRepository } from '../../db/repositories/venta.repository';
 import { storageService, IStorageService } from '../../services/storage.service';
+import { extensionesImagen } from '../../config/s3';
 import { CompositeProductLookupProvider, defaultProductLookupProvider } from './product-lookup.provider';
 
 export function validarProducto(producto: any): string | null {
@@ -40,14 +37,6 @@ export function validarProducto(producto: any): string | null {
   if (!idValido(producto.idMarca)) return 'Selecciona una marca válida';
   if (!idValido(producto.idCat)) return 'Selecciona una categoría válida';
   return null;
-}
-
-export function eliminarUploadControlado(
-  rutaPublica?: string | null,
-  directorio = productosUploadDir,
-  prefijo = '/uploads/productos/',
-): void {
-  void storageService.eliminarArchivo(rutaPublica, directorio, prefijo);
 }
 
 /**
@@ -254,32 +243,20 @@ export class ProductosService implements IProductosService {
     return await this.obtenerProducto(idPro);
   }
 
-  async actualizarImagenLocal(idPro: number, filename: string, filePath?: string) {
-    const productoExistente = await this.obtenerProducto(idPro);
-    if (!productoExistente) {
-      if (filePath) fs.unlink(filePath, () => undefined);
-      throw errorFuncional('Producto no encontrado', 404);
-    }
-
-    const rutaPublica = `/uploads/productos/${filename}`;
-    try {
-      await this.repo.updateProducto(idPro, { imagenPro: rutaPublica });
-      return await this.obtenerProducto(idPro);
-    } catch (error) {
-      if (filePath) fs.unlink(filePath, () => undefined);
-      throw error;
-    }
-  }
-
-  async presignImagen(idPro: number, mimeType: string, extension?: string) {
+  async presignImagen(idPro: number, mimeType: string, contentLength: number) {
     const producto = await this.obtenerProducto(idPro);
     if (!producto) {
       throw errorFuncional('Producto no encontrado', 404);
     }
+    const mime = texto(mimeType).toLowerCase();
+    if (!this.storage.esMimePermitidoImagen(mime)) {
+      throw errorFuncional('MIME type no permitido para imagen (JPG, PNG, WEBP).', 400);
+    }
     return await this.storage.generarPresignedUpload({
       folder: 'productos',
-      mimeType,
-      extensionOriginal: extension,
+      mimeType: mime,
+      contentLength: Number(contentLength),
+      ownerSegments: [idPro],
       nombreArchivoOriginal: producto.nombre,
     });
   }
@@ -290,14 +267,14 @@ export class ProductosService implements IProductosService {
       throw errorFuncional('Producto no encontrado', 404);
     }
 
-    const rutaFinal = keyOUrl.startsWith('http')
-      ? keyOUrl
-      : `https://${env.AWS_BUCKET_NAME}.s3.${env.AWS_REGION}.amazonaws.com/${keyOUrl}`;
+    const key = this.storage.validarKeyEnPrefijo('productos', [idPro], keyOUrl);
+    await this.storage.verificarSubida(key, { mimePermitidos: extensionesImagen });
+    const rutaFinal = this.storage.urlPublicaUpload(key);
 
     await this.repo.updateProducto(idPro, { imagenPro: rutaFinal });
 
     if (anterior.imagen && anterior.imagen !== rutaFinal) {
-      void this.storage.eliminarArchivo(anterior.imagen, productosUploadDir, '/uploads/productos/');
+      await this.storage.eliminarArchivo(anterior.imagen);
     }
 
     return await this.obtenerProducto(idPro);
@@ -358,7 +335,7 @@ export class ProductosService implements IProductosService {
     }
 
     if (producto.imagen) {
-      void this.storage.eliminarArchivo(producto.imagen, productosUploadDir, '/uploads/productos/');
+      await this.storage.eliminarArchivo(producto.imagen);
     }
     await this.repo.deleteProducto(idPro);
     return { message: 'Producto eliminado correctamente' };

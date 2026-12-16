@@ -1,8 +1,4 @@
-import {
-  productosService,
-  validarProducto,
-  eliminarUploadControlado,
-} from '../../../src/modules/productos/productos.service';
+import { productosService, validarProducto } from '../../../src/modules/productos/productos.service';
 import { productoRepository } from '../../../src/db/repositories/producto.repository';
 import { catalogoRepository } from '../../../src/db/repositories/catalogo.repository';
 import { pedidoRepository } from '../../../src/db/repositories/pedido.repository';
@@ -15,23 +11,7 @@ describe('ProductosService', () => {
     jest.restoreAllMocks();
   });
 
-  describe('validarProducto y eliminarUploadControlado', () => {
-    it('eliminarUploadControlado maneja null, s3 y rutas locales', async () => {
-      const eliminarSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue(undefined);
-
-      expect(() => eliminarUploadControlado(null)).not.toThrow();
-      expect(() => eliminarUploadControlado('https://bucket.s3.amazonaws.com/test.jpg')).not.toThrow();
-      expect(() => eliminarUploadControlado('/otra/ruta/foto.jpg')).not.toThrow();
-      expect(() => eliminarUploadControlado('/uploads/productos/foto.jpg')).not.toThrow();
-
-      await Promise.resolve();
-      expect(eliminarSpy).toHaveBeenCalledWith(
-        'https://bucket.s3.amazonaws.com/test.jpg',
-        expect.any(String),
-        '/uploads/productos/',
-      );
-    });
-
+  describe('validarProducto', () => {
     it('debe validar un producto completo correctamente', () => {
       const error = validarProducto({
         nombre: 'Galletas de Chocolate',
@@ -269,29 +249,69 @@ describe('ProductosService', () => {
       expect(act?.id).toBeDefined();
     });
 
-    it('presignImagen debe generar url o rechazar si producto no existe', async () => {
+    it('presignImagen valida existencia/MIME/tamaño y genera key bajo el producto', async () => {
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce(null);
-      await expect(productosService.presignImagen(1, 'image/png')).rejects.toMatchObject({ status: 404 });
+      await expect(productosService.presignImagen(1, 'image/png', 100)).rejects.toMatchObject({ status: 404 });
 
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 1, nombre: 'Galleta' } as any);
-      jest.spyOn(storageService, 'generarPresignedUpload').mockResolvedValue({ uploadUrl: 'http://presigned' } as any);
-      const presign = await productosService.presignImagen(1, 'image/png', 'png');
+      await expect(productosService.presignImagen(1, 'application/pdf', 100)).rejects.toMatchObject({ status: 400 });
+
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 1, nombre: 'Galleta' } as any);
+      await expect(productosService.presignImagen(1, 'image/png', 0)).rejects.toMatchObject({ status: 400 });
+
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 1, nombre: 'Galleta' } as any);
+      const storageSpy = jest.spyOn(storageService, 'generarPresignedUpload').mockResolvedValue({
+        uploadUrl: 'http://presigned',
+        key: 'uploads/productos/1/foto.png',
+        publicUrl: 'https://cdn.test.example.com/uploads/productos/1/foto.png',
+        fileName: 'foto.png',
+        expiresIn: 900,
+        maxBytes: 10 * 1024 * 1024,
+      });
+      const presign = await productosService.presignImagen(1, 'image/png', 100);
       expect(presign.uploadUrl).toBeDefined();
+      expect(storageSpy).toHaveBeenCalledWith({
+        folder: 'productos',
+        mimeType: 'image/png',
+        contentLength: 100,
+        ownerSegments: [1],
+        nombreArchivoOriginal: 'Galleta',
+      });
     });
 
-    it('confirmarImagen debe actualizar la URL y eliminar imagen anterior', async () => {
+    it('confirmarImagen valida propiedad/HeadObject, actualiza URL CDN y elimina imagen anterior', async () => {
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce(null);
-      await expect(productosService.confirmarImagen(1, 'key')).rejects.toMatchObject({ status: 404 });
+      await expect(productosService.confirmarImagen(1, 'uploads/productos/1/a.png')).rejects.toMatchObject({
+        status: 404,
+      });
 
       jest
         .spyOn(productosService, 'obtenerProducto')
         .mockResolvedValueOnce({ id: 'enc10', idPro: 10, imagen: '/uploads/productos/antigua.jpg' } as any)
-        .mockResolvedValueOnce({ id: 'enc10', idPro: 10, imagen: 'https://s3/productos/nueva.jpg' } as any);
-      jest.spyOn(productoRepository, 'updateProducto').mockResolvedValue({ idPro: 10 } as any);
-      jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue();
+        .mockResolvedValueOnce({
+          id: 'enc10',
+          idPro: 10,
+          imagen: 'https://cdn.test.example.com/uploads/productos/10/nueva.jpg',
+        } as any);
+      const updateSpy = jest.spyOn(productoRepository, 'updateProducto').mockResolvedValue({ idPro: 10 } as any);
+      jest.spyOn(storageService, 'verificarSubida').mockResolvedValue({
+        key: 'uploads/productos/10/nueva.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 100,
+      });
+      const deleteSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue();
 
-      const res = await productosService.confirmarImagen(10, 'https://s3/productos/nueva.jpg');
-      expect(res?.imagen).toBe('https://s3/productos/nueva.jpg');
+      const res = await productosService.confirmarImagen(10, 'uploads/productos/10/nueva.jpg');
+      expect(res?.imagen).toContain('/uploads/productos/10/nueva.jpg');
+      expect(updateSpy).toHaveBeenCalledWith(10, {
+        imagenPro: 'https://cdn.test.example.com/uploads/productos/10/nueva.jpg',
+      });
+      expect(deleteSpy).toHaveBeenCalledWith('/uploads/productos/antigua.jpg');
+
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 10 } as any);
+      await expect(productosService.confirmarImagen(10, 'uploads/productos/11/nueva.jpg')).rejects.toMatchObject({
+        status: 400,
+      });
     });
 
     it('eliminar debe rechazar no encontrado o con existencias/ventas/mermas', async () => {

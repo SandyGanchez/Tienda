@@ -1,11 +1,9 @@
-import { env } from '../../config/env';
-import { extensionesImagen, generarPresignedUpload, s3Bucket, s3Region } from '../../config/s3';
-import { tiendaUploadDir } from '../../middlewares/upload.middleware';
-import { eliminarUploadControlado } from '../productos/productos.service';
 import { texto, textoNullable, errorFuncional } from '../../utils/formatters';
 import { toMarcaDto, toCategoriaDto, toSucursalDto, toSucursalPublicaDto } from '../../dtos/catalogo.dto';
 import { catalogoRepository } from '../../db/repositories/catalogo.repository';
 import { sucursalRepository } from '../../db/repositories/sucursal.repository';
+import { storageService, IStorageService } from '../../services/storage.service';
+import { extensionesImagen } from '../../config/s3';
 
 export function validarSucursal(sucursal: any): string | null {
   const nombre = texto(sucursal.nombreSuc || sucursal.nombre);
@@ -50,6 +48,8 @@ export function validarSucursal(sucursal: any): string | null {
 }
 
 export class CatalogosService {
+  constructor(private storage: IStorageService = storageService) {}
+
   // MARCAS
   async listarMarcas() {
     const marcas = await catalogoRepository.listMarcas();
@@ -165,34 +165,39 @@ export class CatalogosService {
     return await this.obtenerSucursal(idSuc);
   }
 
-  async presignLogo(idSuc: number, mimeType: string, nombreOriginal?: string) {
+  async presignLogo(idSuc: number, mimeType: string, contentLength: number, nombreOriginal?: string) {
     const sucursal = await this.obtenerSucursal(idSuc);
     if (!sucursal) {
       throw errorFuncional('Sucursal no encontrada', 404);
     }
-    const presigned = await generarPresignedUpload({
+    const mime = texto(mimeType).toLowerCase();
+    if (!this.storage.esMimePermitidoImagen(mime)) {
+      throw errorFuncional('Solo se permiten imágenes JPEG, PNG o WEBP', 400);
+    }
+    const presigned = await this.storage.generarPresignedUpload({
       folder: 'tienda',
-      mimeType,
+      mimeType: mime,
+      contentLength: Number(contentLength),
+      ownerSegments: [idSuc],
       nombreArchivoOriginal: nombreOriginal || undefined,
     });
-    return { ...presigned, idSuc, expiresIn: 900 };
+    return { ...presigned, idSuc };
   }
 
-  async confirmarLogo(idSuc: number, logoUrlInput: string) {
+  async confirmarLogo(idSuc: number, keyOUrl: string) {
     const anterior = await this.obtenerSucursal(idSuc);
     if (!anterior) {
       throw errorFuncional('Sucursal no encontrada', 404);
     }
 
-    const rutaFinal =
-      logoUrlInput.startsWith('http://') || logoUrlInput.startsWith('https://') || logoUrlInput.startsWith('/uploads')
-        ? logoUrlInput
-        : `https://${s3Bucket}.s3.${s3Region}.amazonaws.com/${logoUrlInput}`;
+    const key = this.storage.validarKeyEnPrefijo('tienda', [idSuc], keyOUrl);
+    await this.storage.verificarSubida(key, { mimePermitidos: extensionesImagen });
+    const rutaFinal = this.storage.urlPublicaUpload(key);
 
     await sucursalRepository.updateLogo(idSuc, rutaFinal);
 
     if (anterior.logo && anterior.logo !== rutaFinal) {
-      eliminarUploadControlado(anterior.logo, tiendaUploadDir, '/uploads/tienda/');
+      await this.storage.eliminarArchivo(anterior.logo);
     }
 
     return await this.obtenerSucursal(idSuc);
@@ -204,7 +209,9 @@ export class CatalogosService {
       throw errorFuncional('Sucursal no encontrada', 404);
     }
     await sucursalRepository.updateLogo(idSuc, null);
-    eliminarUploadControlado(anterior.logo, tiendaUploadDir, '/uploads/tienda/');
+    if (anterior.logo) {
+      await this.storage.eliminarArchivo(anterior.logo);
+    }
     return await this.obtenerSucursal(idSuc);
   }
 

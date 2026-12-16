@@ -1,6 +1,5 @@
 import {
   dineroCentavos,
-  eliminarUploadControlado,
   errorFuncional,
   formatearFechaVenta,
   formatearHoraVenta,
@@ -10,8 +9,6 @@ import {
   textoNullable,
   uuidValido,
 } from '../../src/utils/formatters';
-import fs from 'fs';
-import path from 'path';
 
 describe('Formatters & Validation Utils', () => {
   describe('idValido', () => {
@@ -117,24 +114,6 @@ describe('Formatters & Validation Utils', () => {
     it('debe usar 400 como status por defecto', () => {
       const err = errorFuncional('Error default');
       expect(err.status).toBe(400);
-    });
-  });
-
-  describe('eliminarUploadControlado', () => {
-    it('debe invocar fs.unlink si la ruta coincide con el prefijo', () => {
-      const unlinkSpy = jest.spyOn(fs, 'unlink').mockImplementation((_p, cb: any) => cb(null));
-      const testDir = path.resolve('/fake/uploads');
-      eliminarUploadControlado('/fake/uploads/foto.jpg', testDir, '/fake/uploads/');
-      expect(unlinkSpy).toHaveBeenCalled();
-      unlinkSpy.mockRestore();
-    });
-
-    it('no debe hacer nada si la ruta no tiene el prefijo o es nula', () => {
-      const unlinkSpy = jest.spyOn(fs, 'unlink').mockImplementation((_p, cb: any) => cb(null));
-      eliminarUploadControlado(null, '/dir', '/prefijo/');
-      eliminarUploadControlado('/otro/archivo.jpg', '/dir', '/prefijo/');
-      expect(unlinkSpy).not.toHaveBeenCalled();
-      unlinkSpy.mockRestore();
     });
   });
 });

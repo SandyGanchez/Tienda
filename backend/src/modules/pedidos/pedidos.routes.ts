@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { pedidosController } from './pedidos.controller';
 import { autenticar, autenticarCliente, soloAdministrador } from '../../middlewares/auth.middleware';
 import { crearPedidoLimiter } from '../../middlewares/rate-limit.middleware';
-import { uploadComprobante } from '../../middlewares/upload.middleware';
 import { validarBody } from '../../middlewares/validate.middleware';
 import { crearPedidoSchema, rechazarPedidoSchema, cancelarPedidoAdminSchema } from '../../schemas/pedido.schema';
 
@@ -20,12 +19,6 @@ clienteRouter.post(
 clienteRouter.get('/', autenticarCliente, pedidosController.listarPedidosCliente.bind(pedidosController));
 clienteRouter.get('/:id', autenticarCliente, pedidosController.obtenerPedidoCliente.bind(pedidosController));
 clienteRouter.post('/:id/cancelar', autenticarCliente, pedidosController.cancelarPedidoCliente.bind(pedidosController));
-clienteRouter.post(
-  '/:id/comprobante',
-  autenticarCliente,
-  uploadComprobante.single('comprobante'),
-  pedidosController.subirComprobanteLocal.bind(pedidosController),
-);
 clienteRouter.post(
   '/:id/presign-comprobante',
   autenticarCliente,

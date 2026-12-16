@@ -1,5 +1,5 @@
-import { comprobantesUploadDir } from '../../middlewares/upload.middleware';
 import { dineroCentavos, errorFuncional, idValido, encodeId, texto, uuidValido } from '../../utils/formatters';
+import { extensionesComprobante } from '../../config/s3';
 import { pedidoRepository } from '../../db/repositories/pedido.repository';
 import { productoRepository } from '../../db/repositories/producto.repository';
 import { configuracionRepository } from '../../db/repositories/configuracion.repository';
@@ -25,14 +25,6 @@ export {
   configuracionTransferenciaPedido,
 };
 
-export function resolverComprobantePrivado(nombreFisico?: string | null): string | null {
-  return storageService.resolverComprobantePrivado(nombreFisico);
-}
-
-export function mimeRealComprobante(rutaArchivo: string): string | null {
-  return storageService.detectarMimeReal(rutaArchivo);
-}
-
 /**
  * =========================================================================
  * Interface Segregation & Dependency Inversion Principle (ISP / DIP) - Pedidos
@@ -54,16 +46,10 @@ export interface IClientePedidoService {
     idPedido: number,
     idCliente: number,
     mimeType: string,
-    extensionOriginal?: string,
+    contentLength: number,
     nombreOriginal?: string,
   ): Promise<any>;
-  confirmarComprobante(
-    idPedido: number,
-    idCliente: number,
-    keyOUrl: string,
-    nombreOriginal?: string,
-    mimeType?: string,
-  ): Promise<any>;
+  confirmarComprobante(idPedido: number, idCliente: number, keyOUrl: string, nombreOriginal?: string): Promise<any>;
 }
 
 export interface IAdminPedidoService {
@@ -139,11 +125,9 @@ export class PedidosService implements IPedidosService {
     const rutaComprobante = p.comprobanteRuta || p.comprobanteUrl;
     if (rutaComprobante) {
       try {
-        if (this.storage.esS3(rutaComprobante)) {
-          const key = this.storage.extraerKey(rutaComprobante) || rutaComprobante;
+        const key = this.storage.extraerKey(rutaComprobante);
+        if (key && key.startsWith('comprobantes/')) {
           comprobanteUrl = await this.storage.generarPresignedDownload(key, p.comprobanteNombre, p.comprobanteMime);
-        } else {
-          comprobanteUrl = rutaComprobante;
         }
       } catch (err) {
         console.error('Error al generar presigned download para comprobante:', err);
@@ -183,13 +167,13 @@ export class PedidosService implements IPedidosService {
       fechaLimitePago: p.fechaLimitePago || p.fechaCreacion,
       estado: p.estado,
       total: Number(p.totalPedido || 0),
-      tieneComprobante: Boolean(rutaComprobante),
+      tieneComprobante: Boolean(comprobanteUrl),
       fechaComprobante: p.fechaComprobante || p.fechaCreacion,
       motivoRechazo: p.motivoRechazo || null,
       idVenta: p.idVenta ? encodeId(p.idVenta) : null,
       fechaRevision: p.fechaRevision || null,
       comprobanteUrl,
-      comprobante: rutaComprobante
+      comprobante: comprobanteUrl
         ? {
             nombre: p.comprobanteNombre || 'comprobante',
             mime: p.comprobanteMime || 'image/jpeg',
@@ -211,11 +195,9 @@ export class PedidosService implements IPedidosService {
     const rutaComprobante = p.comprobanteRuta || p.comprobanteUrl;
     if (rutaComprobante) {
       try {
-        if (this.storage.esS3(rutaComprobante)) {
-          const key = this.storage.extraerKey(rutaComprobante) || rutaComprobante;
+        const key = this.storage.extraerKey(rutaComprobante);
+        if (key && key.startsWith('comprobantes/')) {
           comprobanteUrl = await this.storage.generarPresignedDownload(key, p.comprobanteNombre, p.comprobanteMime);
-        } else {
-          comprobanteUrl = rutaComprobante;
         }
       } catch (err) {
         console.error('Error al generar presigned download para comprobante admin:', err);
@@ -266,14 +248,14 @@ export class PedidosService implements IPedidosService {
       fechaLimitePago: p.fechaLimitePago || p.fechaCreacion,
       estado: p.estado,
       total: Number(p.totalPedido || 0),
-      tieneComprobante: Boolean(rutaComprobante),
+      tieneComprobante: Boolean(comprobanteUrl),
       fechaComprobante: p.fechaComprobante || p.fechaCreacion,
       motivoRechazo: p.motivoRechazo || null,
       idVenta: p.idVenta ? encodeId(p.idVenta) : null,
       fechaRevision: p.fechaRevision || null,
       cliente: clienteData,
       comprobanteUrl,
-      comprobante: rutaComprobante
+      comprobante: comprobanteUrl
         ? {
             nombre: p.comprobanteNombre || 'comprobante',
             mime: p.comprobanteMime || 'image/jpeg',
@@ -428,7 +410,7 @@ export class PedidosService implements IPedidosService {
     await this.pedidoRepo.cancelarPedido(idCliente, idPedido, undefined, 'Cancelado por el cliente');
 
     if (anteriorComprobante) {
-      void this.storage.eliminarArchivo(anteriorComprobante, comprobantesUploadDir, '');
+      await this.storage.eliminarArchivo(anteriorComprobante);
     }
 
     const folio = folioPedido(idPedido);
@@ -445,7 +427,7 @@ export class PedidosService implements IPedidosService {
     idPedido: number,
     idCliente: number,
     mimeType: string,
-    extensionOriginal?: string,
+    contentLength: number,
     nombreOriginal?: string,
   ) {
     const pedido = await this.pedidoRepo.getPedidoById(idCliente, idPedido);
@@ -463,21 +445,22 @@ export class PedidosService implements IPedidosService {
     if (!this.stateMachine.puedeTransicionar('SUBIR_COMPROBANTE', pedido.estado)) {
       throw errorFuncional(`No se puede subir comprobante a un pedido en estado ${pedido.estado}.`, 409);
     }
+
+    const mime = texto(mimeType).toLowerCase();
+    if (!this.storage.esMimePermitidoComprobante(mime)) {
+      throw errorFuncional('Solo se permiten imágenes JPEG, PNG, WEBP o documentos PDF.', 400);
+    }
+
     return await this.storage.generarPresignedUpload({
       folder: 'comprobantes',
-      mimeType,
-      extensionOriginal,
+      mimeType: mime,
+      contentLength: Number(contentLength),
+      ownerSegments: [idCliente, idPedido],
       nombreArchivoOriginal: nombreOriginal || `comprobante-${idPedido}`,
     });
   }
 
-  async confirmarComprobante(
-    idPedido: number,
-    idCliente: number,
-    keyOUrl: string,
-    nombreOriginal?: string,
-    mimeType?: string,
-  ) {
+  async confirmarComprobante(idPedido: number, idCliente: number, keyOUrl: string, nombreOriginal?: string) {
     const pedido = await this.pedidoRepo.getPedidoById(idCliente, idPedido);
     if (!pedido) throw errorFuncional('Pedido no encontrado.', 404);
 
@@ -493,10 +476,11 @@ export class PedidosService implements IPedidosService {
     this.stateMachine.validarTransicion('SUBIR_COMPROBANTE', pedido.estado);
 
     const anteriorRuta = pedido.comprobanteRuta || pedido.comprobanteUrl;
-    const key = this.storage.extraerKey(keyOUrl) || keyOUrl;
-    const mime = mimeType || 'image/jpeg';
-    const baseFilename = key.includes('/') ? key.split('/').pop() : key;
-    const nombreSeguro = this.storage.sanitizarNombre(nombreOriginal || baseFilename || 'comprobante.jpg');
+    const key = this.storage.validarKeyEnPrefijo('comprobantes', [idCliente, idPedido], keyOUrl);
+    const verificacion = await this.storage.verificarSubida(key, { mimePermitidos: extensionesComprobante });
+    const mime = verificacion.mimeType;
+    const baseFilename = key.split('/').pop() || 'comprobante';
+    const nombreSeguro = this.storage.sanitizarNombre(nombreOriginal || baseFilename || 'comprobante');
 
     await this.pedidoRepo.updateComprobante(idCliente, idPedido, {
       comprobanteRuta: key,
@@ -508,7 +492,7 @@ export class PedidosService implements IPedidosService {
     });
 
     if (anteriorRuta && anteriorRuta !== key) {
-      void this.storage.eliminarArchivo(anteriorRuta, comprobantesUploadDir, '');
+      await this.storage.eliminarArchivo(anteriorRuta);
     }
 
     const folio = folioPedido(idPedido);
@@ -537,7 +521,7 @@ export class PedidosService implements IPedidosService {
     await this.pedidoRepo.rechazarPedido(pedido.idCliente, idPedido, idEmp, motivo);
 
     if (anteriorComprobante) {
-      void this.storage.eliminarArchivo(anteriorComprobante, comprobantesUploadDir, '');
+      await this.storage.eliminarArchivo(anteriorComprobante);
     }
 
     const folio = folioPedido(idPedido);
@@ -578,7 +562,7 @@ export class PedidosService implements IPedidosService {
     await this.pedidoRepo.cancelarPedido(pedido.idCliente, idPedido, idEmp, motivo);
 
     if (anteriorComprobante) {
-      void this.storage.eliminarArchivo(anteriorComprobante, comprobantesUploadDir, '');
+      await this.storage.eliminarArchivo(anteriorComprobante);
     }
 
     const folio = folioPedido(idPedido);

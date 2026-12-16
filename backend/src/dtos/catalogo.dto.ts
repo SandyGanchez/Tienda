@@ -1,4 +1,5 @@
 import { encodeId } from '../utils/formatters';
+import { normalizarUrlArchivoPublico } from '../config/s3';
 
 export const toMarcaDto = (marca: any) => {
   if (!marca) return null;
@@ -37,7 +38,7 @@ export const toSucursalDto = (sucursal: any) => {
     correo: sucursal.correoSuc || null,
     paginaWeb: sucursal.paginaWebSuc || null,
     redSocial: sucursal.redSocialSuc || null,
-    logo: sucursal.logoSuc || null,
+    logo: normalizarUrlArchivoPublico(sucursal.logoSuc),
     direccion: direccionStr,
   };
 };
@@ -48,6 +49,6 @@ export const toSucursalPublicaDto = (sucursal: any) => {
     id: encodeId(sucursal.idSuc),
     nombre: sucursal.nombreSuc,
     descripcion: sucursal.descripcionSuc || null,
-    logo: sucursal.logoSuc || null,
+    logo: normalizarUrlArchivoPublico(sucursal.logoSuc),
   };
 };

@@ -1,14 +1,14 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { catchError, Observable, switchMap } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { Observable, switchMap } from 'rxjs';
 import { Sucursal, SucursalDto } from '../models/sucursal';
 import { ImagenesService } from './imagenes.service';
+import { API_BASE_URL } from './tokens';
 
 @Injectable({ providedIn: 'root' })
 export class SucursalService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = `${environment.API_BASE_URL}/sucursal`;
+  private readonly apiUrl = `${inject(API_BASE_URL)}/sucursal`;
   private readonly imagenes = inject(ImagenesService);
 
   obtenerSucursales(): Observable<Sucursal[]> {
@@ -29,9 +29,10 @@ export class SucursalService {
       .post<{ uploadUrl: string; key: string; publicUrl: string }>(`${this.apiUrl}/${idSuc}/presign-logo`, {
         mimeType,
         filename: nombre,
+        size: imagen.size,
       })
       .pipe(
-        switchMap(({ uploadUrl, publicUrl, key }) =>
+        switchMap(({ uploadUrl, key }) =>
           this.http
             .put(uploadUrl, imagen, {
               headers: { 'Content-Type': mimeType },
@@ -39,17 +40,11 @@ export class SucursalService {
             .pipe(
               switchMap(() =>
                 this.http.post<Sucursal>(`${this.apiUrl}/${idSuc}/confirmar-logo`, {
-                  logoUrl: publicUrl,
                   key,
                 }),
               ),
             ),
         ),
-        catchError(() => {
-          const formData = new FormData();
-          formData.append('logo', imagen, nombre || 'logo.jpg');
-          return this.http.post<Sucursal>(`${this.apiUrl}/${idSuc}/logo`, formData);
-        }),
       );
   }
 
