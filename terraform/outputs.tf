@@ -54,8 +54,8 @@ output "api_same_origin_url" {
 }
 
 output "alerts_topic_arn" {
-  description = "ARN del topic SNS de alarmas operativas"
-  value       = aws_sns_topic.alerts.arn
+  description = "ARN del topic SNS de alarmas operativas (null mientras enable_ops_alerts=false)"
+  value       = var.enable_ops_alerts ? aws_sns_topic.alerts[0].arn : null
 }
 
 output "csp_policy" {
