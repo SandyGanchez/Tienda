@@ -101,14 +101,19 @@ variable "frontend_domain_name" {
   }
 }
 
-variable "enable_ops_alerts" {
-  description = "Activar SNS topic, suscripción email, alarmas CloudWatch y AWS Budget (false = definido en TF pero pendiente, sin crear recursos)"
-  type        = bool
-  default     = false
+variable "ops_profile" {
+  description = "Perfil de operación: free (default; sin SNS, alarmas ni AWS Budget) o basic (activa SNS + alarmas + Budget)"
+  type        = string
+  default     = "free"
+
+  validation {
+    condition     = contains(["free", "basic"], var.ops_profile)
+    error_message = "ops_profile debe ser 'free' o 'basic'."
+  }
 }
 
 variable "alert_email" {
-  description = "Correo del dueño para la suscripción SNS de alarmas y alertas de presupuesto (usado solo si enable_ops_alerts=true)"
+  description = "Correo del dueño para la suscripción SNS de alarmas y alertas de presupuesto (usado solo con ops_profile=basic)"
   type        = string
   default     = "admin@tienda.com"
 
