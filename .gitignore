@@ -77,10 +77,6 @@ testem.log
 fcm-*.json
 
 
-# Comprobantes privados de clientes
-/backend/uploads/comprobantes/*
-!/backend/uploads/comprobantes/.gitkeep
-
 # System files
 .DS_Store
 Thumbs.db
@@ -93,6 +89,11 @@ Thumbs.db
 # Credenciales de firma
 *.jks
 *.keystore
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
 
 # Terraform
 .terraform/

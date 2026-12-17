@@ -204,10 +204,14 @@ describe('App End-to-End Integration Tests', () => {
       const directa = await request(app).get('/health');
       expect(directa.status).toBe(200);
       expect(directa.body.status).toBe('ok');
+      expect(typeof directa.body.version).toBe('string');
+      expect(directa.body.version.length).toBeGreaterThan(0);
+      expect(directa.body.version).not.toBe('640ef88-v2');
 
       const conPrefijo = await request(app).get('/api/health').set('X-Request-Id', 'req-12345678');
       expect(conPrefijo.status).toBe(200);
       expect(conPrefijo.body.status).toBe('ok');
+      expect(conPrefijo.body.version).toBe(directa.body.version);
       expect(conPrefijo.headers['x-request-id']).toBe('req-12345678');
 
       const invalido = await request(app).get('/api/health').set('X-Request-Id', 'corto');

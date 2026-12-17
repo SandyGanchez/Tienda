@@ -12,7 +12,7 @@ Este documento reúne las directrices técnicas, arquitectura de infraestructura
 
 * **Frontend**: Angular 20, Ionic Framework 8, Capacitor 8, TailwindCSS, SCSS.
 * **Capacidades Móviles / PWA**: Escaneo de códigos de barra/QR con MLKit y polyfill Web, almacenamiento local y sincronización offline con SQLite (`@capacitor-community/sqlite` y `jeep-sqlite`), actualizaciones en vivo Over-The-Air (OTA) con Capgo (`@capgo/capacitor-updater`), notificaciones push vía Firebase Cloud Messaging (FCM), inicio de sesión social con Google.
-* **Backend**: Node.js 24.x, TypeScript 5.9, Express 5 empaquetado como AWS Lambda Function vía `@vendia/serverless-express` y compilado de forma ultraligera mediante `esbuild --target=node24`.
+* **Backend**: Node.js 24.x, TypeScript 5.9, Express 5 empaquetado como AWS Lambda Function vía `@vendia/serverless-express` y compilado con `scripts/build-lambda.js` (`esbuild --target=node24`) con versión real de build inyectada en `/health`.
 * **Seguridad y Validación**: Validaciones de esquema con Zod, Hashids para ofuscación de IDs en capas públicas, encriptación de contraseñas con `bcryptjs`, autenticación híbrida (JWT interno + Google OAuth2 Client), CORS exacto por entorno, CSP/headers de seguridad en CloudFront, rate limiting y Helmet.
 * **Infraestructura como Código (IaC)**: Terraform (proveedor AWS ~> 6.0) con backend remoto S3 cifrado + lock DynamoDB y CI `fmt`/`validate`/`plan`.
 
@@ -74,7 +74,7 @@ flowchart TD
 
 3. **AWS Lambda**:
    * Runtime: `nodejs24.x`.
-   * Bundle: Código único generado por `esbuild src/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.js`, empaquetado en `lambda.zip`.
+   * Bundle: `node scripts/build-lambda.js` ejecuta `esbuild src/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.js` e inyecta `package.json+gitSha` para `/health`; se empaqueta en `lambda.zip`.
    * IAM de mínimo privilegio: DynamoDB solo tabla/índices y acciones usadas (sin `Scan` ni `PartiQL`), S3 solo prefijos `uploads/productos/*`, `uploads/tienda/*` y `comprobantes/*`, logs solo su log group con retención corta. Logs JSON estructurados y request id.
 
 4. **Amazon S3**:
@@ -154,12 +154,11 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-apk.ps1 -Profile terra-p
 ```
 
 **Flujo de ejecución:**
-1. Compila el proyecto Angular con configuración de producción.
-2. Sincroniza la plataforma nativa con Capacitor (`npx cap sync android`).
-3. Invoca el compilador Gradle nativo de Android (`gradlew.bat assembleDebug`).
-4. Sube el binario compilado a Amazon S3 con la cabecera MIME correcta:
-   `aws s3 cp app-debug.apk s3://<bucket>/downloads/tienda-donapaty.apk --content-type "application/vnd.android.package-archive"`.
-5. Invalida la caché de CloudFront para la ruta `/downloads/*`.
+1. Compila el proyecto Angular con configuración de producción y sincroniza Capacitor (`npx cap sync android`).
+2. Compila el APK release firmado con Gradle (`gradlew.bat assembleRelease`).
+3. Verifica firma v2/v3, que no sea debuggable y que el manifiesto mantenga `allowBackup=false` y `usesCleartextTraffic=false`.
+4. Resuelve bucket, distribución y dominio con `terraform output` sobre el state remoto.
+5. Sube `downloads/tienda-donapaty.apk` y una copia versionada `downloads/releases/tienda-donapaty-<version>-<code>.apk`, guarda respaldo local en `backups/releases/` e invalida `/downloads/*`.
 6. Publica la URL permanente de descarga directa:
    `https://d1a6rub2w65qdc.cloudfront.net/downloads/tienda-donapaty.apk`.
 
@@ -178,6 +177,40 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-apk.ps1 -Profile terra-p
    terraform plan
    terraform apply
    ```
+
+### 4.4 Desarrollo local reproducible, pruebas y auditoría
+
+Requisitos: **Node.js 24+**, Google Chrome (Karma/Playwright) y Docker opcional para DynamoDB Local.
+
+```powershell
+npm ci
+npm --prefix backend ci
+Copy-Item backend/.env.example backend/.env   # ajusta NODE_ENV/CLIENT_URL y valores locales
+docker compose up -d dynamodb-local            # DynamoDB Local en 127.0.0.1:8000
+npm --prefix backend run dev                   # API local en :3000
+npm start                                      # Angular dev server
+```
+
+- No uses secretos reales en `.env`: genera `JWT_SECRET` (≥32 caracteres) y `HASHIDS_SALT` (≥16) locales, define `CLIENT_URL=http://localhost:4200` y `DYNAMODB_ENDPOINT=http://127.0.0.1:8000` si trabajas contra DynamoDB Local.
+- Variables Terraform principales: `jwt_secret`, `google_client_id`, `google_client_secret`, `hashids_salt` (obligatorias, en `terraform.tfvars` ignorado); `ops_profile` (`free` por defecto, `basic` activa SNS/alarmas/Budget), `alert_email`, `frontend_domain_name`, `default_sucursal_id`, `monthly_budget_limit_usd`, `lambda_log_retention_days`, `api_throttling_rate_limit`, `api_throttling_burst_limit`. Ver `terraform/terraform.tfvars.example`.
+- WAF está excluido por coste fijo (~$5/mes): se usa throttling nativo de API Gateway y límite JSON de 256 KB.
+
+Comandos de verificación:
+
+| Comando | Qué valida |
+|---|---|
+| `npm run verify` | lint Angular, Prettier, typecheck backend, Jest unitario (**51 suites / 383 tests**) y build Angular producción |
+| `npm run test:frontend:ci` | Karma headless (**105 tests**, incluye sesión offline y sincronización/conflictos) |
+| `npm run build` + `npm run e2e` | Playwright E2E con build producción (**11 tests**): auth/roles/logout, catálogo→carrito→checkout→pedido, POS/caja/todos los métodos/nota/fiado/cancelación/corte/cierre, fiados, CRUD admin con imagen |
+| `npm --prefix backend run test:integration` | Integración real con DynamoDB Local (`compose.yaml` o `docker run -p 8000:8000 amazon/dynamodb-local`) |
+| `npm audit --omit=dev --audit-level=high` / `npm --prefix backend audit --audit-level=high` | Auditoría de dependencias de producción (frontend) y high+ (backend) |
+| `npm --prefix backend run build:lambda` | Bundle Lambda con versión real de build (`package.json+gitSHA`) inyectada en `/health` |
+
+- E2E usa un servidor estático con el build de producción y una API `/api` simulada determinista; los flujos nativos SQLite (offline/sync/conflicto) se cubren con Karma y la integración DynamoDB Local, y requieren validación final en dispositivo real.
+- CI (`.github/workflows/ci.yml`): backend, integración DynamoDB Local en Docker, frontend, **E2E Playwright**, Terraform `fmt/validate/plan` y gitleaks. Dependabot (`.github/dependabot.yml`) agrupa actualizaciones npm/Angular/Capacitor/Firebase, GitHub Actions y Terraform.
+- La auditoría de producción está limpia de high/critical; el árbol de herramientas de build Angular 20 aún reporta avisos high en dependencias de desarrollo (proxy/tar), que se resolverán con la modernización de Fase 8 y seguimiento Dependabot.
+- Legacy eliminado en Fase 7: SQL/migraciones antiguas, `backend/vercel.json`, `backend/api`, `backend/public`, `backend/uploads` local, `partiql.service.ts` y copias locales con PII en `backups/` (los respaldos portables viven cifrados en S3).
+- Documentación operativa: [`docs/adr/`](docs/adr), [`docs/runbook-backups.md`](docs/runbook-backups.md), [`docs/runbook-uploads-oac.md`](docs/runbook-uploads-oac.md), [`docs/runbook-apk-release.md`](docs/runbook-apk-release.md), [`docs/runbook-verificacion-fase5.md`](docs/runbook-verificacion-fase5.md), [`docs/runbook-verificacion-fase6.md`](docs/runbook-verificacion-fase6.md) y [`docs/runbook-verificacion-fase7.md`](docs/runbook-verificacion-fase7.md).
 
 ---
 
@@ -266,8 +299,8 @@ Breve descripción del propósito de la contribución y funcionalidad cubierta.
 3. **Persistencia DynamoDB**: Nuevas claves PK/SK o GSIs añadidas (garantizando cero Scans).
 
 ### Pruebas y Verificación
-- [x] Pruebas unitarias ejecutadas y aprobadas (`npm run test`).
-- [x] Compilación de producción exitosa (`npm run build`).
+- [x] Pruebas unitarias y build aprobados (`npm run verify` / `npm run test:frontend:ci`).
+- [x] E2E de navegador aprobados (`npm run build && npm run e2e`) si aplica.
 - [x] Linter y formato validados (`npm run format:check` / `npm run lint`).
 ```
 

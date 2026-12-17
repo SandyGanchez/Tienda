@@ -145,7 +145,7 @@ RTO/RPO observados en el drill: RPO = punto del export (PITR 35 días disponible
 
 ## Pendientes/notas de seguridad
 
-- Los respaldos locales antiguos en `backups/dynamodb/` y `backups/s3-uploads/` (PII y hashes) siguen en disco sin cifrar; **no se tocaron** durante la Fase 0. Se recomienda eliminarlos o cifrarlos con contraseña en gestor de contraseñas. `backups/` está en `.gitignore`.
+- Los respaldos locales antiguos en `backups/dynamodb/` y `backups/s3-uploads/` (PII y hashes en disco sin cifrar) fueron eliminados en Fase 7. Se conservan solo `backups/keys/`, `backups/tfstate/`, `backups/releases/` y `backups/evidence/`; no subir estos directorios a git (`backups/` está ignorado).
 - El backup de `config/` contiene secretos (`.env`, `tfvars`, `tfstate`, credenciales FCM): bucket privado y expiración a 90 días.
 - **Recordatorio Fase 4/6:** rotar manualmente `JWT_SECRET` y `HASHIDS_SALT` (hoy activos desde los defaults de `terraform/variables.tf` en el repo) y aplicar el plan de Fase 6; FCM sigue local por decisión del dueño (sin SSM por ahora). El state de Terraform es remoto y versionado (S3) con lock DynamoDB; ver `docs/adr/0006-terraform-remoto-cloudfront-api-y-ops.md`.
 - PITR de DynamoDB permanece habilitado (35 días) y `deletion_protection_enabled = true` en Terraform (pendiente de aplicar).
