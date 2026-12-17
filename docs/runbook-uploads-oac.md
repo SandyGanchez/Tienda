@@ -2,7 +2,7 @@
 
 ## 1. Estado actual y hallazgos
 
-- `terraform/terraform.tfvars` local (ignorado por git) ya contiene `jwt_secret`, `hashids_salt`, `google_client_id` y `google_client_secret` con valores **no** iguales a los defaults antiguos. Desde Fase 6 el state es remoto (`s3://tienda-donapaty-tfstate-293626296338` + lock DynamoDB) y el plan de solo lectura sin aplicar muestra **11 altas, 12 cambios in-place, 0 destroys** (instrucción del dueño: aplicar/deploy al final).
+- `terraform/terraform.tfvars` local (ignorado por git) ya contiene `jwt_secret`, `hashids_salt`, `google_client_id` y `google_client_secret` con valores **no** iguales a los defaults antiguos. Desde Fase 6 el state es remoto (`s3://tienda-donapaty-tfstate-293626296338` + lock DynamoDB) y el plan de solo lectura sin aplicar (`enable_ops_alerts=false`) muestra **4 altas, 12 cambios in-place, 0 destroys** (instrucción del dueño: aplicar/deploy al final y SNS/Budget pendientes).
 - El Lambda de producción **aún usa los defaults antiguos** (`JWT_SECRET`/`HASHIDS_SALT`) y Node 20 hasta aplicar el plan y desplegar; no se ejecutó `terraform apply`.
 - Se importaron a Terraform los recursos existentes de `tienda-donapaty-uploads`: bucket, ownership controls, public access block, SSE-S3, CORS, versionado, bucket policy, log group del Lambda y SSE del frontend (state remoto); el respaldo del state local previo al import está en `backups/tfstate/`.
 - Se ejecutó la copia aditiva de imágenes legacy: 174/174 objetos públicos copiados de `productos/*` y `tienda/*` a `uploads/productos/*` y `uploads/tienda/*` (0 errores, 174 verificados por tamaño/ETag). Los 6 comprobantes existentes permanecen en `comprobantes/` sin tocar. La verificación DynamoDB comprobó 164/164 referencias públicas (productos/logos) resolubles en el bucket.
@@ -45,7 +45,7 @@ Orden recomendado:
    ```powershell
    npm --prefix backend run build:lambda
    ```
-3. **Revisar y aplicar Terraform** (state remoto S3 + lock DynamoDB; requiere credenciales AWS con permisos de SNS/Budgets o aplicar con admin/dueño, y `terraform.tfvars` con secretos rotados y `alert_email` real):
+3. **Revisar y aplicar Terraform** (state remoto S3 + lock DynamoDB; con `enable_ops_alerts=false` no requiere permisos SNS/Budgets; `terraform.tfvars` con secretos rotados):
    ```powershell
    $env:AWS_PROFILE = "terra-profile"
    cd terraform
@@ -54,7 +54,7 @@ Orden recomendado:
    terraform apply
    cd ..
    ```
-   El apply crea el OAC/lifecycle de uploads y behaviors `/uploads/*` + `/api/*` same-origin, headers de seguridad, SPA fallback, Node 24, IAM mínimo, log group con retención, alarmas/SNS/Budget, protección de borrado DynamoDB y rota `JWT_SECRET`/`HASHIDS_SALT` en el Lambda. Confirmar el correo de suscripción SNS. Esperar a que CloudFront termine el despliegue (`Status: Deployed`). Ver `docs/runbook-verificacion-fase6.md` para validaciones.
+   El apply crea el OAC/lifecycle de uploads y behaviors `/uploads/*` + `/api/*` same-origin, headers de seguridad, SPA fallback, Node 24, IAM mínimo, log group con retención, protección de borrado DynamoDB y rota `JWT_SECRET`/`HASHIDS_SALT` en el Lambda. **SNS/Budget/alarmas quedan pendientes** con `enable_ops_alerts=false` (no se crean). Esperar a que CloudFront termine el despliegue (`Status: Deployed`). Ver `docs/runbook-verificacion-fase6.md` para validaciones.
 4. **Desplegar frontend web y APK release** con el código nuevo (`npm run deploy:frontend`, `npm run deploy:apk` según runbook de Fase 3). El APK debug antiguo no tiene el nuevo flujo de uploads ni `UPLOADS_CDN_URL`; coordinar corte debug→release.
 5. **Verificaciones funcionales:**
    - `https://d1a6rub2w65qdc.cloudfront.net/uploads/productos/<key>` y `/uploads/tienda/<key>` responden 200 desde CloudFront (bucket privado, sin acceso público directo).

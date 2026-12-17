@@ -101,8 +101,14 @@ variable "frontend_domain_name" {
   }
 }
 
+variable "enable_ops_alerts" {
+  description = "Activar SNS topic, suscripción email, alarmas CloudWatch y AWS Budget (false = definido en TF pero pendiente, sin crear recursos)"
+  type        = bool
+  default     = false
+}
+
 variable "alert_email" {
-  description = "Correo del dueño para la suscripción SNS de alarmas y alertas de presupuesto"
+  description = "Correo del dueño para la suscripción SNS de alarmas y alertas de presupuesto (usado solo si enable_ops_alerts=true)"
   type        = string
   default     = "admin@tienda.com"
 

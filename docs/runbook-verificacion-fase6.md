@@ -85,16 +85,17 @@ terraform init -input=false
 terraform plan -input=false -no-color
 ```
 
-Al cierre de la implementación el plan es **11 altas, 12 cambios in-place, 0 destroys** (además de `removed` sin destroy del versioning del frontend). Revisar siempre que no haya `must be replaced`, `forces replacement` ni destroys antes de aplicar.
+Al cierre de la implementación el plan por defecto es **4 altas, 12 cambios in-place, 0 destroys** (además de `removed` sin destroy del versioning del frontend). Revisar siempre que no haya `must be replaced`, `forces replacement` ni destroys antes de aplicar.
 
-Altas esperadas: `aws_budgets_budget.monthly`, `aws_cloudfront_function.spa_rewrite`, `aws_cloudfront_origin_access_control.uploads_oac`, `aws_cloudfront_response_headers_policy.security_headers`, 3 alarmas, `aws_s3_bucket_lifecycle_configuration.uploads`, `aws_sns_topic.alerts`, `aws_sns_topic_policy.alerts` (permite publicar a CloudWatch) y `aws_sns_topic_subscription.alerts_email`. El log group existente se importó (se actualiza retención).
+Altas esperadas con `enable_ops_alerts=false` (default): `aws_cloudfront_function.spa_rewrite`, `aws_cloudfront_origin_access_control.uploads_oac`, `aws_cloudfront_response_headers_policy.security_headers` y `aws_s3_bucket_lifecycle_configuration.uploads`. El log group existente se importó (se actualiza retención).
+
+**SNS/Budget/alarmas pendientes:** `monitoring.tf` contiene el topic, policy, suscripción email, 3 alarmas CloudWatch y AWS Budget, pero están con `count = var.enable_ops_alerts ? 1 : 0` y `enable_ops_alerts = false` por defecto; **no se crean en AWS ni se planifican** mientras esté desactivado. Al activarlo (`enable_ops_alerts = true`) el plan pasa a **11 altas, 12 cambios, 0 destroys** y requiere permisos SNS/Budgets y confirmar el correo de suscripción.
 
 Cambios esperados: API Gateway/stage (CORS prod + throttling 25/50), CloudFront (origen/behavior `/api`, behaviors uploads/frontend, función SPA, TLS 1.2, headers policy), DynamoDB (deletion protection), rol IAM (política mínima), Lambda (Node 24, bundle, env), bucket/CORS/policy/BPA de uploads, policy del frontend y log group (retención 14 días). `uploads` versioning y SSE frontend quedan sin drift tras el import.
 
 ### Prerrequisitos operativos para aplicar
 
-- `terra-iam` no puede crear el topic SNS `tienda-donapaty-alerts-production` ni modificar AWS Budgets (solo tiene SNS para `turnos-*` y no permisos de budgets). Aplicar con credenciales de administrador/dueño o ampliar permisos de forma explícita y revisada.
-- Configurar `alert_email` real en `terraform.tfvars` y confirmar el correo de suscripción SNS que llegará tras el apply (las alarmas no notifican hasta confirmar).
+- **SNS/Budget pendientes por decisión del dueño:** con `enable_ops_alerts=false` (default) el apply no toca SNS, alarmas ni presupuesto y `terra-iam` puede aplicar el resto sin esos permisos. `terra-iam` no puede crear el topic SNS `tienda-donapaty-alerts-production` ni modificar AWS Budgets (solo tiene SNS para `turnos-*` y no permisos de budgets); si más adelante se decide activar `enable_ops_alerts=true`, hacerlo con credenciales de administrador/dueño o ampliar permisos, configurar `alert_email` real en `terraform.tfvars` y confirmar el correo de suscripción SNS.
 - Respaldos Fase 0 verificados; `terraform.tfvars` con secretos rotados; `npm --prefix backend run build:lambda` actualizado.
 - Aplicar en ventana coordinada con deploy de backend/frontend/APK: la rotación de `JWT_SECRET`/`HASHIDS_SALT` invalida sesiones y el frontend nuevo usa `/api` vía CloudFront.
 
@@ -131,7 +132,7 @@ Comprobaciones AWS:
 - Lambda `tienda-donapaty-api-production`: runtime `nodejs24.x`; IAM inline solo con acciones prefijadas (sin `Scan`/`PartiQL`); log group con retención 14 días y logs JSON con `request_id`.
 - DynamoDB: PITR `ENABLED` y deletion protection activa; ejecutar respaldo portable (`scripts/backup-all.ps1`) tras el hardening.
 - Uploads: versioning `Enabled`, lifecycle `noncurrent_version_expiration` 30 días, CORS solo origen CloudFront en prod; subir imagen desde web/APK y verificar preflight/PUT/confirmación.
-- Alarmas/SNS/Budget: 3 alarmas en estado OK, suscripción email confirmada, probar publicación de prueba SNS (si el dueño lo autoriza) y revisar presupuesto en AWS Budgets.
+- Alarmas/SNS/Budget (**solo si se activa `enable_ops_alerts=true`**): 3 alarmas en estado OK, suscripción email confirmada, probar publicación de prueba SNS (si el dueño lo autoriza) y revisar presupuesto en AWS Budgets. Con el default `false` estos recursos no existen aún y quedan pendientes.
 - Frontend web: login, catálogo, carrito, pedido, POS, subida de imagen y service worker FCM bajo CSP (revisar consola sin violaciones CSP).
 - **Capacitor en dispositivo real (pendiente):** instalar APK release, verificar que el origen del WebView es `https://d1a6rub2w65qdc.cloudfront.net` y que `/api/*` llega a CloudFront sin ser interceptado por el servidor local de Capacitor. Si se intercepta, compilar con `CAPACITOR_HTTP=true` para habilitar `CapacitorHttp` nativo (sin CORS, mismo destino CloudFront) y repetir login/venta/offline/sync.
 - Tras el apply: avisar re-login general y verificar `npm run deploy:frontend` / `npm run deploy:apk` usando `terraform output` (state remoto; exportar `AWS_PROFILE=terra-profile` o pasar `-Profile`).
