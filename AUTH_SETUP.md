@@ -1,29 +1,25 @@
-# Configuración de autenticación
+# Configuración de autenticación y entorno
 
-La API carga automáticamente `backend/.env` al iniciar y requiere allí `JWT_SECRET`. Usa un valor largo, aleatorio y privado. Para habilitar Google también requiere `GOOGLE_CLIENT_ID`, cuyo valor debe coincidir con el OAuth Client ID Web configurado en Google Cloud. Copia `backend/.env.example` como referencia y no versiones `backend/.env` ni otros secretos.
+Las variables de entorno del backend se validan al arrancar (`backend/src/config/env.ts`) y no tienen valores seguros por defecto. Copia `backend/.env.example` a `backend/.env` (ignorado por git) y define valores locales o de producción.
 
-El frontend utiliza el valor público `GOOGLE_WEB_CLIENT_ID` de `src/environments/environment*.ts`. Mientras permanezca vacío, el botón Google se muestra deshabilitado.
+## Variables obligatorias
 
-## Primer administrador
+- `NODE_ENV`: `development` local o `production` en Lambda.
+- `PORT`: puerto HTTP local (por defecto 3000).
+- `DEFAULT_SUCURSAL_ID`: entero positivo (por defecto 1 en Terraform; el backend falla si falta).
+- `CLIENT_URL`: orígenes exactos separados por coma. En producción solo HTTPS sin localhost/LAN/wildcards.
+- `JWT_SECRET` (≥32 caracteres en producción) y `HASHIDS_SALT` (≥16 caracteres): aleatorios, nunca los valores antiguos del repo.
+- `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`: OAuth de Google.
+- `AWS_REGION`, `AWS_BUCKET_NAME`, `UPLOADS_CDN_URL`, `DYNAMODB_TABLE` (y opcionalmente `DYNAMODB_ENDPOINT` para DynamoDB Local).
+- `FCM_CREDENTIALS_JSON` o `backend/src/config/fcm-credentials.json` (ignorado por git) si se usa FCM; por decisión del dueño no se usa SSM por ahora.
 
-La tabla `empleados` está vacía y no existe autorregistro. Genera un hash sin guardar la contraseña en el código:
+## Flujo de sesión
 
-```powershell
-$env:INITIAL_PASSWORD = Read-Host -AsSecureString | ConvertFrom-SecureString -AsPlainText
-node backend/scripts/hash-password.js
-Remove-Item Env:INITIAL_PASSWORD
-```
+- Empleados: `POST /auth/login` (correo/contraseña con bcrypt) devuelve JWT; en Android la sesión nativa se hidrata desde SecureStorage tras biometría y las credenciales offline viven en SQLite cifrado (SQLCipher).
+- Clientes: `POST /auth/google/cliente` con idToken de Google; el cliente solo puede acceder a sus pedidos.
+- Los tokens de empleado y cliente están separados por audiencia (`api-audience.ts`); el guard de roles no usa defaults y un empleado sin cargo válido recibe 403.
+- En Android, el OAuth nativo requiere `GOOGLE_WEB_CLIENT_ID` en `src/environments/environment*.ts` y el alta del SHA-1 del keystore en Google Cloud (ver `docs/runbook-apk-release.md`).
 
-Inserta manualmente el empleado administrador usando ese hash y el `idCargo` del cargo `ADMINISTRADOR`. No guardes texto plano.
+## Alcance y documentación
 
-## Google Cloud
-
-1. Crear o elegir el proyecto Google Cloud.
-2. Configurar la pantalla de consentimiento OAuth.
-3. Crear un OAuth Client ID Web y usarlo como `GOOGLE_CLIENT_ID` y `GOOGLE_WEB_CLIENT_ID`.
-4. Crear un OAuth Client ID Android.
-5. Configurar el package name `com.donapaty.tienda`.
-6. Registrar el SHA-1 debug reportado por `gradlew signingReport`.
-7. Registrar posteriormente el SHA-1 del certificado release.
-
-Google no auto-registra empleados. El correo debe existir previamente y estar activo; el primer acceso verificado vincula `googleSub`.
+La rotación de `JWT_SECRET`/`HASHIDS_SALT` invalida sesiones existentes (avisar re-login general al aplicar Terraform). Para detalles de amenaza y decisiones ver `docs/adr/0002-identidad-offline-y-sesion-segura.md` y `docs/runbook-verificacion-fase7.md`.

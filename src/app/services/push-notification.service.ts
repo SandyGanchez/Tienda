@@ -56,14 +56,10 @@ export class PushNotificationService {
    */
   private async inicializarAndroid(): Promise<void> {
     try {
-      console.log('[FCM-Android] Verificando permisos...');
       let permStatus = await PushNotifications.checkPermissions();
-      console.log('[FCM-Android] Estado inicial de permisos:', permStatus);
 
       if (permStatus.receive !== 'granted') {
-        console.log('[FCM-Android] Solicitando permisos nativos...');
         permStatus = await PushNotifications.requestPermissions();
-        console.log('[FCM-Android] Estado tras solicitar permisos:', permStatus);
       }
 
       if (permStatus.receive !== 'granted') {
@@ -84,27 +80,24 @@ export class PushNotificationService {
 
       // Escuchar registro exitoso del token
       await PushNotifications.addListener('registration', (token: Token) => {
-        console.log('[FCM-Android] Token recibido:', token.value);
         this.fcmToken = token.value;
         if (typeof localStorage !== 'undefined') localStorage.setItem(this.TOKEN_STORAGE_KEY, token.value);
         void this.sincronizarTokenConBackend(token.value, 'ANDROID');
       });
 
       // Escuchar errores de registro
-      await PushNotifications.addListener('registrationError', (err: any) => {
-        console.error('[FCM-Android] Error en registro de push:', err);
+      await PushNotifications.addListener('registrationError', () => {
+        console.warn('[FCM-Android] Error en registro de push.');
       });
 
       // Notificación recibida en primer plano (Foreground)
       await PushNotifications.addListener('pushNotificationReceived', async (notification: PushNotificationSchema) => {
-        console.log('[FCM-Android] Notificación recibida en primer plano:', notification);
         const targetUrl = this.resolverUrlNotificacion(notification.data);
         await this.mostrarNotificacionEnApp(notification.title || 'DonaPaty', notification.body || '', targetUrl);
       });
 
       // Notificación tocada / abierta por el usuario (Background / Closed)
       await PushNotifications.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
-        console.log('[FCM-Android] Acción de notificación tocada:', notification);
         const targetUrl = this.resolverUrlNotificacion(notification.notification?.data);
         this.navegarUrlNotificacion(targetUrl);
       });
@@ -149,10 +142,9 @@ export class PushNotificationService {
       let swRegistration: ServiceWorkerRegistration;
       try {
         swRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', { scope: '/' });
-        console.log('[FCM-Web] Service Worker registrado:', swRegistration);
       } catch (swErr: any) {
         this.ultimoError = `Error al registrar Service Worker: ${swErr?.message || swErr}`;
-        console.error('[FCM-Web]', this.ultimoError, swErr);
+        console.warn('[FCM-Web] No se pudo registrar el Service Worker.');
         return;
       }
 
@@ -184,9 +176,8 @@ export class PushNotificationService {
           await deleteToken(messaging);
           this.fcmToken = null;
           if (typeof localStorage !== 'undefined') localStorage.removeItem(this.TOKEN_STORAGE_KEY);
-          console.log('[FCM-Web] Token anterior invalidado para renovación limpia.');
-        } catch (delErr) {
-          console.log('[FCM-Web] No fue necesario eliminar token anterior:', delErr);
+        } catch {
+          this.ultimoError = 'No se pudo invalidar el token de notificación anterior.';
         }
       }
 
@@ -197,7 +188,6 @@ export class PushNotificationService {
       });
 
       if (currentToken) {
-        console.log('[FCM-Web] Token Web recibido exitosamente:', currentToken);
         this.fcmToken = currentToken;
         this.ultimoError = null;
         if (typeof localStorage !== 'undefined') localStorage.setItem(this.TOKEN_STORAGE_KEY, currentToken);
@@ -208,7 +198,6 @@ export class PushNotificationService {
 
       // Escuchar mensajes en primer plano en la pestaña del navegador
       onMessage(messaging, (payload) => {
-        console.log('[FCM-Web] Mensaje en primer plano:', payload);
         const data = payload.data as Record<string, string> | undefined;
         const title = payload.notification?.title || data?.['title'] || 'DonaPaty';
         const body = payload.notification?.body || data?.['body'] || '';
@@ -227,7 +216,7 @@ export class PushNotificationService {
       } else {
         this.ultimoError = `Error al registrar push web: ${rawMsg}`;
       }
-      console.warn('[FCM-Web]', this.ultimoError, error);
+      console.warn('[FCM-Web] No se pudo inicializar las notificaciones push.');
     }
   }
 
@@ -322,7 +311,6 @@ export class PushNotificationService {
 
     const tokenAuth = this.clienteSession?.token || this.authSession?.token;
     if (!tokenAuth) {
-      console.log('[FCM] Token guardado localmente en espera de autenticación.');
       return false;
     }
 
@@ -330,17 +318,16 @@ export class PushNotificationService {
       const url = `${environment.API_BASE_URL}/notificaciones/token`;
       const dispositivo = Capacitor.isNativePlatform() ? 'Android Device' : navigator.userAgent.slice(0, 80);
 
-      const res = await firstValueFrom(
+      await firstValueFrom(
         this.http.post(url, {
           token,
           plataforma,
           dispositivo,
         }),
       );
-      console.log('[FCM] Token sincronizado exitosamente con el backend:', res);
       return true;
     } catch (e: any) {
-      console.warn('[FCM] Error sincronizando token con el backend:', e?.status, e?.message);
+      console.warn('[FCM] Error sincronizando token con el backend.');
       throw e;
     }
   }
@@ -356,9 +343,8 @@ export class PushNotificationService {
     try {
       const url = `${environment.API_BASE_URL}/notificaciones/token/${encodeURIComponent(token)}`;
       await firstValueFrom(this.http.delete(url));
-      console.log('[FCM] Token eliminado del backend tras logout.');
     } catch (e) {
-      console.warn('[FCM] Error eliminando token en logout:', e);
+      console.warn('[FCM] Error eliminando token en logout.');
     } finally {
       this.fcmToken = null;
       if (typeof localStorage !== 'undefined') localStorage.removeItem(this.TOKEN_STORAGE_KEY);

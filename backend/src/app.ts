@@ -6,6 +6,7 @@ import { env } from './config/env';
 import { crearValidadorCors } from './config/cors';
 import { globalErrorHandler, notFoundHandler } from './middlewares/error.middleware';
 import { quitarPrefijoApi } from './utils/api-prefix';
+import { BUILD_VERSION } from './utils/build-info';
 import { logInfo } from './utils/logger';
 
 // Routes
@@ -72,7 +73,7 @@ app.use(express.urlencoded({ extended: true, limit: '256kb' }));
 
 // Health check
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', commit: '640ef88-v2', dbHostTruncatedFixed: true });
+  res.json({ status: 'ok', version: BUILD_VERSION });
 });
 
 // Rutas de la API

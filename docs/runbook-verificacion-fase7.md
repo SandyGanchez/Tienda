@@ -1,0 +1,86 @@
+# Runbook — Verificación Fase 7 (E2E, contratos, logs limpios, limpieza y auditoría)
+
+## 1. Prerrequisitos
+
+- Node.js 24+ (CI usa Node 24).
+- Google Chrome instalado (Karma y Playwright usan Chrome headless; no se descargan navegadores).
+- Docker opcional para DynamoDB Local (`compose.yaml`, puerto 8000).
+
+## 2. Verificación local
+
+```powershell
+npm ci
+npm --prefix backend ci
+npm run verify                      # lint + Prettier + typecheck + Jest + build Angular
+npm run test:frontend:ci            # Karma: 105 tests
+npm run build && npm run e2e        # Playwright: 11 tests (Chrome headless)
+npm audit --omit=dev --audit-level=high
+npm --prefix backend audit --audit-level=high
+npm --prefix backend run build:lambda
+```
+
+Resultados esperados al cierre de la fase:
+
+- `npm run verify`: verde; Jest **51 suites / 383 tests**, Angular AOT producción OK.
+- Karma: **105/105 SUCCESS** (incluye `sync.service.spec.ts`: sincronización offline, conflicto 409 y descarte; `auth.service.spec.ts` cubre login offline con expiración).
+- Playwright: **11 passed** (auth/roles/logout, catálogo/carrito/checkout/pedido, POS completo, fiados, admin CRUD + imagen, cancelación de venta).
+- `npm audit --omit=dev --audit-level=high`: 0 high/critical en dependencias de producción.
+- `npm --prefix backend audit --audit-level=high`: 0 high/critical (quedan moderados de dev en `glob/minimatch`).
+- `build:lambda`: bundle `dist/index.js` con `version=1.0.0+<gitSha>` impreso; `/health` devuelve esa versión.
+
+### Integración DynamoDB Local (Docker)
+
+```powershell
+docker compose up -d dynamodb-local
+cd backend
+$env:DYNAMODB_ENDPOINT = "http://127.0.0.1:8000"
+$env:DYNAMODB_TABLE = "tienda-integration-test"
+npm run test:integration
+cd ..
+docker compose down
+```
+
+En CI el job `backend-integration` levanta `amazon/dynamodb-local` y ejecuta esta suite.
+
+### Alcance del E2E de navegador
+
+Playwright sirve el build de producción (`www/`) con un servidor estático SPA y simula `/api/**` con respuestas deterministas. No requiere AWS, DynamoDB real ni credenciales. Los flujos exclusivos de SQLite nativo (login offline y cola offline→sync→conflicto) se verifican con Karma y la integración DynamoDB Local; su prueba final en dispositivo real forma parte de la checklist operativa de Fase 6 (`CAPACITOR_HTTP=true` si el WebView intercepta `/api`).
+
+## 3. Contratos y logs
+
+- Contratos Zod: `backend/tests/contracts/schemas.contract.spec.ts` valida payloads reales de frontend para login, pedido, venta (todos los métodos + nota), caja, producto y fiados.
+- `/health`: `{ status: 'ok', version: '1.0.0+<sha>' }`; ya no existe `640ef88-v2`.
+- Logs backend: JSON en una línea con `requestId`/`X-Request-Id`, sin claves sensibles (tokens, password, cookie, sesión, etc.) y sin stack.
+- Logs frontend FCM: no se imprimen tokens, payloads de notificación ni objetos de error crudos.
+- `grep` de control:
+  ```powershell
+  Get-ChildItem backend\src -Recurse -Filter *.ts | Select-String -Pattern "console\.(log|warn|error)"
+  Select-String -Path src\app\services\push-notification.service.ts -Pattern "Token recibido|Token Web|currentToken"
+  ```
+  El primero solo debe encontrar `backend/src/utils/logger.ts`; el segundo no debe devolver coincidencias.
+
+## 4. Legacy eliminado
+
+Se eliminaron del repositorio:
+
+- `database/tienda.sql`, `database/tienda_postgresql.sql`.
+- `backend/migrations/001_crear_cliente.sql`.
+- `backend/vercel.json`, `backend/api/`, `backend/public/`.
+- `backend/uploads/` (imágenes locales ya movidas a S3/CloudFront OAC).
+- `backend/src/db/partiql.service.ts` (sin uso desde Fase 6).
+- Copias locales con PII `backups/dynamodb/` y `backups/s3-uploads/`; se conservan `backups/keys`, `tfstate`, `releases` y `evidence`.
+
+Verificación: `git ls-files | Select-String "database/|backend/migrations|backend/vercel|backend/api|backend/public|backend/uploads|partiql"` no debe devolver archivos.
+
+## 5. Dependencias, Dependabot y auditoría
+
+- Actualizaciones aplicadas: Angular 20.3.36, CLI/DevKit 20.3.43, `@capacitor/core|android|cli` 8.7.1, Firebase 13.5.1, override `websocket-driver@0.8.3`.
+- `.github/dependabot.yml`: npm raíz agrupado (Angular/Capacitor/Firebase), npm backend, GitHub Actions y Terraform.
+- CI ejecuta auditoría de producción (frontend) y auditoría high+ (backend). El árbol completo de desarrollo Angular 20 conserva avisos high en herramientas de build (`http-proxy-middleware`, `tar`, etc.) que requieren Angular 22; quedan cubiertos por Dependabot y la modernización de Fase 8.
+
+## 6. Pendientes operativos (heredados + fase)
+
+- Aplicar Terraform en ventana con `ops_profile="free"` (SNS/Budget/alarmas siguen definidos y pendientes; `basic` solo si el dueño lo decide), compilar Lambda, desplegar frontend/APK y avisar re-login general por rotación de JWT/HASHIDS.
+- Configurar secretos de GitHub Actions (`AWS_ACCESS_KEY_ID/SECRET`, `TF_VAR_*`) para que el job Terraform ejecute `plan` además de `fmt/validate`; aplicar branch protection con token admin.
+- Validar en dispositivo real el origen `server.hostname=CloudFront`, login/venta/offline/sync y corte debug→release. Activar `CAPACITOR_HTTP=true` si el WebView intercepta `/api/*`.
+- Confirmar checklist funcional post-apply de `docs/runbook-verificacion-fase6.md`.
