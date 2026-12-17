@@ -21,7 +21,7 @@ npm --prefix backend run build:lambda
 
 Resultados esperados al cierre de la fase:
 
-- `npm run verify`: verde; Jest **51 suites / 383 tests**, Angular AOT producción OK.
+- `npm run verify`: verde; Jest **52 suites / 385 tests** (incluye `lambda.spec.ts` del hotfix Node 24), Angular AOT producción OK.
 - Karma: **105/105 SUCCESS** (incluye `sync.service.spec.ts`: sincronización offline, conflicto 409 y descarte; `auth.service.spec.ts` cubre login offline con expiración).
 - Playwright: **11 passed** (auth/roles/logout, catálogo/carrito/checkout/pedido, POS completo, fiados, admin CRUD + imagen, cancelación de venta).
 - `npm audit --omit=dev --audit-level=high`: 0 high/critical en dependencias de producción.
@@ -78,9 +78,19 @@ Verificación: `git ls-files | Select-String "database/|backend/migrations|backe
 - `.github/dependabot.yml`: npm raíz agrupado (Angular/Capacitor/Firebase), npm backend, GitHub Actions y Terraform.
 - CI ejecuta auditoría de producción (frontend) y auditoría high+ (backend). El árbol completo de desarrollo Angular 20 conserva avisos high en herramientas de build (`http-proxy-middleware`, `tar`, etc.) que requieren Angular 22; quedan cubiertos por Dependabot y la modernización de Fase 8.
 
-## 6. Pendientes operativos (heredados + fase)
+## 6. Estado operativo post-apply (2026-12-17)
 
-- Aplicar Terraform en ventana con `ops_profile="free"` (SNS/Budget/alarmas siguen definidos y pendientes; `basic` solo si el dueño lo decide), compilar Lambda, desplegar frontend/APK y avisar re-login general por rotación de JWT/HASHIDS.
-- Configurar secretos de GitHub Actions (`AWS_ACCESS_KEY_ID/SECRET`, `TF_VAR_*`) para que el job Terraform ejecute `plan` además de `fmt/validate`; aplicar branch protection con token admin.
-- Validar en dispositivo real el origen `server.hostname=CloudFront`, login/venta/offline/sync y corte debug→release. Activar `CAPACITOR_HTTP=true` si el WebView intercepta `/api/*`.
+Realizado en ventana coordinada:
+
+- `terraform apply` con `ops_profile="free"` (4 altas, 11 cambios, 0 destroys). Backups previos en `backups/evidence/_pre_apply_backup.log`.
+- Hotfix PR #43: handler Lambda async de dos argumentos compatible con Node.js 24 (`/api/health` volvió a 200), `dotenv` en modo silencioso para logs JSON y `minimum_protocol_version = "TLSv1"` en CloudFront (con certificado por defecto AWS ignora `TLSv1.2_2021`; para TLS 1.2+ se requiere dominio propio + ACM). `terraform plan` posterior: **No changes**.
+- Lambda recompilada y desplegada (`version=1.0.0+82cdfd4`), frontend Angular/OTA sincronizado e invalidado, APK release **v1.1.0 (build 2)** firmado y publicado en `/downloads/tienda-donapaty.apk` (copia versionada en `downloads/releases/tienda-donapaty-1.1.0-2.apk`, respaldo local en `backups/releases/`).
+- Validaciones ejecutadas: `/api/health`, 404 JSON, SPA `/cajero`, headers/CSP/HSTS, cache index Miss / bundle Hit, CORS exacto, OAC uploads 200, comprobantes y S3 directo 403, DynamoDB PITR + deletion protection, API Gateway throttling 25/50, Lambda `nodejs24.x`/logs JSON/retención 14 días, login inválido 401 contra DynamoDB real.
+
+Pendientes:
+
+- Validar en dispositivo real el origen `server.hostname=CloudFront`, login/venta/offline/sync y corte debug→release (no había dispositivo ADB conectado al cierre). Activar `CAPACITOR_HTTP=true` si el WebView intercepta `/api/*`.
+- Avisar re-login general por la rotación de `JWT_SECRET`/`HASHIDS_SALT`.
+- SNS/alarmas/AWS Budget siguen sin crearse (`ops_profile="free"`); activar `basic` solo si el dueño lo decide, con permisos/credenciales adecuados y confirmación del correo.
+- Configurar secretos de GitHub Actions (`AWS_ACCESS_KEY_ID/SECRET`, `TF_VAR_*`) para que el job Terraform ejecute `plan` (hoy no hay secretos configurados) y aplicar branch protection con token admin.
 - Confirmar checklist funcional post-apply de `docs/runbook-verificacion-fase6.md`.

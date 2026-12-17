@@ -1,6 +1,6 @@
 # Runbook — Verificación Fase 6 (Terraform remoto, `/api` same-origin y ops $0)
 
-> Estado de implementación: rama `feat/fase6-terraform-cloudfront-api-ops`. **No se ha ejecutado `terraform apply` ni deploy.** El state migró al backend remoto.
+> Estado de implementación: rama `feat/fase6-terraform-cloudfront-api-ops` (PR #39). **Aplicado y desplegado en producción el 2026-12-17** con `ops_profile="free"` (4 altas, 11 cambios, 0 destroys); ver hotfix PR #43 (`fix/node24-lambda-cloudfront-tls`) y nota operativa en `docs/runbook-verificacion-fase7.md`. `terraform plan` posterior: sin cambios. El state está en el backend remoto.
 
 ## 1. Verificación local (sin AWS)
 
@@ -108,7 +108,7 @@ Cambios esperados: API Gateway/stage (CORS prod + throttling 25/50), CloudFront 
 - Respaldos Fase 0 verificados; `terraform.tfvars` con secretos rotados; `npm --prefix backend run build:lambda` actualizado.
 - Aplicar en ventana coordinada con deploy de backend/frontend/APK: la rotación de `JWT_SECRET`/`HASHIDS_SALT` invalida sesiones y el frontend nuevo usa `/api` vía CloudFront.
 
-## 4. Validaciones funcionales post-apply (pendientes)
+## 4. Validaciones funcionales post-apply (realizadas 2026-12-17)
 
 ```powershell
 $CF = "https://d1a6rub2w65qdc.cloudfront.net"
@@ -132,6 +132,14 @@ curl.exe -I "$CF/comprobantes/<key-existente>"   # debe fallar (403/404)
 # S3 directo debe negar acceso público
 curl.exe -I "https://tienda-donapaty-uploads.s3.us-east-1.amazonaws.com/uploads/productos/<key-existente>"
 ```
+
+Resultados verificados el 2026-12-17:
+
+- `GET /api/health` → **200** `{"status":"ok","version":"1.0.0+82cdfd4"}` con `X-Request-Id`; `GET /api/ruta-inexistente` → 404 JSON; `GET /cajero` e `/index.html` → 200 HTML con headers de seguridad y `X-Cache: Miss` (CachingDisabled); `main.<hash>.js` → `Hit` tras la primera petición.
+- `OPTIONS` CORS desde el origen CloudFront → 204 con `Access-Control-Allow-Origin` exacto; origen ajeno sin allow-origin y rechazado.
+- Uploads públicos vía CloudFront OAC → 200; `/comprobantes/...` → 403; S3 directo → 403. Lifecycle `noncurrent_version_expiration` 30 días, CORS solo origen CloudFront, versioning y BPA total activos.
+- API Gateway stage `$default`: throttling 25/50 y CORS solo CloudFront; DynamoDB PITR `ENABLED` y deletion protection `true`; Lambda `nodejs24.x`, log group retención 14 días y logs JSON de una línea; frontend Angular/OTA desplegado y APK release v1.1.0 (build 2) firmado y publicado.
+- **Pendiente:** validación en dispositivo real (sin dispositivo ADB conectado al cierre), aviso de re-login general, SNS/Budget solo con `ops_profile="basic"`, y configuración de secretos AWS/branch protection en GitHub.
 
 Comprobaciones AWS:
 
