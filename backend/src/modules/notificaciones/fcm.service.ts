@@ -166,8 +166,8 @@ export class FcmService implements IFcmService {
           logInfo('fcm_token_obsoleto_eliminado');
           await this.fcmRepo.eliminarTokenInvalido(token);
         } else {
-          const mensaje = err instanceof Error ? err.message : String(detalle.message || err);
-          logWarn('fcm_envio_error', { codigo: typeof errCode === 'string' ? errCode : undefined, mensaje });
+          // No registrar el mensaje crudo de FCM: podría incluir el token del dispositivo.
+          logWarn('fcm_envio_error', { codigo: typeof errCode === 'string' ? errCode : 'desconocido' });
         }
       }
     });
