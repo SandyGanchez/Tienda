@@ -1,3 +1,7 @@
+locals {
+  ops_alerts_enabled = var.ops_profile == "basic"
+}
+
 resource "aws_cloudwatch_log_group" "lambda_api" {
   name              = "/aws/lambda/${var.app_name}-api-${var.environment}"
   retention_in_days = var.lambda_log_retention_days
@@ -14,10 +18,10 @@ resource "aws_cloudwatch_log_group" "lambda_api" {
 
 data "aws_caller_identity" "current" {}
 
-# SNS, alarmas y presupuesto quedan definidos pero pendientes de activación.
-# Con enable_ops_alerts=false (default) no se crean en AWS ni bloquean el apply.
+# SNS, alarmas y presupuesto quedan definidos para el perfil basic.
+# Con ops_profile="free" (default) no se crean en AWS ni bloquean el apply.
 resource "aws_sns_topic" "alerts" {
-  count = var.enable_ops_alerts ? 1 : 0
+  count = local.ops_alerts_enabled ? 1 : 0
   name  = "${var.app_name}-alerts-${var.environment}"
 
   tags = {
@@ -27,7 +31,7 @@ resource "aws_sns_topic" "alerts" {
 }
 
 resource "aws_sns_topic_policy" "alerts" {
-  count = var.enable_ops_alerts ? 1 : 0
+  count = local.ops_alerts_enabled ? 1 : 0
   arn   = aws_sns_topic.alerts[0].arn
 
   policy = jsonencode({
@@ -55,14 +59,14 @@ resource "aws_sns_topic_policy" "alerts" {
 }
 
 resource "aws_sns_topic_subscription" "alerts_email" {
-  count     = var.enable_ops_alerts ? 1 : 0
+  count     = local.ops_alerts_enabled ? 1 : 0
   topic_arn = aws_sns_topic.alerts[0].arn
   protocol  = "email"
   endpoint  = var.alert_email
 }
 
 resource "aws_cloudwatch_metric_alarm" "lambda_errors" {
-  count               = var.enable_ops_alerts ? 1 : 0
+  count               = local.ops_alerts_enabled ? 1 : 0
   alarm_name          = "${var.app_name}-${var.environment}-lambda-errors"
   alarm_description   = "Errores en la Lambda del backend de la tienda"
   namespace           = "AWS/Lambda"
@@ -82,7 +86,7 @@ resource "aws_cloudwatch_metric_alarm" "lambda_errors" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "lambda_throttles" {
-  count               = var.enable_ops_alerts ? 1 : 0
+  count               = local.ops_alerts_enabled ? 1 : 0
   alarm_name          = "${var.app_name}-${var.environment}-lambda-throttles"
   alarm_description   = "Throttles en la Lambda del backend de la tienda"
   namespace           = "AWS/Lambda"
@@ -102,7 +106,7 @@ resource "aws_cloudwatch_metric_alarm" "lambda_throttles" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "api_5xx" {
-  count             = var.enable_ops_alerts ? 1 : 0
+  count             = local.ops_alerts_enabled ? 1 : 0
   alarm_name        = "${var.app_name}-${var.environment}-api-5xx"
   alarm_description = "Errores 5xx en el HTTP API (CloudFront /api)"
   namespace         = "AWS/ApiGateway"
@@ -125,7 +129,7 @@ resource "aws_cloudwatch_metric_alarm" "api_5xx" {
 }
 
 resource "aws_budgets_budget" "monthly" {
-  count        = var.enable_ops_alerts ? 1 : 0
+  count        = local.ops_alerts_enabled ? 1 : 0
   name         = "${var.app_name}-monthly-${var.environment}"
   budget_type  = "COST"
   limit_amount = tostring(var.monthly_budget_limit_usd)

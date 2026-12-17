@@ -170,7 +170,7 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-apk.ps1 -Profile terra-p
    cd backend
    npm run build:lambda
    ```
-2. Aplicar la infraestructura con Terraform (backend remoto S3 + lock DynamoDB; empaqueta automáticamente `dist/index.js` en `lambda.zip`):
+2. Aplicar la infraestructura con Terraform (backend remoto S3 + lock DynamoDB; perfil default `ops_profile="free"` sin SNS/alarmas/Budget; `ops_profile="basic"` los activa; empaqueta automáticamente `dist/index.js` en `lambda.zip`):
    ```powershell
    $env:AWS_PROFILE = "terra-profile"
    cd ../terraform
