@@ -316,7 +316,10 @@ resource "aws_cloudfront_distribution" "frontend" {
 
   viewer_certificate {
     cloudfront_default_certificate = true
-    minimum_protocol_version       = "TLSv1.2_2021"
+    # Con el certificado por defecto (*.cloudfront.net) AWS fuerza TLSv1 y
+    # ignora cualquier otro valor. Para TLSv1.2+ en el edge se requiere
+    # dominio propio + certificado ACM.
+    minimum_protocol_version = "TLSv1"
   }
 
   lifecycle {

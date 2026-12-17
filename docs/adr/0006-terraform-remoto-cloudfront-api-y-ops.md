@@ -18,7 +18,9 @@
 CloudFront depende de API Gateway (origen `/api`), API Gateway/Lambda/CSP dependen del dominio CloudFront. Terraform no puede resolver ese ciclo. Se usa `var.frontend_domain_name` (default estable `d1a6rub2w65qdc.cloudfront.net`, validado sin esquema) en CORS de API Gateway, variables de entorno de Lambda, CORS de S3 y CSP. La distribución no se recrea (`prevent_destroy`); si algún día se reemplazara, actualizar la variable.
 
 ### 3. CloudFront y buckets $0
-- Distribución existente (sin dominio propio, ACM/Route53 ni WAF): TLS mínimo `TLSv1.2_2021`; origen API Gateway con TLS 1.2 y `Managed-AllViewerExceptHostHeader`; behavior `/api/*` con `CachingDisabled`; behaviors `/uploads/productos/*` y `/uploads/tienda/*` con OAC y `CachingOptimized`.
+- Distribución existente (sin dominio propio, ACM/Route53 ni WAF): certificado por defecto de CloudFront (AWS fuerza TLSv1; TLSv1.2+ requiere dominio propio + ACM), origen API Gateway con TLS 1.2 y `Managed-AllViewerExceptHostHeader`; behavior `/api/*` con `CachingDisabled`; behaviors `/uploads/productos/*` y `/uploads/tienda/*` con OAC y `CachingOptimized`.
+
+> **Nota post-apply Fase 7 (2026-12-17):** con `cloudfront_default_certificate = true` CloudFront ignora `TLSv1.2_2021` y mantiene `TLSv1`; el Terraform se alineó a `TLSv1` para evitar drift. Endurecer a TLSv1.2+ queda condicionado a configurar dominio propio + certificado ACM.
 - Se eliminó `custom_error_response` global (convertía 403/404 de API en `index.html` 200). El fallback SPA se hace con una CloudFront Function `viewer-request` asociada **solo** al behavior default S3 (rutas sin extensión → `/index.html`); `/api/*` no usa función.
 - Caché: `/index.html`, `/version.json`, `/updates/version.json` y `/firebase-messaging-sw.js` con `CachingDisabled`; `/*.js`, `/*.css`, `/*.woff2` y `/downloads/*` con `CachingOptimized`; default del frontend sin caché.
 - Response Headers Policy con CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `X-XSS-Protection` y `Permissions-Policy`.
