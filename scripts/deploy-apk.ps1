@@ -1,7 +1,7 @@
 # scripts/deploy-apk.ps1
 # Compila, firma, verifica y publica el APK RELEASE (nunca debug) en S3 + CloudFront.
 param (
-    [string]$Profile = "terra-profile",
+    [string]$Profile = "",
     [string]$Region = "us-east-1",
     [switch]$SkipBuild,
     [switch]$VerifyOnly
@@ -9,11 +9,23 @@ param (
 
 $ErrorActionPreference = "Stop"
 
+if (-not [string]::IsNullOrWhiteSpace($Profile)) {
+    $env:AWS_PROFILE = $Profile
+}
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $AndroidDir = Join-Path $RepoRoot "android"
 $ApkPath = Join-Path $RepoRoot "android\app\build\outputs\apk\release\app-release.apk"
 $VersionPropertiesPath = Join-Path $AndroidDir "version.properties"
-$TerraformStatePath = Join-Path $RepoRoot "terraform\terraform.tfstate"
+$TerraformDir = Join-Path $RepoRoot "terraform"
+
+function Get-TerraformOutput([string]$Name) {
+    $Value = & terraform "-chdir=$TerraformDir" output -raw $Name
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($Value -join ""))) {
+        throw "No se pudo resolver el output de Terraform '$Name'. Ejecuta 'terraform init' con el backend remoto y verifica credenciales AWS."
+    }
+    return (($Value -join "").Trim())
+}
 
 Write-Host "========================================="
 Write-Host "APK RELEASE: build, firma, hardening y publicacion"
@@ -164,16 +176,9 @@ if ($VerifyOnly) {
     exit 0
 }
 
-if (-not (Test-Path $TerraformStatePath)) {
-    throw "No se encontro terraform\terraform.tfstate; no se pueden resolver bucket/distribucion."
-}
-$State = Get-Content $TerraformStatePath -Raw | ConvertFrom-Json
-$BucketName = $State.outputs.s3_bucket_name.value
-$DistributionId = $State.outputs.cloudfront_distribution_id.value
-$DomainName = $State.outputs.cloudfront_domain_name.value
-if (-not $BucketName -or -not $DistributionId -or -not $DomainName) {
-    throw "Faltan outputs de Terraform (s3_bucket_name, cloudfront_distribution_id, cloudfront_domain_name)."
-}
+$BucketName = Get-TerraformOutput "s3_bucket_name"
+$DistributionId = Get-TerraformOutput "cloudfront_distribution_id"
+$DomainName = Get-TerraformOutput "cloudfront_domain_name"
 $DomainLimpio = ($DomainName -replace '^https?://', '').Trim().TrimEnd('/')
 
 $S3Destination = "s3://$BucketName/downloads/tienda-donapaty.apk"
@@ -186,13 +191,13 @@ Copy-Item -Path $ApkPath -Destination $BackupPath -Force
 $FileInfo = Get-Item $ApkPath
 $SizeMb = [math]::Round($FileInfo.Length / 1MB, 2)
 Write-Host "`nSubiendo APK ($SizeMb MB, v$VersionName build $VersionCode)..."
-& aws s3 cp $ApkPath $S3Destination --content-type "application/vnd.android.package-archive" --cache-control "no-cache" --profile $Profile --region $Region
+& aws s3 cp $ApkPath $S3Destination --content-type "application/vnd.android.package-archive" --cache-control "no-cache" --region $Region
 if ($LASTEXITCODE -ne 0) { throw "Fallo la subida del APK a S3." }
-& aws s3 cp $ApkPath "s3://$BucketName/$VersionedKey" --content-type "application/vnd.android.package-archive" --cache-control "public, max-age=31536000, immutable" --profile $Profile --region $Region
+& aws s3 cp $ApkPath "s3://$BucketName/$VersionedKey" --content-type "application/vnd.android.package-archive" --cache-control "public, max-age=31536000, immutable" --region $Region
 if ($LASTEXITCODE -ne 0) { throw "Fallo la subida del APK versionado a S3." }
 
 Write-Host "`nInvalidando cache de CloudFront para /downloads/*..."
-& aws cloudfront create-invalidation --distribution-id $DistributionId --paths "/downloads/*" --profile $Profile
+& aws cloudfront create-invalidation --distribution-id $DistributionId --paths "/downloads/*"
 if ($LASTEXITCODE -ne 0) { throw "Fallo la invalidacion de CloudFront." }
 
 $PublicUrl = "https://$DomainLimpio/downloads/tienda-donapaty.apk"

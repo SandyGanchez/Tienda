@@ -1,6 +1,7 @@
 import { env } from '../../config/env';
 import { getMessaging } from '../../config/firebase';
 import { FcmRepository } from '../../db/repositories/fcm.repository';
+import { logInfo, logWarn } from '../../utils/logger';
 
 export interface PushNotificationPayload {
   titulo: string;
@@ -35,7 +36,7 @@ export class FcmService implements IFcmService {
     try {
       await this.fcmRepo.guardarToken(data);
     } catch (err) {
-      console.warn('[FCM] Error guardando token:', err);
+      logWarn('fcm_guardar_token_error', { error: err });
     }
   }
 
@@ -44,7 +45,7 @@ export class FcmService implements IFcmService {
     try {
       await this.fcmRepo.eliminarToken(usuarioId, tipoUsuario, token);
     } catch (err) {
-      console.warn('[FCM] Error eliminando token:', err);
+      logWarn('fcm_eliminar_token_error', { error: err });
     }
   }
 
@@ -62,7 +63,7 @@ export class FcmService implements IFcmService {
         payload,
       );
     } catch (err) {
-      console.warn(`[FCM] No se pudieron enviar notificaciones al cliente ${idCliente}:`, err);
+      logWarn('fcm_enviar_cliente_error', { idCliente, error: err });
       return { exitosos: 0, fallidos: 0 };
     }
   }
@@ -78,7 +79,7 @@ export class FcmService implements IFcmService {
         payload,
       );
     } catch (err) {
-      console.warn('[FCM] No se pudieron enviar notificaciones a empleados:', err);
+      logWarn('fcm_enviar_empleados_error', { error: err });
       return { exitosos: 0, fallidos: 0 };
     }
   }
@@ -93,7 +94,7 @@ export class FcmService implements IFcmService {
 
     const messaging = getMessaging();
     if (!messaging) {
-      console.warn('[FCM] Firebase messaging no está inicializado. Omitiendo envío de push.');
+      logWarn('fcm_messaging_no_inicializado');
       return { exitosos: 0, fallidos: tokens.length };
     }
 
@@ -162,11 +163,11 @@ export class FcmService implements IFcmService {
           errCode === 'messaging/registration-token-not-registered' ||
           errCode === 'messaging/invalid-registration-token'
         ) {
-          console.log(`[FCM] Token obsoleto detectado, eliminando: ${token}`);
+          logInfo('fcm_token_obsoleto_eliminado');
           await this.fcmRepo.eliminarTokenInvalido(token);
         } else {
           const mensaje = err instanceof Error ? err.message : String(detalle.message || err);
-          console.warn(`[FCM] Error enviando notificación al token ${token}:`, mensaje);
+          logWarn('fcm_envio_error', { codigo: typeof errCode === 'string' ? errCode : undefined, mensaje });
         }
       }
     });

@@ -5,3 +5,8 @@ jwt_secret           = "CAMBIAR"
 hashids_salt         = "CAMBIAR"
 google_client_id     = "CAMBIAR.apps.googleusercontent.com"
 google_client_secret = "CAMBIAR"
+# Email del dueño para alertas SNS/Budget (confirmar suscripción tras el apply)
+alert_email          = "tu-correo@ejemplo.com"
+# Opcional: límite mensual USD del presupuesto gratuito y retención de logs
+# monthly_budget_limit_usd = 5
+# lambda_log_retention_days = 14

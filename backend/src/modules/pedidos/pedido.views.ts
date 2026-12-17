@@ -5,6 +5,7 @@ import { storageService, IStorageService } from '../../services/storage.service'
 import { configuracionRepository, IConfiguracionRepository } from '../../db/repositories/configuracion.repository';
 import { authRepository, IAuthRepository } from '../../db/repositories/auth.repository';
 import { idSucursalSesion, SUCURSAL_POR_DEFECTO } from '../../config/sucursal';
+import { logError } from '../../utils/logger';
 import type { PedidoClienteEntity } from './pedido.types';
 
 export interface ConfiguracionTransferenciaView {
@@ -104,7 +105,7 @@ export class PedidoViewService implements IPedidoViews {
         );
       }
     } catch (err) {
-      console.error('Error al generar presigned download para comprobante:', err);
+      logError('pedido_presigned_download_error', { error: err });
     }
     return null;
   }
@@ -121,7 +122,7 @@ export class PedidoViewService implements IPedidoViews {
         instrucciones: conf.instrucciones || null,
       };
     } catch (err) {
-      console.error('Error al obtener configuracion de transferencia para pedido:', err);
+      logError('pedido_configuracion_transferencia_error', { error: err });
       return null;
     }
   }
@@ -191,7 +192,7 @@ export class PedidoViewService implements IPedidoViews {
         };
       }
     } catch (err) {
-      console.error('Error al obtener cliente para pedido admin:', err);
+      logError('pedido_cliente_admin_error', { error: err });
     }
 
     let empleadoRevisa: string | null = null;
@@ -202,7 +203,7 @@ export class PedidoViewService implements IPedidoViews {
           empleadoRevisa = [emp.nombreEmp, emp.apellidoPatEmp, emp.apellidoMatEmp].filter(Boolean).join(' ');
         }
       } catch (err) {
-        console.error('Error al obtener empleado revisa para pedido admin:', err);
+        logError('pedido_empleado_revisa_error', { error: err });
       }
     }
 

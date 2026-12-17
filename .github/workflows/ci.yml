@@ -103,6 +103,58 @@ jobs:
       - name: Tests unitarios (Karma headless)
         run: npm run test:frontend:ci
 
+  terraform:
+    name: Terraform · fmt + validate + plan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: us-east-1
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_jwt_secret: ${{ secrets.TF_VAR_JWT_SECRET }}
+      TF_VAR_google_client_id: ${{ secrets.TF_VAR_GOOGLE_CLIENT_ID }}
+      TF_VAR_google_client_secret: ${{ secrets.TF_VAR_GOOGLE_CLIENT_SECRET }}
+      TF_VAR_hashids_salt: ${{ secrets.TF_VAR_HASHIDS_SALT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.8"
+          terraform_wrapper: false
+
+      - name: Formato
+        run: terraform fmt -check -recursive
+
+      - name: Init + validate
+        run: |
+          if [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$TF_VAR_jwt_secret" ] && [ -n "$TF_VAR_google_client_id" ] && [ -n "$TF_VAR_google_client_secret" ] && [ -n "$TF_VAR_hashids_salt" ]; then
+            terraform init -input=false -lockfile=readonly
+          else
+            terraform init -backend=false -input=false -lockfile=readonly
+          fi
+          terraform validate
+
+      - uses: actions/setup-node@v4
+        if: ${{ env.AWS_ACCESS_KEY_ID != '' && env.TF_VAR_jwt_secret != '' && env.TF_VAR_google_client_id != '' && env.TF_VAR_google_client_secret != '' && env.TF_VAR_hashids_salt != '' }}
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Preparar bundle Lambda para el plan
+        if: ${{ env.AWS_ACCESS_KEY_ID != '' && env.TF_VAR_jwt_secret != '' && env.TF_VAR_google_client_id != '' && env.TF_VAR_google_client_secret != '' && env.TF_VAR_hashids_salt != '' }}
+        run: |
+          npm ci --prefix ../backend --no-audit --no-fund
+          npm --prefix ../backend run build:lambda
+
+      - name: Plan (remoto, solo lectura)
+        if: ${{ env.AWS_ACCESS_KEY_ID != '' && env.TF_VAR_jwt_secret != '' && env.TF_VAR_google_client_id != '' && env.TF_VAR_google_client_secret != '' && env.TF_VAR_hashids_salt != '' }}
+        run: terraform plan -input=false -no-color -lock-timeout=60s
+
   secret-scan:
     name: Escaneo de secretos (gitleaks)
     runs-on: ubuntu-latest

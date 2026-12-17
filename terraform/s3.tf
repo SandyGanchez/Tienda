@@ -1,6 +1,20 @@
 resource "aws_s3_bucket" "frontend" {
   bucket        = var.bucket_name
   force_destroy = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "frontend" {
+  bucket = aws_s3_bucket.frontend.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
 }
 
 resource "aws_s3_bucket_ownership_controls" "frontend" {
@@ -20,11 +34,13 @@ resource "aws_s3_bucket_public_access_block" "frontend" {
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_versioning" "frontend" {
-  bucket = aws_s3_bucket.frontend.id
+# El bucket de frontend no usa versionado (build reproducible). Se deja de
+# gestionar el antiguo recurso Suspended sin destruir nada en AWS.
+removed {
+  from = aws_s3_bucket_versioning.frontend
 
-  versioning_configuration {
-    status = "Suspended"
+  lifecycle {
+    destroy = false
   }
 }
 
@@ -65,9 +81,40 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "uploads" {
   }
 }
 
+resource "aws_s3_bucket_versioning" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  rule {
+    id     = "expirar-versiones-anteriores-30d"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.uploads]
+}
+
 locals {
-  uploads_allowed_origins = [
-    "https://${aws_cloudfront_distribution.frontend.domain_name}",
+  uploads_allowed_origins = var.environment == "production" ? [
+    "https://${var.frontend_domain_name}",
+    ] : [
+    "https://${var.frontend_domain_name}",
     "https://localhost",
     "capacitor://localhost",
     "http://localhost:4200",

@@ -4,12 +4,6 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "aws_profile" {
-  description = "Perfil de AWS CLI a utilizar"
-  type        = string
-  default     = "terra-profile"
-}
-
 variable "bucket_name" {
   description = "Nombre del bucket S3 para alojar el frontend estático"
   type        = string
@@ -93,5 +87,71 @@ variable "default_sucursal_id" {
   validation {
     condition     = can(regex("^[0-9]+$", tostring(var.default_sucursal_id))) && var.default_sucursal_id >= 1
     error_message = "default_sucursal_id debe ser un entero positivo."
+  }
+}
+
+variable "frontend_domain_name" {
+  description = "Dominio CloudFront exacto del frontend (sin esquema) para allowlist CORS/CSP; la distribución existente no se recrea (prevent_destroy)"
+  type        = string
+  default     = "d1a6rub2w65qdc.cloudfront.net"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]*[a-z0-9]$", var.frontend_domain_name)) && !startswith(var.frontend_domain_name, "http")
+    error_message = "frontend_domain_name debe ser un dominio sin esquema ni ruta."
+  }
+}
+
+variable "alert_email" {
+  description = "Correo del dueño para la suscripción SNS de alarmas y alertas de presupuesto"
+  type        = string
+  default     = "admin@tienda.com"
+
+  validation {
+    condition     = can(regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$", var.alert_email))
+    error_message = "alert_email debe ser un correo electrónico válido."
+  }
+}
+
+variable "monthly_budget_limit_usd" {
+  description = "Límite mensual (USD) del presupuesto AWS Budget (gratis; solo alertas)"
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.monthly_budget_limit_usd > 0 && var.monthly_budget_limit_usd <= 100
+    error_message = "monthly_budget_limit_usd debe estar entre 0 y 100 USD."
+  }
+}
+
+variable "lambda_log_retention_days" {
+  description = "Retención en días del log group de la Lambda (mantener corta para free tier)"
+  type        = number
+  default     = 14
+
+  validation {
+    condition     = contains([1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365], var.lambda_log_retention_days)
+    error_message = "lambda_log_retention_days debe ser un valor de retención válido de CloudWatch Logs."
+  }
+}
+
+variable "api_throttling_rate_limit" {
+  description = "Límite sostenido (requests/s) del stage HTTP API de API Gateway (sin WAF)"
+  type        = number
+  default     = 25
+
+  validation {
+    condition     = var.api_throttling_rate_limit >= 1
+    error_message = "api_throttling_rate_limit debe ser mayor o igual a 1."
+  }
+}
+
+variable "api_throttling_burst_limit" {
+  description = "Ráfaga máxima de requests del stage HTTP API de API Gateway (sin WAF)"
+  type        = number
+  default     = 50
+
+  validation {
+    condition     = var.api_throttling_burst_limit >= 1
+    error_message = "api_throttling_burst_limit debe ser mayor o igual a 1."
   }
 }

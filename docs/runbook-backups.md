@@ -10,7 +10,7 @@
 
 - **DynamoDB:** backup on-demand nativo (restauración rápida) + **export portable a S3** (`DYNAMODB_JSON`) restaurable a cualquier tabla/cuenta DynamoDB externa con `backend/scripts/restore-dynamodb-export.js`.
 - **S3 uploads:** copia 1:1 server-side de `tienda-donapaty-uploads` (`productos/`, `tienda/`, `comprobantes/`) a `s3://tienda-donapaty-backups-293626296338/uploads/<timestamp>/` con manifiesto y verificación SHA-256 por muestreo. Nunca se usa `--delete` sobre el origen.
-- **Configuración/secretos locales:** `backend/.env`, `terraform/terraform.tfvars`, `terraform/terraform.tfstate(.backup)` y `backend/src/config/fcm-credentials.json` se suben cifrados en reposo (SSE-S3 AES256) bajo `config/<timestamp>/`, con manifiesto de hashes (no se imprimen contenidos).
+- **Configuración/secretos locales:** `backend/.env`, `terraform/terraform.tfvars`, `terraform/terraform.tfstate.backup` y `backend/src/config/fcm-credentials.json` se suben cifrados en reposo (SSE-S3 AES256) bajo `config/<timestamp>/`, con manifiesto de hashes (no se imprimen contenidos). Los archivos locales vacíos (p. ej. `terraform/terraform.tfstate` tras migrar al state remoto) se omiten; el state remoto vive en `s3://tienda-donapaty-tfstate-293626296338` con SSE-S3, BPA, TLS obligatorio y **versionado activo** (protege el historial).
 - **Bucket de frontend:** **excluido** del respaldo y sin versionado (decisión del dueño: es un build reproducible).
 
 ## Seguridad y coste del bucket de backups
@@ -55,6 +55,21 @@ El orquestador ejecuta en orden y **aborta si cualquiera falla**:
    - Sube los archivos de configuración/secretos y registra hashes.
 
 > Los comandos individuales aceptan `--timestamp YYYYMMDD-HHMMSS` (UTC) para compartir el mismo timestamp entre respaldos.
+
+## Programación portable $0 (sin AWS Backup de pago)
+
+El respaldo portable se puede programar localmente con el Programador de tareas de Windows apuntando a `scripts/backup-all.ps1`, o en cron usando `backend/scripts/backup-dynamodb.js --export-only` (solo export portable `DYNAMODB_JSON` a S3, sin backup on-demand nativo) + uploads/config. Ejemplo de tarea diaria 02:00 UTC con perfil `terra-profile`:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$PWD\scripts\backup-all.ps1`" -Profile terra-profile -Region us-east-1"
+$trigger = New-ScheduledTaskTrigger -Daily -At 2:00AM
+Register-ScheduledTask -TaskName "Tienda-Donapaty-Backup-Diario" -Action $action -Trigger $trigger -Description "Export portable DynamoDB + uploads S3 (sin AWS Backup)"
+```
+
+- La tarea usa las credenciales AWS del usuario/perfil del host; no guardes secretos en el script.
+- En Linux/macOS con cron (export portable `$0` sin backup on-demand): `0 2 * * * cd /ruta/Tienda && AWS_PROFILE=terra-profile node backend/scripts/backup-dynamodb.js --profile terra-profile --region us-east-1 --export-only && AWS_PROFILE=terra-profile node backend/scripts/backup-s3-uploads.js --profile terra-profile --region us-east-1 && node backend/scripts/backup-config.js --profile terra-profile --region us-east-1`.
+- PITR de DynamoDB (35 días) se mantiene habilitado; el export `DYNAMODB_JSON` a S3 es el respaldo portable. No se usa AWS Backup (servicio de pago) ni se versiona el bucket de frontend.
+- Tras aplicar Fase 6, ejecutar un respaldo manual adicional y verificar que el manifiesto quede en `s3://tienda-donapaty-backups-293626296338/manifests/`.
 
 ## Procedimiento: restauración portable (DynamoDB externa y misma cuenta)
 
@@ -132,5 +147,5 @@ RTO/RPO observados en el drill: RPO = punto del export (PITR 35 días disponible
 
 - Los respaldos locales antiguos en `backups/dynamodb/` y `backups/s3-uploads/` (PII y hashes) siguen en disco sin cifrar; **no se tocaron** durante la Fase 0. Se recomienda eliminarlos o cifrarlos con contraseña en gestor de contraseñas. `backups/` está en `.gitignore`.
 - El backup de `config/` contiene secretos (`.env`, `tfvars`, `tfstate`, credenciales FCM): bucket privado y expiración a 90 días.
-- **Recordatorio Fase 4:** rotar manualmente `JWT_SECRET` y `HASHIDS_SALT` (hoy activos desde los defaults de `terraform/variables.tf` en el repo) y mover credenciales FCM a SSM SecureString.
-- PITR de DynamoDB permanece habilitado (35 días).
+- **Recordatorio Fase 4/6:** rotar manualmente `JWT_SECRET` y `HASHIDS_SALT` (hoy activos desde los defaults de `terraform/variables.tf` en el repo) y aplicar el plan de Fase 6; FCM sigue local por decisión del dueño (sin SSM por ahora). El state de Terraform es remoto y versionado (S3) con lock DynamoDB; ver `docs/adr/0006-terraform-remoto-cloudfront-api-y-ops.md`.
+- PITR de DynamoDB permanece habilitado (35 días) y `deletion_protection_enabled = true` en Terraform (pendiente de aplicar).

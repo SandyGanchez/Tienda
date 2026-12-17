@@ -19,8 +19,8 @@ output "frontend_url" {
 }
 
 output "deploy_command_hint" {
-  description = "Comando sugerido para sincronizar el build de Angular a S3 e invalidar cache"
-  value       = "aws s3 sync ../www/ s3://${aws_s3_bucket.frontend.id} --profile ${var.aws_profile} --delete && aws cloudfront create-invalidation --distribution-id ${aws_cloudfront_distribution.frontend.id} --paths '/*' --profile ${var.aws_profile}"
+  description = "Comando sugerido para sincronizar el build de Angular a S3 e invalidar cache (usa AWS_PROFILE del entorno)"
+  value       = "aws s3 sync ../www/ s3://${aws_s3_bucket.frontend.id} --delete && aws cloudfront create-invalidation --distribution-id ${aws_cloudfront_distribution.frontend.id} --paths '/*'"
 }
 
 output "dynamodb_table_name" {
@@ -46,5 +46,20 @@ output "uploads_bucket_name" {
 output "uploads_cdn_url" {
   description = "URL base de CloudFront para archivos publicos de uploads (/uploads/productos, /uploads/tienda)"
   value       = "https://${aws_cloudfront_distribution.frontend.domain_name}"
+}
+
+output "api_same_origin_url" {
+  description = "URL de la API vía CloudFront same-origin (/api/*)"
+  value       = "https://${aws_cloudfront_distribution.frontend.domain_name}/api"
+}
+
+output "alerts_topic_arn" {
+  description = "ARN del topic SNS de alarmas operativas"
+  value       = aws_sns_topic.alerts.arn
+}
+
+output "csp_policy" {
+  description = "Content-Security-Policy aplicada por la distribución CloudFront"
+  value       = local.content_security_policy
 }
 

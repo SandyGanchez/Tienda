@@ -78,6 +78,11 @@ async function main() {
       continue;
     }
     const data = fs.readFileSync(absPath);
+    if (data.length === 0) {
+      console.warn(`[backup-config] Omitido (archivo vacío; state remoto gestionado en S3): ${relPath}`);
+      entries.push({ path: relPath, skipped: true, reason: 'empty_file' });
+      continue;
+    }
     const sha256 = crypto.createHash('sha256').update(data).digest('hex');
     const key = `config/${timestamp}/${relPath.replace(/\\/g, '/')}`;
     await s3.send(

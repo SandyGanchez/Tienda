@@ -1,6 +1,17 @@
+import { Capacitor } from '@capacitor/core';
+
+/**
+ * En producción:
+ * - Web: base relativa `/api` en el mismo origen de CloudFront (sin CORS).
+ * - Capacitor: URL absoluta a CloudFront `/api` (mismo destino, WebView origin
+ *   configurado con el dominio CloudFront en capacitor.config.ts).
+ * En desarrollo se mantiene el backend local de la red.
+ */
+const API_BASE_URL = Capacitor.isNativePlatform() ? 'https://d1a6rub2w65qdc.cloudfront.net/api' : '/api';
+
 export const environment = {
   production: true,
-  API_BASE_URL: 'https://wfmysh2uh4.execute-api.us-east-1.amazonaws.com',
+  API_BASE_URL,
   CLOUDFRONT_URL: 'https://d1a6rub2w65qdc.cloudfront.net',
   DEFAULT_SUCURSAL_ID: 1,
   UPLOADS_CDN_URL: 'https://d1a6rub2w65qdc.cloudfront.net',

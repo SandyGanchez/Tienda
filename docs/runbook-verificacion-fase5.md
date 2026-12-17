@@ -4,7 +4,7 @@
 
 - Node 24+ (probado con Node 26.8.1 local y CI Node 24).
 - Docker disponible para la integración DynamoDB Local.
-- Para Terraform: CLI `terraform` y perfil `terra-profile` (solo si se revisa plan; **no aplicar en Fase 5**).
+- Para Terraform: CLI `terraform` y perfil `terra-profile` (solo si se revisa plan; **no aplicar en Fase 5**). Desde Fase 6 el state es remoto: ver `docs/runbook-verificacion-fase6.md`.
 
 ## 1. Verificación completa local
 

@@ -12,9 +12,9 @@ Este documento reúne las directrices técnicas, arquitectura de infraestructura
 
 * **Frontend**: Angular 20, Ionic Framework 8, Capacitor 8, TailwindCSS, SCSS.
 * **Capacidades Móviles / PWA**: Escaneo de códigos de barra/QR con MLKit y polyfill Web, almacenamiento local y sincronización offline con SQLite (`@capacitor-community/sqlite` y `jeep-sqlite`), actualizaciones en vivo Over-The-Air (OTA) con Capgo (`@capgo/capacitor-updater`), notificaciones push vía Firebase Cloud Messaging (FCM), inicio de sesión social con Google.
-* **Backend**: Node.js 20.x, TypeScript 5.9, Express 5 empaquetado como AWS Lambda Function vía `@vendia/serverless-express` y compilado de forma ultraligera mediante `esbuild`.
-* **Seguridad y Validación**: Validaciones de esquema con Zod, Hashids para ofuscación de IDs en capas públicas, encriptación de contraseñas con `bcryptjs`, autenticación híbrida (JWT interno + Google OAuth2 Client), rate limiting y Helmet.
-* **Infraestructura como Código (IaC)**: Terraform (proveedor AWS ~> 5.0).
+* **Backend**: Node.js 24.x, TypeScript 5.9, Express 5 empaquetado como AWS Lambda Function vía `@vendia/serverless-express` y compilado de forma ultraligera mediante `esbuild --target=node24`.
+* **Seguridad y Validación**: Validaciones de esquema con Zod, Hashids para ofuscación de IDs en capas públicas, encriptación de contraseñas con `bcryptjs`, autenticación híbrida (JWT interno + Google OAuth2 Client), CORS exacto por entorno, CSP/headers de seguridad en CloudFront, rate limiting y Helmet.
+* **Infraestructura como Código (IaC)**: Terraform (proveedor AWS ~> 6.0) con backend remoto S3 cifrado + lock DynamoDB y CI `fmt`/`validate`/`plan`.
 
 ---
 
@@ -30,52 +30,56 @@ flowchart TD
     end
 
     subgraph Edge["Capa de Borde (Edge & CDN)"]
-        CF["Amazon CloudFront (HTTPS CDN)\nPriceClass_100\nOAC habilitado"]
+        CF["Amazon CloudFront (HTTPS CDN)\nPriceClass_100\nTLS 1.2 + CSP/headers\nOAC + /api/* same-origin"]
     end
 
     subgraph Storage["Almacenamiento Estático (S3)"]
-        S3Front["Bucket S3 Frontend\n(tienda-donapaty-frontend)\nAcceso público bloqueado\nVersionamiento activo"]
-        S3Uploads["Bucket S3 Uploads\n(tienda-donapaty-uploads)\nImágenes y Logos"]
+        S3Front["Bucket S3 Frontend\n(tienda-donapaty-frontend)\nAcceso público bloqueado\nSSE-S3, sin versionado"]
+        S3Uploads["Bucket S3 Uploads\n(tienda-donapaty-uploads)\nImágenes y Logos\nVersionado + lifecycle 30d\nOAC, CORS restringido"]
     end
 
     subgraph Compute["Cómputo Serverless"]
-        APIGW["Amazon API Gateway HTTP API (v2)\nCORS estricto + Proxy $default"]
-        Lambda["AWS Lambda Backend\n(Node.js 20.x | esbuild bundle)\n512 MB RAM | Timeout 29s"]
+        APIGW["Amazon API Gateway HTTP API (v2)\nCORS exacto prod + throttling 25/50"]
+        Lambda["AWS Lambda Backend\n(Node.js 24.x | esbuild bundle)\n512 MB RAM | Timeout 29s\nIAM mínimo"]
     end
 
     subgraph Database["Base de Datos NoSQL"]
-        DDB["Amazon DynamoDB Single Table\nPAY_PER_REQUEST\nPK + SK | GSI1 | GSI2\nPoint-in-Time Recovery"]
+        DDB["Amazon DynamoDB Single Table\nPAY_PER_REQUEST\nPK + SK | GSI1 | GSI2\nPITR + deletion protection"]
     end
 
     Web -->|HTTPS| CF
-    Mobile -->|HTTPS / API Requests| APIGW
+    Mobile -->|HTTPS same-origin /api| CF
     Mobile -->|OTA / Descargas APK| CF
+    CF -->|/api/*| APIGW
     CF -->|Lectura segura via OAC| S3Front
-    CF -->|Redirección 403/404 a /index.html| S3Front
+    CF -->|OAC /uploads/productos y /uploads/tienda| S3Uploads
+    CF -->|SPA fallback Function solo S3 default| S3Front
     APIGW -->|Proxy HTTP| Lambda
-    Lambda -->|Query / Get / TransactWrite| DDB
+    Lambda -->|Query / Get / TransactWrite / BatchGet| DDB
     Lambda -->|Presigned URLs / Uploads| S3Uploads
 ```
 
 ### Componentes de Infraestructura
 
 1. **Amazon CloudFront Distribution**:
-   * **Seguridad**: Fuerza tráfico seguro mediante `redirect-to-https` y Origin Access Control (OAC) exclusivo para que nadie acceda al bucket S3 de forma directa.
-   * **Soporte SPA Routing**: Manejo de errores HTTP 403 y 404 mapeados a `/index.html` con código de respuesta HTTP 200 y TTL 0, garantizando que el router HTML5 de Angular funcione en rutas profundas (`/cajero`, `/mis-pedidos`, etc.) sin errores 404 del servidor web.
+   * **Seguridad**: Fuerza HTTPS (`redirect-to-https`), TLS mínimo `TLSv1.2_2021`, OAC exclusivo para S3 y Response Headers Policy con CSP, HSTS, `nosniff`, `Referrer-Policy`, `X-Frame-Options` y `Permissions-Policy`.
+   * **API same-origin**: behavior `/api/*` hacia API Gateway HTTP API (sin caché, `Managed-AllViewerExceptHostHeader`) para que web y Capacitor usen `https://<cloudfront>/api`; Express normaliza el prefijo `/api`.
+   * **Soporte SPA Routing**: CloudFront Function `viewer-request` solo en el behavior S3 default reescribe rutas sin extensión a `/index.html`; no se usa `custom_error_response` global para no alterar 403/404 de la API.
+   * **Caché**: `index.html`, `version.json`, `updates/version.json` y service worker sin caché; bundles JS/CSS, fuentes woff2 con hash, uploads y `/downloads/*` con caché optimizada.
    * **Distribución OTA y APKs**: Sirve los bundles de actualización en vivo (`/updates/*`) y los binarios de la aplicación Android (`/downloads/tienda-donapaty.apk`).
 
 2. **Amazon API Gateway (HTTP API v2)**:
    * Enrutamiento `$default` de baja latencia integrado con AWS Lambda.
-   * Configuración de CORS permitiendo orígenes legítimos: el dominio público de CloudFront y los entornos de desarrollo local (`localhost:8100`, `localhost:8101`, `localhost:4200`).
+   * CORS exacto en producción (solo el dominio CloudFront configurado, sin localhost); en dev conserva localhost. Throttling nativo del stage: 25 req/s sostenido y 50 de ráfaga (configurable, sin WAF).
 
 3. **AWS Lambda**:
-   * Runtime: `nodejs20.x`.
-   * Bundle: Código único generado por `esbuild src/lambda.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js`, empaquetado en `lambda.zip`.
-   * Roles IAM con principio de menor privilegio (`logs:*`, `dynamodb:*` acotado a la tabla y sus índices, y `s3:*` acotado al bucket de uploads).
+   * Runtime: `nodejs24.x`.
+   * Bundle: Código único generado por `esbuild src/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.js`, empaquetado en `lambda.zip`.
+   * IAM de mínimo privilegio: DynamoDB solo tabla/índices y acciones usadas (sin `Scan` ni `PartiQL`), S3 solo prefijos `uploads/productos/*`, `uploads/tienda/*` y `comprobantes/*`, logs solo su log group con retención corta. Logs JSON estructurados y request id.
 
 4. **Amazon S3**:
-   * Bucket de Frontend: Bloqueo total de acceso público (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`), propiedad forzada del bucket (`BucketOwnerEnforced`) y versionamiento habilitado.
-   * Bucket de Multimedia / Uploads: Almacenamiento de fotos de productos, comprobantes y logos.
+   * Bucket de Frontend: Bloqueo total de acceso público (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`), propiedad forzada (`BucketOwnerEnforced`), SSE-S3 y **sin versionado** (build reproducible).
+   * Bucket de Multimedia / Uploads: privado con BPA, SSE-S3, versionado activado con expiración de versiones anteriores a 30 días, CORS restringido a orígenes propios y acceso público vía CloudFront OAC; comprobantes solo por URL prefirmada.
 
 ---
 
@@ -134,7 +138,7 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-frontend.ps1 -Profile te
 ```
 
 **Flujo de ejecución:**
-1. Lee dinámicamente el estado de Terraform (`terraform/terraform.tfstate`) para obtener el nombre del bucket S3 de destino y el ID de distribución de CloudFront.
+1. Resuelve dinámicamente con `terraform output` sobre el state remoto el nombre del bucket S3 de destino, el ID de distribución de CloudFront y el dominio (sin leer `terraform.tfstate` local; exportar `AWS_PROFILE` o usar `-Profile`).
 2. Compila el frontend Angular para producción (`npm run build`).
 3. **Genera paquete OTA (Live Update)**: Comprime los archivos de `www/` en un archivo `bundle-<YYYYMMDD.HHmm>.zip` y genera el manifiesto `version.json` en `www/updates/`. La app móvil descarga automáticamente esta versión en caliente sin obligar al usuario a reinstalar el APK.
 4. **Sincronización a S3**: Ejecuta `aws s3 sync www/ s3://<bucket> --delete --exclude "downloads/*"`.
@@ -166,9 +170,12 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-apk.ps1 -Profile terra-p
    cd backend
    npm run build:lambda
    ```
-2. Aplicar la infraestructura con Terraform (empaqueta automáticamente `dist/index.js` en `lambda.zip`):
+2. Aplicar la infraestructura con Terraform (backend remoto S3 + lock DynamoDB; empaqueta automáticamente `dist/index.js` en `lambda.zip`):
    ```powershell
+   $env:AWS_PROFILE = "terra-profile"
    cd ../terraform
+   terraform init
+   terraform plan
    terraform apply
    ```
 

@@ -199,6 +199,43 @@ describe('App End-to-End Integration Tests', () => {
     });
   });
 
+  describe('API same-origin prefijo /api y hardening HTTP', () => {
+    it('responde /api/health igual que /health y agrega X-Request-Id', async () => {
+      const directa = await request(app).get('/health');
+      expect(directa.status).toBe(200);
+      expect(directa.body.status).toBe('ok');
+
+      const conPrefijo = await request(app).get('/api/health').set('X-Request-Id', 'req-12345678');
+      expect(conPrefijo.status).toBe(200);
+      expect(conPrefijo.body.status).toBe('ok');
+      expect(conPrefijo.headers['x-request-id']).toBe('req-12345678');
+
+      const invalido = await request(app).get('/api/health').set('X-Request-Id', 'corto');
+      expect(invalido.status).toBe(200);
+      expect(invalido.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it('CORS acepta el origen exacto configurado y rechaza wildcard CloudFront', async () => {
+      const permitido = await request(app).get('/health').set('Origin', 'https://test.example.com');
+      expect(permitido.headers['access-control-allow-origin']).toBe('https://test.example.com');
+
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const rechazado = await request(app).get('/health').set('Origin', 'https://evil.cloudfront.net');
+      expect(rechazado.status).toBe(500);
+      expect(rechazado.headers['access-control-allow-origin']).toBeUndefined();
+      error.mockRestore();
+    });
+
+    it('rechaza cuerpos JSON mayores a 256kb con 413', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ usuario: 'demo', contrasena: 'x'.repeat(300 * 1024) });
+      expect(res.status).toBe(413);
+      error.mockRestore();
+    });
+  });
+
   describe('Control de Acceso y Errores 404', () => {
     it('GET /productos debe rechazar sin token con 401', async () => {
       const res = await request(app).get('/productos');

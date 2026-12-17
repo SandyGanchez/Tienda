@@ -1,31 +1,36 @@
 # scripts/deploy-frontend.ps1
 param (
-    [string]$Profile = "terra-profile",
+    [string]$Profile = "",
     [string]$Region = "us-east-1"
 )
 
 $ErrorActionPreference = "Stop"
 
+if (-not [string]::IsNullOrWhiteSpace($Profile)) {
+    $env:AWS_PROFILE = $Profile
+}
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$TerraformState = Join-Path $RepoRoot "terraform\terraform.tfstate"
+$TerraformDir = Join-Path $RepoRoot "terraform"
 $BucketName = ""
 $DistributionId = ""
 $DomainName = ""
+
+function Get-TerraformOutput([string]$Name) {
+    $Value = & terraform "-chdir=$TerraformDir" output -raw $Name
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($Value -join ""))) {
+        throw "No se pudo resolver el output de Terraform '$Name'. Ejecuta 'terraform init' con el backend remoto y verifica credenciales AWS."
+    }
+    return (($Value -join "").Trim())
+}
 
 Write-Host "========================================="
 Write-Host "Despliegue de Frontend (S3 + CloudFront)"
 Write-Host "========================================="
 
-if (-not (Test-Path $TerraformState)) {
-    throw "No se encontro terraform\terraform.tfstate; no se pueden resolver bucket/distribucion."
-}
-$State = Get-Content $TerraformState -Raw | ConvertFrom-Json
-if ($State.outputs.s3_bucket_name.value) { $BucketName = $State.outputs.s3_bucket_name.value }
-if ($State.outputs.cloudfront_distribution_id.value) { $DistributionId = $State.outputs.cloudfront_distribution_id.value }
-if ($State.outputs.cloudfront_domain_name.value) { $DomainName = $State.outputs.cloudfront_domain_name.value }
-if (-not $BucketName -or -not $DistributionId -or -not $DomainName) {
-    throw "Faltan outputs de Terraform (s3_bucket_name, cloudfront_distribution_id, cloudfront_domain_name)."
-}
+$BucketName = Get-TerraformOutput "s3_bucket_name"
+$DistributionId = Get-TerraformOutput "cloudfront_distribution_id"
+$DomainName = Get-TerraformOutput "cloudfront_domain_name"
 
 $DomainLimpio = $DomainName.Trim().TrimEnd('/')
 if ($DomainLimpio -match '^https?://') {
@@ -72,14 +77,14 @@ try {
     }
 
     Write-Host "`nSincronizando carpeta www/ con S3..."
-    aws s3 sync www/ "s3://$BucketName" --profile $Profile --region $Region --delete --exclude "downloads/*"
+    aws s3 sync www/ "s3://$BucketName" --region $Region --delete --exclude "downloads/*"
     if ($LASTEXITCODE -ne 0) {
         throw "Fallo la sincronizacion a S3."
     }
     Write-Host "Archivos sincronizados en S3 con exito."
 
     Write-Host "`nInvalidando cache de CloudFront (/*)..."
-    aws cloudfront create-invalidation --distribution-id $DistributionId --paths "/*" --profile $Profile
+    aws cloudfront create-invalidation --distribution-id $DistributionId --paths "/*"
     if ($LASTEXITCODE -ne 0) {
         throw "Fallo la invalidacion de CloudFront."
     }

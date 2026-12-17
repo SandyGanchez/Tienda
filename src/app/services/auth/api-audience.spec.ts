@@ -30,4 +30,17 @@ describe('resolverAudienciaApi', () => {
     expect(resolverAudienciaApi(`${baseConRuta}/auth/cliente/me`, baseConRuta)).toBe('cliente');
     expect(resolverAudienciaApi(`${baseConRuta}/ventas`, baseConRuta)).toBe('empleado');
   });
+
+  it('soporta base relativa /api del same-origin de CloudFront', () => {
+    const baseRelativa = '/api';
+    expect(resolverAudienciaApi('/api/auth/login', baseRelativa)).toBe('publico');
+    expect(resolverAudienciaApi('/api/auth/google/cliente', baseRelativa)).toBe('publico');
+    expect(resolverAudienciaApi('/api/public/productos', baseRelativa)).toBe('publico');
+    expect(resolverAudienciaApi('/api/auth/me', baseRelativa)).toBe('empleado');
+    expect(resolverAudienciaApi('/api/ventas?fecha=1', baseRelativa)).toBe('empleado');
+    expect(resolverAudienciaApi('/api/cliente/pedidos', baseRelativa)).toBe('cliente');
+    expect(resolverAudienciaApi('/api/notificaciones/token', baseRelativa)).toBe('notificaciones');
+    expect(resolverAudienciaApi('/api/health', baseRelativa)).toBe('publico');
+    expect(resolverAudienciaApi('/otro-origen/auth/me', baseRelativa)).toBe('empleado');
+  });
 });

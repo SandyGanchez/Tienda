@@ -67,6 +67,25 @@ describe('cargarEnv (fail-fast)', () => {
     expect(() => cargarEnv({ ...ENV_VALIDO, PORT: '99999' })).toThrow('PORT');
   });
 
+  it('rechaza CLIENT_URL de desarrollo, wildcard o HTTP en producción', () => {
+    for (const clientUrl of [
+      'http://localhost:4200',
+      'https://localhost',
+      'http://127.0.0.1:4200',
+      'http://192.168.1.4:4200',
+      'https://*.cloudfront.net',
+      'http://tienda.example.com',
+      'https://user:pass@tienda.example.com',
+      'https://tienda.example.com/ruta',
+    ]) {
+      expect(() => cargarEnv({ ...ENV_VALIDO, NODE_ENV: 'production', CLIENT_URL: clientUrl })).toThrow('CLIENT_URL');
+    }
+    expect(
+      cargarEnv({ ...ENV_VALIDO, NODE_ENV: 'production', CLIENT_URL: 'https://d1a6rub2w65qdc.cloudfront.net' })
+        .CLIENT_URL,
+    ).toBe('https://d1a6rub2w65qdc.cloudfront.net');
+  });
+
   it('valida DEFAULT_SUCURSAL_ID como entero positivo', () => {
     expect(cargarEnv({ ...ENV_VALIDO, DEFAULT_SUCURSAL_ID: '2' }).DEFAULT_SUCURSAL_ID).toBe(2);
     expect(() => cargarEnv({ ...ENV_VALIDO, DEFAULT_SUCURSAL_ID: '0' })).toThrow('DEFAULT_SUCURSAL_ID');
