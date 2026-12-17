@@ -1,7 +1,7 @@
 # ADR 0007 — Fase 7: E2E, contratos, logs sin secretos, limpieza y auditoría
 
 - **Fecha:** 2026-12-17
-- **Estado:** Implementado en `feat/fase7-e2e-observabilidad-limpieza`; pendiente validación operativa final de Fase 6 y dispositivo real.
+- **Estado:** Mergeado en PR #42 y desplegado el 2026-12-17 junto con el hotfix PR #43 (Lambda async Node 24 + TLS CloudFront); pendiente validación en dispositivo real y activación opcional de `ops_profile="basic"`.
 
 ## Contexto
 
