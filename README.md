@@ -62,7 +62,7 @@ flowchart TD
 ### Componentes de Infraestructura
 
 1. **Amazon CloudFront Distribution**:
-   * **Seguridad**: Fuerza HTTPS (`redirect-to-https`), TLS mínimo `TLSv1.2_2021`, OAC exclusivo para S3 y Response Headers Policy con CSP, HSTS, `nosniff`, `Referrer-Policy`, `X-Frame-Options` y `Permissions-Policy`.
+   * **Seguridad**: Fuerza HTTPS (`redirect-to-https`), certificado por defecto de CloudFront (AWS fuerza TLSv1 mientras no haya dominio propio + certificado ACM; TLSv1.2+ pendiente de dominio), OAC exclusivo para S3 y Response Headers Policy con CSP, HSTS, `nosniff`, `Referrer-Policy`, `X-Frame-Options` y `Permissions-Policy`.
    * **API same-origin**: behavior `/api/*` hacia API Gateway HTTP API (sin caché, `Managed-AllViewerExceptHostHeader`) para que web y Capacitor usen `https://<cloudfront>/api`; Express normaliza el prefijo `/api`.
    * **Soporte SPA Routing**: CloudFront Function `viewer-request` solo en el behavior S3 default reescribe rutas sin extensión a `/index.html`; no se usa `custom_error_response` global para no alterar 403/404 de la API.
    * **Caché**: `index.html`, `version.json`, `updates/version.json` y service worker sin caché; bundles JS/CSS, fuentes woff2 con hash, uploads y `/downloads/*` con caché optimizada.

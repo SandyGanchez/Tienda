@@ -2,7 +2,7 @@ import path from 'path';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 
-dotenv.config({ path: path.join(__dirname, '../../.env') });
+dotenv.config({ path: path.join(__dirname, '../../.env'), quiet: true });
 
 // Huellas SHA-256 de los valores por defecto antiguos que estuvieron activos en el repo.
 const HUELLA_ANTIGUA_JWT = '47712ae45cc12333bc2f7fc37442fc95e42bde1056b8ff0060429662f71810a1';

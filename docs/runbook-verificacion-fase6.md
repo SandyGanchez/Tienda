@@ -135,7 +135,7 @@ curl.exe -I "https://tienda-donapaty-uploads.s3.us-east-1.amazonaws.com/uploads/
 
 Comprobaciones AWS:
 
-- Distribution: `minimum_protocol_version = TLSv1.2_2021`, behavior `/api/*` → API Gateway con `Managed-AllViewerExceptHostHeader`, behaviors de uploads con OAC, response headers policy aplicada; `/api/*` no tiene función asociada.
+- Distribution: `minimum_protocol_version = TLSv1` con `cloudfront_default_certificate = true` (AWS fuerza TLSv1; TLSv1.2+ requiere dominio propio + certificado ACM), behavior `/api/*` → API Gateway con `Managed-AllViewerExceptHostHeader`, behaviors de uploads con OAC, response headers policy aplicada; `/api/*` no tiene función asociada.
 - Repetir `curl -I` en `/index.html` y `/version.json` dos veces: `X-Cache: Miss from cloudfront` (CachingDisabled). Para `main.<hash>.js` y `*.woff2`: `X-Cache: Hit from cloudfront` tras la primera petición.
 - API Gateway stage `$default`: throttling 25/50 y CORS prod sin localhost; probar preflight permitido desde el dominio CloudFront y rechazo de otro origen.
 - Lambda `tienda-donapaty-api-production`: runtime `nodejs24.x`; IAM inline solo con acciones prefijadas (sin `Scan`/`PartiQL`); log group con retención 14 días y logs JSON con `request_id`.
