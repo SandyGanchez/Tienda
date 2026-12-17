@@ -52,6 +52,12 @@ resource "aws_dynamodb_table" "tienda" {
     enabled = true
   }
 
+  deletion_protection_enabled = true
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
   tags = {
     Name        = "${var.app_name}-dynamodb-${var.environment}"
     Environment = var.environment

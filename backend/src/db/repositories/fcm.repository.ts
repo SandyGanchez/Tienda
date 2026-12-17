@@ -2,6 +2,7 @@ import { DeleteCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { Keys } from '../dynamo.keys';
 import { queryAllDynamo } from '../base.repository';
+import { logWarn } from '../../utils/logger';
 
 export interface FcmTokenEntity {
   PK: string;
@@ -101,7 +102,7 @@ export class FcmRepository implements IFcmRepository {
         );
       }
     } catch (e: unknown) {
-      console.warn(`[FCM] No se pudo eliminar token inválido ${token}:`, e);
+      logWarn('fcm_eliminar_token_invalido_error', { error: e });
     }
   }
 

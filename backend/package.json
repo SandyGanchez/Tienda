@@ -7,7 +7,7 @@
     "dev": "ts-node src/server.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "build:lambda": "esbuild src/lambda.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js",
+    "build:lambda": "esbuild src/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.js",
     "start": "node dist/server.js",
     "test": "jest --runInBand",
     "test:integration": "jest --config jest.integration.config.js --runInBand",

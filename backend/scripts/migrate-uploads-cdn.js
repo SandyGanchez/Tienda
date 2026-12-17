@@ -17,6 +17,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { S3Client, ListObjectsV2Command, CopyObjectCommand } = require('@aws-sdk/client-s3');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient, ScanCommand } = require('@aws-sdk/lib-dynamodb');
@@ -39,11 +40,16 @@ function parseArgs(argv) {
   return args;
 }
 
-function readTfOutput(name) {
+function readTfOutput(name, profile) {
   try {
-    const statePath = path.join(__dirname, '..', '..', 'terraform', 'terraform.tfstate');
-    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    return state.outputs?.[name]?.value || null;
+    const terraformDir = path.join(__dirname, '..', '..', 'terraform');
+    const output = execFileSync('terraform', ['-chdir=' + terraformDir, 'output', '-raw', name], {
+      encoding: 'utf8',
+      env: { ...process.env, ...(profile ? { AWS_PROFILE: profile } : {}) },
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 30000,
+    });
+    return output.trim() || null;
   } catch {
     return null;
   }
@@ -147,9 +153,9 @@ async function verificarDynamoDb(ddb, table, objetosEnBucket) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const region = args.region || 'us-east-1';
-  const profile = args.profile || 'terra-profile';
-  const bucket = args.bucket || readTfOutput('uploads_bucket_name') || 'tienda-donapaty-uploads';
-  const table = args.table || readTfOutput('dynamodb_table_name') || 'tienda-donapaty-table-production';
+  const profile = args.profile || process.env.AWS_PROFILE || 'terra-profile';
+  const bucket = args.bucket || readTfOutput('uploads_bucket_name', profile) || 'tienda-donapaty-uploads';
+  const table = args.table || readTfOutput('dynamodb_table_name', profile) || 'tienda-donapaty-table-production';
   const dryRun = Boolean(args['dry-run']);
 
   const credentials = fromIni({ profile });

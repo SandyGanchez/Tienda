@@ -1,5 +1,6 @@
 import { pedidoRepository, IPedidoRepository } from '../../../db/repositories/pedido.repository';
 import { SUCURSAL_POR_DEFECTO } from '../../../config/sucursal';
+import { logError } from '../../../utils/logger';
 
 export interface ResultadoLimpiezaPedidos {
   candidatos: number;
@@ -40,12 +41,12 @@ export class LiberarPedidosExpiradosUseCase {
           }
         } catch (err) {
           resultado.errores += 1;
-          console.error(`Error al expirar pedido automático ${candidato.idPedido}:`, err);
+          logError('pedido_expiracion_automatica_error', { idPedido: candidato.idPedido, error: err });
         }
       }
     } catch (err) {
       resultado.errores += 1;
-      console.error('Error al liberar pedidos expirados:', err);
+      logError('pedidos_expirados_limpieza_error', { error: err });
     }
 
     return resultado;

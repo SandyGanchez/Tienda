@@ -12,6 +12,7 @@ export function resolverAudienciaApi(url: string, apiBaseUrl: string): Audiencia
   if (!esApiLocal) return 'externo';
 
   let path = url;
+  const baseLimpia = apiBaseUrl.replace(/\/+$/, '');
   if (esUrlAbsoluta) {
     try {
       const base = new URL(apiBaseUrl);
@@ -31,6 +32,11 @@ export function resolverAudienciaApi(url: string, apiBaseUrl: string): Audiencia
     } catch {
       return 'externo';
     }
+  } else if (
+    baseLimpia.startsWith('/') &&
+    (url === baseLimpia || url.startsWith(`${baseLimpia}/`) || url.startsWith(`${baseLimpia}?`))
+  ) {
+    path = url.slice(baseLimpia.length) || '/';
   }
 
   const pathLimpio = path.split('?')[0].split('#')[0];

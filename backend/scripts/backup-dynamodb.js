@@ -8,6 +8,10 @@
  * Uso:
  *   node backend/scripts/backup-dynamodb.js --profile terra-profile --region us-east-1 \
  *     --table tienda-donapaty-table-production --backup-bucket tienda-donapaty-backups-293626296338
+ *
+ * Para export portable programado sin backup on-demand nativo (solo export a S3):
+ *   node backend/scripts/backup-dynamodb.js --profile terra-profile --region us-east-1 \
+ *     --table tienda-donapaty-table-production --backup-bucket tienda-donapaty-backups-293626296338 --export-only
  */
 'use strict';
 
@@ -100,6 +104,7 @@ async function main() {
   const tableName = args.table || 'tienda-donapaty-table-production';
   const backupBucket = args['backup-bucket'] || 'tienda-donapaty-backups-293626296338';
   const timestamp = args.timestamp || utcTimestamp();
+  const exportOnly = args['export-only'] === true;
 
   const credentials = profile ? fromIni({ profile }) : undefined;
   const ddb = new DynamoDBClient({ region, ...(credentials ? { credentials } : {}) });
@@ -121,13 +126,20 @@ async function main() {
   }
   console.log('[backup-dynamodb] PITR habilitado.');
 
-  // 1) On-demand backup nativo
-  const backupName = args['backup-name'] || `pre-hardening-${timestamp}`;
-  console.log(`[backup-dynamodb] Creando backup on-demand: ${backupName}`);
-  const createBackupRes = await ddb.send(new CreateBackupCommand({ TableName: tableName, BackupName: backupName }));
-  const backupArn = createBackupRes.BackupDetails?.BackupArn;
-  if (!backupArn) throw new Error('CreateBackup no devolvió BackupArn');
-  const backupDetails = await waitForBackup(ddb, backupArn);
+  // 1) On-demand backup nativo (opcional; omitir con --export-only para export programado)
+  let backupDetails = null;
+  let backupName = null;
+  let backupArn = null;
+  if (!exportOnly) {
+    backupName = args['backup-name'] || `pre-hardening-${timestamp}`;
+    console.log(`[backup-dynamodb] Creando backup on-demand: ${backupName}`);
+    const createBackupRes = await ddb.send(new CreateBackupCommand({ TableName: tableName, BackupName: backupName }));
+    backupArn = createBackupRes.BackupDetails?.BackupArn;
+    if (!backupArn) throw new Error('CreateBackup no devolvió BackupArn');
+    backupDetails = await waitForBackup(ddb, backupArn);
+  } else {
+    console.log('[backup-dynamodb] Modo --export-only: se omite backup on-demand nativo.');
+  }
 
   // 2) Export portable a S3 (DynamoDB JSON)
   const exportPrefix = `dynamodb-exports/${timestamp}/`;
@@ -154,14 +166,16 @@ async function main() {
     tableItemCountAtStart: table.ItemCount,
     tableSizeBytesAtStart: table.TableSizeBytes,
     pitrStatus,
-    onDemandBackup: {
-      backupName,
-      backupArn,
-      backupStatus: backupDetails.BackupStatus,
-      backupCreationDateTime:
-        backupDetails.BackupCreationDateTime?.toISOString?.() || backupDetails.BackupCreationDateTime,
-      backupSizeBytes: backupDetails.BackupSizeBytes,
-    },
+    onDemandBackup: exportOnly
+      ? { skipped: true, reason: 'export_only' }
+      : {
+          backupName,
+          backupArn,
+          backupStatus: backupDetails.BackupStatus,
+          backupCreationDateTime:
+            backupDetails.BackupCreationDateTime?.toISOString?.() || backupDetails.BackupCreationDateTime,
+          backupSizeBytes: backupDetails.BackupSizeBytes,
+        },
     export: {
       exportArn,
       exportStatus: exportDesc.ExportStatus,

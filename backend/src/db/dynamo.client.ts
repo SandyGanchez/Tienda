@@ -12,9 +12,9 @@ const getCredentials = () => {
       secretAccessKey: env.DYNAMODB_SECRET_ACCESS_KEY,
     };
   }
-  if (!process.env.AWS_LAMBDA_FUNCTION_NAME && env.NODE_ENV !== 'production') {
+  if (!process.env.AWS_LAMBDA_FUNCTION_NAME && env.NODE_ENV !== 'production' && env.AWS_PROFILE) {
     try {
-      return fromIni({ profile: env.AWS_PROFILE || 'terra-profile' });
+      return fromIni({ profile: env.AWS_PROFILE });
     } catch {
       return undefined;
     }

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { env } from '../config/env';
 import { AppError } from '../errors/app-error';
+import { logError } from '../utils/logger';
 
 function esRegistro(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null;
@@ -29,7 +30,14 @@ export function errorServidor(
   error: unknown,
   mensajeFallback = 'Ocurrió un error interno en el servidor',
 ): Response {
-  console.error('Error Servidor:', error);
+  const statusInicial =
+    esRegistro(error) && typeof error.status === 'number' && Number.isInteger(error.status) ? error.status : 500;
+  logError('error_servidor', {
+    requestId: res.locals?.requestId,
+    errorName: nombreDeError(error),
+    errorMessage: mensajeDeError(error),
+    status: statusInicial,
+  });
 
   if (error instanceof ZodError) {
     const detalles = error.issues.map((issue) => ({

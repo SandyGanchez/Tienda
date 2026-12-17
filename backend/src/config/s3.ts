@@ -10,6 +10,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from './env';
 import { errorFuncional } from '../utils/formatters';
+import { logError } from '../utils/logger';
 
 const isLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.AWS_EXECUTION_ENV);
 
@@ -364,7 +365,7 @@ export async function eliminarObjetoS3(rutaOKey?: string | null): Promise<void> 
   try {
     await s3Client.send(new DeleteObjectCommand({ Bucket: s3Bucket, Key: key }));
   } catch (err: unknown) {
-    const mensaje = err instanceof Error ? err.message : err;
-    console.error('Error al eliminar objeto de S3:', mensaje);
+    const mensaje = err instanceof Error ? err.message : String(err);
+    logError('s3_eliminar_objeto_error', { mensaje });
   }
 }

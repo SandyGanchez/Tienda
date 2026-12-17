@@ -1,25 +1,36 @@
+locals {
+  cors_allow_origins = var.environment == "production" ? [
+    "https://${var.frontend_domain_name}",
+    ] : [
+    "https://${var.frontend_domain_name}",
+    "https://localhost",
+    "http://localhost",
+    "http://localhost:8100",
+    "http://localhost:8101",
+    "http://localhost:4200",
+  ]
+}
+
 resource "aws_apigatewayv2_api" "http_api" {
   name          = "${var.app_name}-http-api-${var.environment}"
   protocol_type = "HTTP"
 
   cors_configuration {
     allow_credentials = true
-    allow_headers     = ["*"]
-    allow_methods     = ["GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD", "PATCH"]
-    allow_origins = [
-      "https://${aws_cloudfront_distribution.frontend.domain_name}",
-      "https://localhost",
-      "http://localhost",
-      "http://localhost:8100",
-      "http://localhost:8101",
-      "http://localhost:4200"
-    ]
-    max_age = 300
+    allow_headers     = ["Authorization", "Content-Type", "Accept"]
+    allow_methods     = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+    allow_origins     = local.cors_allow_origins
+    expose_headers    = ["X-Request-Id"]
+    max_age           = 300
   }
 
   tags = {
     Name        = "${var.app_name}-http-api-${var.environment}"
     Environment = var.environment
+  }
+
+  lifecycle {
+    prevent_destroy = true
   }
 }
 
@@ -27,6 +38,11 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.http_api.id
   name        = "$default"
   auto_deploy = true
+
+  default_route_settings {
+    throttling_burst_limit = var.api_throttling_burst_limit
+    throttling_rate_limit  = var.api_throttling_rate_limit
+  }
 
   tags = {
     Name        = "${var.app_name}-stage-default-${var.environment}"

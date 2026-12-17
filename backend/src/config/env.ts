@@ -93,6 +93,27 @@ export function cargarEnv(source: NodeJS.ProcessEnv = process.env): EnvConfig {
       if (!['http:', 'https:'].includes(parsed.protocol)) {
         throw new Error('protocolo inválido');
       }
+      if (nodeEnv === 'production') {
+        const host = parsed.hostname.toLowerCase();
+        const esHostDesarrollo =
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          host === '::1' ||
+          host === '[::1]' ||
+          /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host);
+        if (
+          parsed.protocol !== 'https:' ||
+          esHostDesarrollo ||
+          host.includes('*') ||
+          parsed.username ||
+          parsed.password ||
+          parsed.pathname !== '/' ||
+          parsed.search ||
+          parsed.hash
+        ) {
+          throw new Error('origen de producción inválido');
+        }
+      }
     } catch {
       throw new Error(`CLIENT_URL contiene una URL inválida: ${limpio}`);
     }
