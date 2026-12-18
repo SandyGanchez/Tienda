@@ -2,11 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, NgZone } from '@angular/core';
 import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
-import { PushNotifications, Token, ActionPerformed, PushNotificationSchema } from '@capacitor/push-notifications';
+import { ActionPerformed, PushNotificationSchema, Token } from '@capacitor/push-notifications';
 import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AUTH_SESSION_STORE, CLIENTE_SESSION_STORE } from './tokens';
+import { AUTH_SESSION_STORE, CLIENTE_SESSION_STORE, PUSH_NOTIFICATIONS } from './tokens';
 
 @Injectable({
   providedIn: 'root',
@@ -14,6 +14,7 @@ import { AUTH_SESSION_STORE, CLIENTE_SESSION_STORE } from './tokens';
 export class PushNotificationService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly push = inject(PUSH_NOTIFICATIONS);
   private readonly toast = inject(ToastController);
   private readonly authSession = inject(AUTH_SESSION_STORE);
   private readonly clienteSession = inject(CLIENTE_SESSION_STORE);
@@ -24,6 +25,11 @@ export class PushNotificationService {
     typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null;
   private plataforma: 'ANDROID' | 'WEB' = 'WEB';
   private inicializado = false;
+  private inicializacionEnCurso: Promise<void> | null = null;
+  private inicializacionEnCursoForzada = false;
+  private sincronizacionTokenEnCurso: Promise<boolean> | null = null;
+  private listenersAndroidRegistrados = false;
+  private webListenerRegistrado = false;
   public ultimoError: string | null = null;
   public urlPendiente: string | null = null;
 
@@ -38,13 +44,28 @@ export class PushNotificationService {
   }
 
   async inicializar(forzar = false): Promise<void> {
+    while (this.inicializacionEnCurso) {
+      if (!forzar || this.inicializacionEnCursoForzada) return this.inicializacionEnCurso;
+      // Si había una comprobación pasiva en curso y el usuario pidió activar
+      // notificaciones, esperar a que termine para ejecutar la solicitud real
+      // de permiso en lugar de reutilizar la pasiva.
+      await this.inicializacionEnCurso.catch(() => undefined);
+    }
     if (this.inicializado && !forzar) return;
+    this.inicializacionEnCursoForzada = forzar;
+    this.inicializacionEnCurso = this.ejecutarInicializacion(forzar).finally(() => {
+      this.inicializacionEnCurso = null;
+      this.inicializacionEnCursoForzada = false;
+    });
+    return this.inicializacionEnCurso;
+  }
+
+  private async ejecutarInicializacion(forzar: boolean): Promise<void> {
     this.inicializado = true;
     this.ultimoError = null;
-
     if (Capacitor.isNativePlatform()) {
       this.plataforma = 'ANDROID';
-      await this.inicializarAndroid();
+      await this.inicializarAndroid(forzar);
     } else {
       this.plataforma = 'WEB';
       await this.inicializarWeb(forzar);
@@ -54,21 +75,26 @@ export class PushNotificationService {
   /**
    * Inicialización nativa para Android vía @capacitor/push-notifications
    */
-  private async inicializarAndroid(): Promise<void> {
+  private async inicializarAndroid(forzar: boolean): Promise<void> {
     try {
-      let permStatus = await PushNotifications.checkPermissions();
+      let permStatus = await this.push.checkPermissions();
 
       if (permStatus.receive !== 'granted') {
-        permStatus = await PushNotifications.requestPermissions();
+        if (!forzar) {
+          this.ultimoError = 'Activa las notificaciones desde tu perfil para recibir avisos.';
+          return;
+        }
+        permStatus = await this.push.requestPermissions();
       }
 
       if (permStatus.receive !== 'granted') {
+        this.ultimoError = 'No se otorgó el permiso de notificaciones.';
         console.warn('[FCM-Android] Permisos de notificaciones no otorgados por el usuario.');
         return;
       }
 
       // Crear canal de alta prioridad para pedidos
-      await PushNotifications.createChannel({
+      await this.push.createChannel({
         id: 'pedidos_channel',
         name: 'Pedidos y Comprobantes',
         description: 'Actualizaciones de pedidos, pagos y entregas',
@@ -78,32 +104,35 @@ export class PushNotificationService {
         vibration: true,
       });
 
-      // Escuchar registro exitoso del token
-      await PushNotifications.addListener('registration', (token: Token) => {
-        this.fcmToken = token.value;
-        if (typeof localStorage !== 'undefined') localStorage.setItem(this.TOKEN_STORAGE_KEY, token.value);
-        void this.sincronizarTokenConBackend(token.value, 'ANDROID');
-      });
+      if (!this.listenersAndroidRegistrados) {
+        // Escuchar registro exitoso del token
+        await this.push.addListener('registration', (token: Token) => {
+          this.fcmToken = token.value;
+          if (typeof localStorage !== 'undefined') localStorage.setItem(this.TOKEN_STORAGE_KEY, token.value);
+          void this.sincronizarTokenConBackend(token.value, 'ANDROID').catch(() => undefined);
+        });
 
-      // Escuchar errores de registro
-      await PushNotifications.addListener('registrationError', () => {
-        console.warn('[FCM-Android] Error en registro de push.');
-      });
+        // Escuchar errores de registro
+        await this.push.addListener('registrationError', () => {
+          console.warn('[FCM-Android] Error en registro de push.');
+        });
 
-      // Notificación recibida en primer plano (Foreground)
-      await PushNotifications.addListener('pushNotificationReceived', async (notification: PushNotificationSchema) => {
-        const targetUrl = this.resolverUrlNotificacion(notification.data);
-        await this.mostrarNotificacionEnApp(notification.title || 'DonaPaty', notification.body || '', targetUrl);
-      });
+        // Notificación recibida en primer plano (Foreground)
+        await this.push.addListener('pushNotificationReceived', async (notification: PushNotificationSchema) => {
+          const targetUrl = this.resolverUrlNotificacion(notification.data);
+          await this.mostrarNotificacionEnApp(notification.title || 'DonaPaty', notification.body || '', targetUrl);
+        });
 
-      // Notificación tocada / abierta por el usuario (Background / Closed)
-      await PushNotifications.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
-        const targetUrl = this.resolverUrlNotificacion(notification.notification?.data);
-        this.navegarUrlNotificacion(targetUrl);
-      });
+        // Notificación tocada / abierta por el usuario (Background / Closed)
+        await this.push.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
+          const targetUrl = this.resolverUrlNotificacion(notification.notification?.data);
+          this.navegarUrlNotificacion(targetUrl);
+        });
+        this.listenersAndroidRegistrados = true;
+      }
 
       // Solicitar registro en Firebase
-      await PushNotifications.register();
+      await this.push.register();
     } catch (error) {
       console.warn('[FCM-Android] Error inicializando notificaciones push:', error);
     }
@@ -129,6 +158,10 @@ export class PushNotificationService {
       }
 
       if (permission !== 'granted') {
+        if (!forzar) {
+          this.ultimoError = 'Activa las notificaciones desde tu perfil para recibir avisos.';
+          return;
+        }
         permission = await Notification.requestPermission();
       }
 
@@ -196,14 +229,17 @@ export class PushNotificationService {
         this.ultimoError = 'El navegador no devolvió un token de notificación válido.';
       }
 
-      // Escuchar mensajes en primer plano en la pestaña del navegador
-      onMessage(messaging, (payload) => {
-        const data = payload.data as Record<string, string> | undefined;
-        const title = payload.notification?.title || data?.['title'] || 'DonaPaty';
-        const body = payload.notification?.body || data?.['body'] || '';
-        const targetUrl = this.resolverUrlNotificacion(data || (payload.fcmOptions as any));
-        void this.mostrarNotificacionEnApp(title, body, targetUrl);
-      });
+      // Escuchar mensajes en primer plano en la pestaña del navegador (una sola vez)
+      if (!this.webListenerRegistrado) {
+        onMessage(messaging, (payload) => {
+          const data = payload.data as Record<string, string> | undefined;
+          const title = payload.notification?.title || data?.['title'] || 'DonaPaty';
+          const body = payload.notification?.body || data?.['body'] || '';
+          const targetUrl = this.resolverUrlNotificacion(data || (payload.fcmOptions as any));
+          void this.mostrarNotificacionEnApp(title, body, targetUrl);
+        });
+        this.webListenerRegistrado = true;
+      }
     } catch (error: any) {
       const rawMsg = error?.message || String(error);
       const isBrave =
@@ -300,11 +336,19 @@ export class PushNotificationService {
   /**
    * Envía el token al backend de AWS si el usuario está autenticado
    */
-  async sincronizarTokenConBackend(
+  sincronizarTokenConBackend(
     token = this.fcmToken ||
       (typeof localStorage !== 'undefined' ? localStorage.getItem(this.TOKEN_STORAGE_KEY) : null),
     plataforma = this.plataforma,
   ): Promise<boolean> {
+    if (this.sincronizacionTokenEnCurso) return this.sincronizacionTokenEnCurso;
+    this.sincronizacionTokenEnCurso = this.ejecutarSincronizacionToken(token, plataforma).finally(() => {
+      this.sincronizacionTokenEnCurso = null;
+    });
+    return this.sincronizacionTokenEnCurso;
+  }
+
+  private async ejecutarSincronizacionToken(token: string | null, plataforma: string): Promise<boolean> {
     if (!token) return false;
     this.fcmToken = token;
     if (typeof localStorage !== 'undefined') localStorage.setItem(this.TOKEN_STORAGE_KEY, token);

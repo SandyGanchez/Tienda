@@ -13,6 +13,8 @@ import { CategoriaCatalogService, MarcaCatalogService } from './catalogos.interf
 import { CatalogosService } from './catalogos.service';
 import { CredentialVerifier } from './auth/credential-verifier.interface';
 import { Pbkdf2Sha256CredentialVerifier } from './auth/pbkdf2-credential-verifier';
+import { PushNotifications } from '@capacitor/push-notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
 
 /**
  * =========================================================================
@@ -59,4 +61,14 @@ export const CATALOGOS_SERVICE = new InjectionToken<MarcaCatalogService & Catego
 export const CREDENTIAL_VERIFIER = new InjectionToken<CredentialVerifier>('CREDENTIAL_VERIFIER', {
   providedIn: 'root',
   factory: () => inject(Pbkdf2Sha256CredentialVerifier),
+});
+
+export const PUSH_NOTIFICATIONS = new InjectionToken<typeof PushNotifications>('PUSH_NOTIFICATIONS', {
+  providedIn: 'root',
+  factory: () => PushNotifications,
+});
+
+export const LOCAL_NOTIFICATIONS = new InjectionToken<typeof LocalNotifications>('LOCAL_NOTIFICATIONS', {
+  providedIn: 'root',
+  factory: () => LocalNotifications,
 });

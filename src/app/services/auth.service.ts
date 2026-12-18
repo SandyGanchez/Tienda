@@ -26,6 +26,8 @@ export class AuthService {
   private readonly pushService = inject(PushNotificationService);
   private readonly biometric = inject(BiometricService);
   readonly sesion$ = this.store.sesion$;
+  private loginOnlineEnCurso: Promise<AuthSessionOnline> | null = null;
+  private loginGoogleEnCurso: Promise<AuthSessionOnline> | null = null;
 
   get sesion(): AuthSession | null {
     return this.store.sesion;
@@ -76,7 +78,16 @@ export class AuthService {
     });
   }
 
-  async iniciarSesionOnline(correo: string, password: string): Promise<AuthSessionOnline> {
+  iniciarSesionOnline(correo: string, password: string): Promise<AuthSessionOnline> {
+    if (!this.loginOnlineEnCurso) {
+      this.loginOnlineEnCurso = this.ejecutarInicioSesionOnline(correo, password).finally(() => {
+        this.loginOnlineEnCurso = null;
+      });
+    }
+    return this.loginOnlineEnCurso;
+  }
+
+  private async ejecutarInicioSesionOnline(correo: string, password: string): Promise<AuthSessionOnline> {
     const respuesta = await firstValueFrom(this.login(correo, password));
     const sesion = normalizarRespuestaEmpleado(respuesta);
     if (!sesion) throw new Error('Respuesta de autenticación inválida.');
@@ -109,7 +120,16 @@ export class AuthService {
     return sesion;
   }
 
-  async loginGoogleEmpleado(): Promise<AuthSessionOnline> {
+  loginGoogleEmpleado(): Promise<AuthSessionOnline> {
+    if (!this.loginGoogleEnCurso) {
+      this.loginGoogleEnCurso = this.ejecutarLoginGoogleEmpleado().finally(() => {
+        this.loginGoogleEnCurso = null;
+      });
+    }
+    return this.loginGoogleEnCurso;
+  }
+
+  private async ejecutarLoginGoogleEmpleado(): Promise<AuthSessionOnline> {
     const idToken = await this.google.obtenerIdToken();
     const respuesta = await firstValueFrom(
       this.http.post<{ token: string; empleado: EmpleadoSesion }>(`${environment.API_BASE_URL}/auth/google`, {

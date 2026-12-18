@@ -2,11 +2,11 @@ import { inject, Injectable } from '@angular/core';
 import { App } from '@capacitor/app';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
-import { LocalNotifications } from '@capacitor/local-notifications';
 import { ToastController } from '@ionic/angular';
 import { BehaviorSubject } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { coincideChecksumSha256, verificarFirmaManifiestoOta, validarUrlsManifiestoOta } from './ota-signature';
+import { LOCAL_NOTIFICATIONS } from './tokens';
 
 export interface AppVersionManifest {
   version: string;
@@ -55,6 +55,7 @@ export interface LiveUpdateState {
 })
 export class LiveUpdateService {
   private readonly toast = inject(ToastController);
+  private readonly localNotifications = inject(LOCAL_NOTIFICATIONS);
   private comprobando = false;
   private localWebVersion: string | null = null;
   private intervalId: any = null;
@@ -103,7 +104,7 @@ export class LiveUpdateService {
 
       // Crear canal de notificación para actualizaciones en Android
       try {
-        await LocalNotifications.createChannel({
+        await this.localNotifications.createChannel({
           id: 'actualizaciones_channel',
           name: 'Actualizaciones de la Aplicación',
           description: 'Progreso y estado de las actualizaciones automáticas',
@@ -117,7 +118,7 @@ export class LiveUpdateService {
 
       // Escuchar si el usuario toca la notificación de actualización completa
       try {
-        await LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
+        await this.localNotifications.addListener('localNotificationActionPerformed', (action) => {
           if (action.notification?.id === this.NOTIF_UPDATE_ID) {
             void this.aplicarActualizacion();
           }
@@ -605,10 +606,25 @@ export class LiveUpdateService {
     }
   }
 
-  private async actualizarNotificacionProgreso(progreso: number, version: string): Promise<void> {
-    if (!Capacitor.isNativePlatform()) return;
+  /**
+   * Solo mostrar notificaciones locales de progreso si el usuario ya concedió
+   * POST_NOTIFICATIONS. Nunca pedir permiso desde una descarga OTA automática:
+   * @capacitor/local-notifications lo solicita implícitamente en schedule().
+   */
+  private async puedeMostrarNotificacionLocal(): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
     try {
-      await LocalNotifications.schedule({
+      const permisos = await this.localNotifications.checkPermissions();
+      return permisos.display === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  private async actualizarNotificacionProgreso(progreso: number, version: string): Promise<void> {
+    if (!(await this.puedeMostrarNotificacionLocal())) return;
+    try {
+      await this.localNotifications.schedule({
         notifications: [
           {
             id: this.NOTIF_UPDATE_ID,
@@ -626,9 +642,9 @@ export class LiveUpdateService {
   }
 
   private async finalizarNotificacionProgreso(version: string): Promise<void> {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!(await this.puedeMostrarNotificacionLocal())) return;
     try {
-      await LocalNotifications.schedule({
+      await this.localNotifications.schedule({
         notifications: [
           {
             id: this.NOTIF_UPDATE_ID,
@@ -648,7 +664,7 @@ export class LiveUpdateService {
   private async cancelarNotificacionProgreso(): Promise<void> {
     if (!Capacitor.isNativePlatform()) return;
     try {
-      await LocalNotifications.cancel({
+      await this.localNotifications.cancel({
         notifications: [{ id: this.NOTIF_UPDATE_ID }],
       });
     } catch {

@@ -71,6 +71,7 @@ export class PerfilPage implements ViewWillEnter {
   }
 
   async probarNotificacion(): Promise<void> {
+    if (this.probandoNotificacion) return;
     this.probandoNotificacion = true;
     try {
       const res = await this.pushService.enviarNotificacionPrueba();
@@ -87,6 +88,7 @@ export class PerfilPage implements ViewWillEnter {
   }
 
   async reactivarNotificaciones(): Promise<void> {
+    if (this.sincronizandoNotificaciones) return;
     this.sincronizandoNotificaciones = true;
     try {
       await this.pushService.inicializar(true);
