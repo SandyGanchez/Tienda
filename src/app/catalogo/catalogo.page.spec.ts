@@ -75,7 +75,12 @@ describe('CatalogoPage · paginación backend', () => {
   it('carga la siguiente página con el cursor y deduplica productos', async () => {
     await configurar([
       pagina({ items: [producto('1', 'Jugo')], nextCursor: 'cursor-2', hasMore: true }),
-      pagina({ items: [producto('1', 'Jugo'), producto('2', 'Agua')], nextCursor: null, hasMore: false }),
+      pagina({
+        items: [producto('1', 'Jugo'), producto('2', 'Agua')],
+        nextCursor: null,
+        hasMore: false,
+        categorias: [],
+      }),
     ]);
 
     component.cargarMasProductos();
@@ -88,6 +93,7 @@ describe('CatalogoPage · paginación backend', () => {
       idCat: null,
     });
     expect(component.productos.map((item) => item.id)).toEqual(['1', '2']);
+    expect(component.categorias).toEqual([{ id: 'cat-1', nombre: 'Bebidas' }]);
     expect(component.hayMas).toBeFalse();
     expect(component.cargandoMas).toBeFalse();
   });
