@@ -47,7 +47,7 @@ describe('ProductoRepository · paginación pública', () => {
     expect(input.ExclusiveStartKey).toEqual({ PK: 'SUC#1', SK: 'PROD#2' });
   });
 
-  it('listProductosPage usa GSI1 cuando se filtra por categoría', async () => {
+  it('listProductosPage filtra por categoría en la tabla principal manteniendo el orden por SK', async () => {
     const sendSpy = jest.spyOn(docClient as any, 'send').mockResolvedValueOnce({
       Items: [{ idPro: 1, nombrePro: 'Agua', idCat: 7 }],
     });
@@ -56,6 +56,7 @@ describe('ProductoRepository · paginación pública', () => {
       limit: 5,
       soloActivos: true,
       idCat: 7,
+      idMarca: 3,
     });
 
     expect(pagina.items).toHaveLength(1);
@@ -63,9 +64,18 @@ describe('ProductoRepository · paginación pública', () => {
     expect(pagina.nextCursor).toBeNull();
 
     const input = (sendSpy.mock.calls[0][0] as QueryCommand).input;
-    expect(input.IndexName).toBe('GSI1');
-    expect(input.KeyConditionExpression).toBe('GSI1PK = :catKey');
-    expect(input.ExpressionAttributeValues).toMatchObject({ ':catKey': 'CAT#7#PRODS', ':inactivo': false });
+    expect(input.IndexName).toBeUndefined();
+    expect(input.KeyConditionExpression).toBe('PK = :pk AND begins_with(SK, :skPrefix)');
+    expect(input.ExpressionAttributeValues).toMatchObject({
+      ':pk': 'SUC#1',
+      ':skPrefix': 'PROD#',
+      ':inactivo': false,
+      ':idCat': 7,
+      ':idMarca': 3,
+    });
+    expect(input.FilterExpression).toContain('idCat = :idCat');
+    expect(input.FilterExpression).toContain('idMarca = :idMarca');
+    expect(input.ConsistentRead).toBe(true);
     expect(input.Limit).toBe(5);
   });
 });
