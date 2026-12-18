@@ -113,8 +113,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
 locals {
   uploads_allowed_origins = var.environment == "production" ? [
     "https://${var.frontend_domain_name}",
+    local.native_app_origin,
     ] : [
     "https://${var.frontend_domain_name}",
+    local.native_app_origin,
     "https://localhost",
     "capacitor://localhost",
     "http://localhost:4200",

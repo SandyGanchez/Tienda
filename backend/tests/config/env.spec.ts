@@ -84,6 +84,13 @@ describe('cargarEnv (fail-fast)', () => {
       cargarEnv({ ...ENV_VALIDO, NODE_ENV: 'production', CLIENT_URL: 'https://d1a6rub2w65qdc.cloudfront.net' })
         .CLIENT_URL,
     ).toBe('https://d1a6rub2w65qdc.cloudfront.net');
+    expect(
+      cargarEnv({
+        ...ENV_VALIDO,
+        NODE_ENV: 'production',
+        CLIENT_URL: 'https://d1a6rub2w65qdc.cloudfront.net,https://app.donapaty.local',
+      }).CLIENT_URL,
+    ).toBe('https://d1a6rub2w65qdc.cloudfront.net,https://app.donapaty.local');
   });
 
   it('valida DEFAULT_SUCURSAL_ID como entero positivo', () => {

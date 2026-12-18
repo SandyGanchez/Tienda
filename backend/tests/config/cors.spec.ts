@@ -41,6 +41,18 @@ describe('CORS por entorno', () => {
     expect(validador('https://otro.example.com')).toBe(false);
   });
 
+  it('en producción permite el origen nativo exacto de Capacitor y rechaza otros', () => {
+    const validador = crearValidadorCors({
+      nodeEnv: 'production',
+      clientUrl: 'https://d1a6rub2w65qdc.cloudfront.net,https://app.donapaty.local',
+    });
+    expect(validador('https://d1a6rub2w65qdc.cloudfront.net')).toBe(true);
+    expect(validador('https://app.donapaty.local')).toBe(true);
+    expect(validador('https://app.donapaty.local.evil.com')).toBe(false);
+    expect(validador('https://localhost')).toBe(false);
+    expect(validador('http://app.donapaty.local')).toBe(false);
+  });
+
   it('en desarrollo/tests mantiene localhost, LAN y capacitor sin wildcard CloudFront', () => {
     const validador = crearValidadorCors({
       nodeEnv: 'test',

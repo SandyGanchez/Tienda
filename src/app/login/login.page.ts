@@ -12,9 +12,9 @@ import { SucursalService } from '../services/sucursal.service';
 import { SyncService } from '../services/sync.service';
 
 interface TiendaPublica {
-  nombreSuc: string | null;
-  descripcionSuc: string | null;
-  logoSuc: string | null;
+  nombre: string | null;
+  descripcion: string | null;
+  logo: string | null;
 }
 
 @Component({
@@ -105,11 +105,11 @@ export class LoginPage implements OnInit {
   }
 
   get nombreTienda(): string {
-    return this.tienda?.nombreSuc?.trim() || 'Mi tienda';
+    return this.tienda?.nombre?.trim() || 'Mi tienda';
   }
 
   resolverLogo(): string | null {
-    return this.imagenes.resolverImagen(this.tienda?.logoSuc);
+    return this.imagenes.resolverImagen(this.tienda?.logo);
   }
 
   async ingresar(): Promise<void> {

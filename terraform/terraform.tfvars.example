@@ -15,3 +15,5 @@ alert_email = "tu-correo@ejemplo.com"
 # Opcional: límite mensual USD del presupuesto gratuito y retención de logs
 # monthly_budget_limit_usd = 5
 # lambda_log_retention_days = 14
+# Hostname del WebView Capacitor incluido en allowlist CORS/S3 (coincidir con capacitor.config.ts)
+# native_app_hostname = "app.donapaty.local"

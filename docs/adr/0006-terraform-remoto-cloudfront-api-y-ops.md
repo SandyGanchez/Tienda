@@ -44,11 +44,11 @@ CloudFront depende de API Gateway (origen `/api`), API Gateway/Lambda/CSP depend
 
 ### 6. Frontend web y Capacitor
 - Web de producción usa base relativa `/api` (mismo origen CloudFront, sin CORS). Dev sigue con `http://192.168.1.4:3000`.
-- Capacitor usa `https://d1a6rub2w65qdc.cloudfront.net/api` como `API_BASE_URL`; `capacitor.config.ts` fija en release `server.hostname = d1a6rub2w65qdc.cloudfront.net` + `androidScheme: https` (origen WebView = CloudFront) para que `/api` sea same-origin. Queda pendiente la validación real en dispositivo; si el WebView intercepta `/api/*`, el fallback listo es `CAPACITOR_HTTP=true` (activa el plugin nativo `CapacitorHttp`, sin CORS, manteniendo destino CloudFront) y recompilar el APK.
+> **Nota de corrección (2026-12-18):** el spike `server.hostname = CloudFront` fue descartado en dispositivo/emulador porque Capacitor intercepta ese host y rompe `/api` e imágenes remotas. El APK usa origen nativo propio `https://app.donapaty.local` incluido en allowlist CORS/S3; ver `docs/adr/0009-apk-origen-nativo-cors-sqlite.md`.
 
 ## Consecuencias y pendientes operativos
 
 - **No se ejecutó apply ni deploy.** Con `ops_profile="free"` (default) el apply no crea SNS/Budget/alarmas, por lo que no necesita sus permisos. Para activarlos en el futuro con `ops_profile="basic"`: `terra-iam` no tiene permisos para el topic SNS de tienda ni AWS Budgets (solo SNS `turnos-*`/lectura limitada), por lo que requiere credenciales de administrador/dueño o ampliar permisos; configurar `alert_email` real y confirmar la suscripción.
 - Al aplicar el plan se actualizan `JWT_SECRET`/`HASHIDS_SALT` del Lambda (valores rotados ya en `terraform.tfvars`): avisar re-login general. También se publica el frontend con login/API vía `/api` y se debe desplegar en ventana coordinada.
 - El plan revisado por defecto (`ops_profile="free"`) es **4 altas, 12 cambios in-place, 0 destroys** (incluye import previo de log group, versioning y SSE de uploads/frontend; sin recrear recursos productivos); con `ops_profile="basic"` suma las 7 altas de SNS/alarmas/Budget (11 altas totales).
-- Pendiente validación en dispositivo real del spike `server.hostname` (y decisión de activar `CAPACITOR_HTTP` si aplica), pruebas funcionales post-apply y activación/confirmación de alarmas/SNS/Budget cuando el dueño lo decida.
+- Pendiente validación en dispositivo real del origen nativo `app.donapaty.local`, pruebas funcionales post-apply y activación/confirmación de alarmas/SNS/Budget cuando el dueño lo decida.

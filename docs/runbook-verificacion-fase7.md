@@ -44,7 +44,7 @@ En CI el job `backend-integration` levanta `amazon/dynamodb-local` y ejecuta est
 
 ### Alcance del E2E de navegador
 
-Playwright sirve el build de producción (`www/`) con un servidor estático SPA y simula `/api/**` con respuestas deterministas. No requiere AWS, DynamoDB real ni credenciales. Los flujos exclusivos de SQLite nativo (login offline y cola offline→sync→conflicto) se verifican con Karma y la integración DynamoDB Local; su prueba final en dispositivo real forma parte de la checklist operativa de Fase 6 (`CAPACITOR_HTTP=true` si el WebView intercepta `/api`).
+Playwright sirve el build de producción (`www/`) con un servidor estático SPA y simula `/api/**` con respuestas deterministas. No requiere AWS, DynamoDB real ni credenciales. Los flujos exclusivos de SQLite nativo (login offline y cola offline→sync→conflicto) se verifican con Karma y la integración DynamoDB Local; su prueba final en dispositivo real forma parte de la checklist operativa de Fase 6 (el APK usa origen nativo `https://app.donapaty.local`, sin `CapacitorHttp`).
 
 ## 3. Contratos y logs
 
@@ -85,11 +85,12 @@ Realizado en ventana coordinada:
 - `terraform apply` con `ops_profile="free"` (4 altas, 11 cambios, 0 destroys). Backups previos en `backups/evidence/_pre_apply_backup.log`.
 - Hotfix PR #43: handler Lambda async de dos argumentos compatible con Node.js 24 (`/api/health` volvió a 200), `dotenv` en modo silencioso para logs JSON y `minimum_protocol_version = "TLSv1"` en CloudFront (con certificado por defecto AWS ignora `TLSv1.2_2021`; para TLS 1.2+ se requiere dominio propio + ACM). `terraform plan` posterior: **No changes**.
 - Lambda recompilada y desplegada (`version=1.0.0+82cdfd4`), frontend Angular/OTA sincronizado e invalidado, APK release **v1.1.0 (build 2)** firmado y publicado en `/downloads/tienda-donapaty.apk` (copia versionada en `downloads/releases/tienda-donapaty-1.1.0-2.apk`, respaldo local en `backups/releases/`).
+- **Corrección post-prueba en teléfono (2026-12-18):** el APK v1.1.0 no funcionaba porque `server.hostname = CloudFront` hacía que Capacitor interceptara `/api` e imágenes remotas; además la migración SQLite tenía `TEXT PRIMARY KEY AUTOINCREMENT` inválido y el frontend esperaba campos de sucursal antiguos. Corregido en PR #45: origen nativo `https://app.donapaty.local` permitido en CORS/S3, migración SQLite válida + recuperación de conexión tras OTA, branding con `nombre/descripcion/logo`; APK release **v1.1.1 (build 3)** publicado. Validado en emulador: API 200, login inválido 401 en UI, SQLite sin errores y OTA recargado.
 - Validaciones ejecutadas: `/api/health`, 404 JSON, SPA `/cajero`, headers/CSP/HSTS, cache index Miss / bundle Hit, CORS exacto, OAC uploads 200, comprobantes y S3 directo 403, DynamoDB PITR + deletion protection, API Gateway throttling 25/50, Lambda `nodejs24.x`/logs JSON/retención 14 días, login inválido 401 contra DynamoDB real.
 
 Pendientes:
 
-- Validar en dispositivo real el origen `server.hostname=CloudFront`, login/venta/offline/sync y corte debug→release (no había dispositivo ADB conectado al cierre). Activar `CAPACITOR_HTTP=true` si el WebView intercepta `/api/*`.
+- Validar en dispositivo real el origen nativo `https://app.donapaty.local`, login/venta/offline/sync y corte debug→release (en emulador Android ya se validaron API, login inválido, branding, SQLite y OTA; falta teléfono físico).
 - Avisar re-login general por la rotación de `JWT_SECRET`/`HASHIDS_SALT`.
 - SNS/alarmas/AWS Budget siguen sin crearse (`ops_profile="free"`); activar `basic` solo si el dueño lo decide, con permisos/credenciales adecuados y confirmación del correo.
 - Configurar secretos de GitHub Actions (`AWS_ACCESS_KEY_ID/SECRET`, `TF_VAR_*`) para que el job Terraform ejecute `plan` (hoy no hay secretos configurados) y aplicar branch protection con token admin.

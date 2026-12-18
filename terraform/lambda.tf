@@ -99,7 +99,7 @@ resource "aws_lambda_function" "api" {
       UPLOADS_CDN_URL      = "https://${var.frontend_domain_name}"
       HASHIDS_SALT         = var.hashids_salt
       DEFAULT_SUCURSAL_ID  = tostring(var.default_sucursal_id)
-      CLIENT_URL           = "https://${var.frontend_domain_name}"
+      CLIENT_URL           = "https://${var.frontend_domain_name},${local.native_app_origin}"
       FCM_CREDENTIALS_JSON = fileexists("${path.module}/../backend/src/config/fcm-credentials.json") ? file("${path.module}/../backend/src/config/fcm-credentials.json") : ""
     }
   }

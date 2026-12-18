@@ -1,8 +1,11 @@
 locals {
+  native_app_origin = "https://${var.native_app_hostname}"
   cors_allow_origins = var.environment == "production" ? [
     "https://${var.frontend_domain_name}",
+    local.native_app_origin,
     ] : [
     "https://${var.frontend_domain_name}",
+    local.native_app_origin,
     "https://localhost",
     "http://localhost",
     "http://localhost:8100",
