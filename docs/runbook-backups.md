@@ -5,6 +5,8 @@
 > Tabla DynamoDB: `tienda-donapaty-table-production`
 > Bucket uploads: `tienda-donapaty-uploads`
 > Bucket de backups: `tienda-donapaty-backups-293626296338`
+>
+> Para migrar toda la aplicación a otra cuenta AWS usando estos respaldos, ver [`docs/runbook-migracion-cuenta-aws.md`](runbook-migracion-cuenta-aws.md).
 
 ## Alcance
 
