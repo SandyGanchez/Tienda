@@ -47,3 +47,10 @@ Validación:
 - Emulador Android API 36 con v1.1.2 build 4 instalado en limpio: sin diálogo de permiso al arranque, `POST_NOTIFICATIONS` en `granted=false`, sin avisos `Can request only one set of permissions at a time`; el OTA de producción se descarga como pendiente sin pedir permiso y la pantalla de login con branding queda enfocada.
 - Pendiente: confirmar en teléfono físico el login real con Google, login inválido/offline, sync y ausencia de duplicados (si persiste, recoger logcat/grabación y confirmar desinstalación previa de versiones antiguas).
 - **Publicado en producción (2026-12-18):** frontend/OTA firmado `20261218.050028` (`/updates/version.json` con `apkVersion=1.1.2`, `apkVersionCode=4`) y APK v1.1.2 build 4 en `/downloads/tienda-donapaty.apk` y `/downloads/releases/tienda-donapaty-1.1.2-4.apk` (52,649,678 bytes; respaldo en `backups/releases/tienda-donapaty-1.1.2-4.apk`). En emulador, instalación limpia del APK publicado descarga el OTA nuevo y lo aplica en el segundo arranque sin diálogo ni petición de permisos (`POST_NOTIFICATIONS granted=false`).
+
+## Actualización v1.1.3 (build 5): APK con Fase 8 y paginación embebidas
+
+- APK **v1.1.3 (build 5)** compilado con el frontend Angular zoneless (sin Ionic) y el catálogo paginado incluidos en `assets/public`, firmado con el keystore release existente y verificado por `deploy-apk.ps1` (firma v2/v3, no-debuggable, `allowBackup=false`, `usesCleartextTraffic=false`).
+- Publicado en `/downloads/tienda-donapaty.apk` y copia versionada `/downloads/releases/tienda-donapaty-1.1.3-5.apk` (51,673,685 bytes; respaldo local `backups/releases/tienda-donapaty-1.1.3-5.apk`).
+- Manifiesto OTA firmado `20261218.191324` con `apkVersion=1.1.3`, `apkVersionCode=5`, bundle de 5,483,568 bytes y sha256 `06e0cdede3bb88f0f8f4549037d2d79e7d75dfd6be059ebf7a6b28ea05064952`.
+- Los dispositivos con build 4 reciben el aviso de reinstalación de APK al detectar `apkVersionCode=5`; las instalaciones limpias del APK publicado ya arrancan con el bundle web vigente sin depender del OTA. La paginación backend sigue siendo compatible con clientes antiguos mediante la respuesta legacy.
