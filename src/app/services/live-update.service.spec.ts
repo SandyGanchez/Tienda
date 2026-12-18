@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Capacitor } from '@capacitor/core';
-import { ToastController } from '@ionic/angular';
+import { ToastService } from '../shared/ui/toast.service';
 import { LiveUpdateService } from './live-update.service';
 import { LOCAL_NOTIFICATIONS } from './tokens';
 
@@ -30,7 +30,7 @@ describe('LiveUpdateService · notificaciones de progreso OTA', () => {
     TestBed.configureTestingModule({
       providers: [
         LiveUpdateService,
-        { provide: ToastController, useValue: { create: jasmine.createSpy('create') } },
+        { provide: ToastService, useValue: { create: jasmine.createSpy('create') } },
         { provide: LOCAL_NOTIFICATIONS, useValue: localNotifications },
       ],
     });

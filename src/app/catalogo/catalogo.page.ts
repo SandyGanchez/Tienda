@@ -1,12 +1,18 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { ClienteShellComponent } from '../cliente-shared/cliente-shell/cliente-shell.component';
+import { ProductCardComponent } from '../shared/product-card/product-card.component';
 import { HttpClient } from '@angular/common/http';
-import { Component, ElementRef, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { ToastController, ViewWillEnter } from '@ionic/angular';
+import { ChangeDetectorRef, Component, ElementRef, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { environment } from '../../environments/environment';
 import { ProductoParaCarrito } from '../models/carrito';
 import { AuthService } from '../services/auth.service';
 import { CarritoService } from '../services/carrito.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
 import { ImagenesService } from '../services/imagenes.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 export interface ProductoPublico extends ProductoParaCarrito {
   uuid?: string | null;
@@ -20,9 +26,10 @@ export interface ProductoPublico extends ProductoParaCarrito {
   selector: 'app-catalogo',
   templateUrl: './catalogo.page.html',
   styleUrls: ['./catalogo.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, ClienteShellComponent, ProductCardComponent],
 })
-export class CatalogoPage implements OnInit, ViewWillEnter, OnDestroy {
+export class CatalogoPage implements OnInit, OnDestroy {
   productos: ProductoPublico[] = [];
   productosFiltrados: ProductoPublico[] = [];
   productosVisibles: ProductoPublico[] = [];
@@ -49,7 +56,8 @@ export class CatalogoPage implements OnInit, ViewWillEnter, OnDestroy {
   private readonly carrito = inject(CarritoService);
   private readonly http = inject(HttpClient);
   private readonly imagenes = inject(ImagenesService);
-  private readonly toastController = inject(ToastController);
+  private readonly toastController = inject(ToastService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   get esEmpleado(): boolean {
     return this.auth.estaAutenticado();
@@ -79,10 +87,6 @@ export class CatalogoPage implements OnInit, ViewWillEnter, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.cargarProductos();
-  }
-
-  ionViewWillEnter(): void {
     this.cargarProductos();
   }
 
@@ -132,6 +136,7 @@ export class CatalogoPage implements OnInit, ViewWillEnter, OnDestroy {
     if (this.productosVisibles.length >= this.productosFiltrados.length) return;
     this.limiteLote += this.TAMANO_LOTE;
     this.productosVisibles = this.productosFiltrados.slice(0, this.limiteLote);
+    this.cdr.markForCheck();
   }
 
   private iniciarObservador(el: HTMLElement): void {

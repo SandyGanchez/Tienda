@@ -1,3 +1,8 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { UiSkeletonComponent } from '../shared/ui/skeleton.component';
 import { Component, inject, OnInit } from '@angular/core';
 import { Categoria } from '../models/categoria';
 import { Marca } from '../models/marca';
@@ -7,6 +12,7 @@ import { CatalogosService } from '../services/catalogos.service';
 import { ProductosService } from '../services/productos.service';
 import { SqliteService } from '../services/sqlite.service';
 import { SucursalService } from '../services/sucursal.service';
+import { ZonelessRefreshService } from '../services/zoneless-refresh.service';
 
 type FiltroStock = 'todos' | 'disponible' | 'bajo' | 'sin-stock';
 type EstadoStock = Exclude<FiltroStock, 'todos'>;
@@ -15,7 +21,8 @@ type EstadoStock = Exclude<FiltroStock, 'todos'>;
   selector: 'app-home',
   templateUrl: 'home.page.html',
   styleUrls: ['home.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, UiSkeletonComponent],
 })
 export class HomePage implements OnInit {
   productos: Producto[] = [];
@@ -29,6 +36,7 @@ export class HomePage implements OnInit {
   private readonly catalogosApi = inject(CatalogosService);
   private readonly sqlite = inject(SqliteService);
   private readonly sucursalApi = inject(SucursalService);
+  private readonly refresh = inject(ZonelessRefreshService);
 
   ngOnInit(): void {
     this.cargarProductos();
@@ -99,6 +107,7 @@ export class HomePage implements OnInit {
           }
         }
         this.cargando = false;
+        this.refresh.refresh();
       },
       error: async (error: unknown) => {
         console.error('No se pudieron cargar los productos del servidor, intentando SQLite...', error);
@@ -113,6 +122,7 @@ export class HomePage implements OnInit {
           }
         }
         this.cargando = false;
+        this.refresh.refresh();
       },
     });
   }
@@ -128,6 +138,7 @@ export class HomePage implements OnInit {
             console.error('Error al sincronizar marcas en SQLite:', err);
           }
         }
+        this.refresh.refresh();
       },
       error: async (error: unknown) => {
         console.error('No se pudieron cargar las marcas del servidor, intentando SQLite...', error);
@@ -141,6 +152,7 @@ export class HomePage implements OnInit {
             console.error('Error al leer marcas locales:', localError);
           }
         }
+        this.refresh.refresh();
       },
     });
   }
@@ -156,6 +168,7 @@ export class HomePage implements OnInit {
             console.error('Error al sincronizar categorías en SQLite:', err);
           }
         }
+        this.refresh.refresh();
       },
       error: async (error: unknown) => {
         console.error('No se pudieron cargar las categorías del servidor, intentando SQLite...', error);
@@ -169,6 +182,7 @@ export class HomePage implements OnInit {
             console.error('Error al leer categorías locales:', localError);
           }
         }
+        this.refresh.refresh();
       },
     });
   }

@@ -1,6 +1,7 @@
-<ion-app>
-  <ion-router-outlet></ion-router-outlet>
+<div class="h-full w-full">
+  <router-outlet></router-outlet>
   <app-confirm-dialog></app-confirm-dialog>
+  <app-toast-outlet></app-toast-outlet>
 
   <!-- Live Update Banner / Card / Modal -->
   <ng-container *ngIf="liveUpdate.estado$ | async as estado">
@@ -257,4 +258,4 @@
       </div>
     </aside>
   </ng-container>
-</ion-app>
+</div>

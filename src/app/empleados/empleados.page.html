@@ -477,7 +477,7 @@
         [disabled]="guardando"
         class="bg-primary hover:bg-primary-container text-on-primary font-sans font-bold text-xs py-3 px-6 rounded-xl shadow-sm transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2"
       >
-        <ion-spinner *ngIf="guardando" name="crescent" class="w-4 h-4"></ion-spinner>
+        <app-ui-spinner *ngIf="guardando" name="crescent" class="w-4 h-4"></app-ui-spinner>
         <span>{{ guardando ? 'Guardando...' : (editando ? 'Guardar cambios' : 'Registrar empleado') }}</span>
       </button>
     </div>

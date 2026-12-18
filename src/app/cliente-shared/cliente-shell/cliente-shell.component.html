@@ -127,14 +127,15 @@
   </header>
 
   <!-- Main Content -->
-  <main class="flex-1 w-full relative overflow-y-auto custom-scrollbar">
+  <main class="flex-1 min-h-0 w-full relative overflow-y-auto custom-scrollbar">
     <ng-content></ng-content>
   </main>
 
-  <!-- Mobile Bottom Nav (Solo para clientes/invitados, nunca para empleados) -->
+  <!-- Mobile Bottom Nav (Solo para clientes/invitados, nunca para empleados)
+       En flujo flex: reserva su altura y nunca tapa las ultimas tarjetas del contenido. -->
   <nav
     *ngIf="!esEmpleado"
-    class="md:hidden fixed bottom-0 left-0 right-0 bg-surface border-t border-surface-variant/30 shadow-[0_-4px_24px_rgba(88,67,107,0.06)] z-40 flex items-center justify-around px-2 py-2"
+    class="md:hidden shrink-0 bg-surface border-t border-surface-variant/30 shadow-[0_-4px_24px_rgba(88,67,107,0.06)] z-40 flex items-center justify-around px-2 py-2"
     style="padding-bottom: calc(0.5rem + var(--safe-area-bottom))"
   >
     <a

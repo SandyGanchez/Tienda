@@ -164,7 +164,7 @@ test.describe('POS: caja, ventas, nota extra, fiado y cierre', () => {
     await page.goto('/cajero');
 
     await expect(page.getByRole('heading', { name: 'Apertura de caja' })).toBeVisible();
-    await page.locator('ion-input input').first().fill('500');
+    await page.locator('#cajero-fondo-inicial').fill('500');
     await page.getByRole('button', { name: 'Confirmar Apertura' }).click();
     await expect.poll(() => api.requests.some((r) => r.method === 'POST' && r.path === '/caja/abrir')).toBe(true);
     await expect(page.getByRole('heading', { name: /Jugo de Naranja/ })).toBeVisible();
@@ -174,9 +174,9 @@ test.describe('POS: caja, ventas, nota extra, fiado y cierre', () => {
     await page.locator('#resumenVenta input[placeholder^="Concepto"]').fill('Chicles');
     await page.locator('#resumenVenta input[type="number"]').fill('5');
     await page.getByRole('button', { name: 'Cobrar Venta' }).click();
-    const modalCobro = page.locator('ion-modal').filter({ hasText: 'Cobrar Venta' }).last();
+    const modalCobro = page.getByRole('dialog').filter({ hasText: 'Cobrar Venta' }).last();
     await expect(modalCobro).toBeVisible();
-    await modalCobro.locator('ion-input input').fill('50');
+    await modalCobro.locator('input[type="number"]').first().fill('50');
     await expect(modalCobro.getByText('$20.00').first()).toBeVisible();
     await modalCobro.getByRole('button', { name: /Confirmar Pago/ }).click();
     await expect.poll(() => api.requests.filter((r) => r.path === '/ventas').length).toBe(1);
@@ -193,7 +193,7 @@ test.describe('POS: caja, ventas, nota extra, fiado y cierre', () => {
     // Venta 2: tarjeta
     await page.getByRole('button', { name: 'Agregar al ticket' }).click();
     await page.getByRole('button', { name: 'Cobrar Venta' }).click();
-    const modalTarjeta = page.locator('ion-modal').filter({ hasText: 'Cobrar Venta' }).last();
+    const modalTarjeta = page.getByRole('dialog').filter({ hasText: 'Cobrar Venta' }).last();
     await expect(modalTarjeta).toBeVisible();
     await modalTarjeta.getByRole('button', { name: /Tarjeta/ }).click();
     await modalTarjeta.getByRole('button', { name: /Confirmar Pago/ }).click();
@@ -203,7 +203,7 @@ test.describe('POS: caja, ventas, nota extra, fiado y cierre', () => {
     // Venta 3: transferencia
     await page.getByRole('button', { name: 'Agregar al ticket' }).click();
     await page.getByRole('button', { name: 'Cobrar Venta' }).click();
-    const modalTransfer = page.locator('ion-modal').filter({ hasText: 'Cobrar Venta' }).last();
+    const modalTransfer = page.getByRole('dialog').filter({ hasText: 'Cobrar Venta' }).last();
     await expect(modalTransfer).toBeVisible();
     await modalTransfer.getByRole('button', { name: /Transfer/ }).click();
     await modalTransfer.getByRole('button', { name: /Confirmar Pago/ }).click();
@@ -219,7 +219,7 @@ test.describe('POS: caja, ventas, nota extra, fiado y cierre', () => {
     await opcionJuana.dispatchEvent('click');
     await expect(page.getByRole('button', { name: 'Registrar Fiado' })).toBeVisible();
     await page.getByRole('button', { name: 'Registrar Fiado' }).click();
-    const alerta = page.locator('ion-alert').filter({ hasText: 'Confirmar Venta Fiada' });
+    const alerta = page.getByRole('dialog').filter({ hasText: 'Confirmar Venta Fiada' });
     await expect(alerta).toBeVisible();
     await alerta.getByRole('button', { name: 'Confirmar y Fiar' }).click();
     await expect.poll(() => api.requests.filter((r) => r.path === '/ventas').length).toBe(4);
@@ -236,7 +236,7 @@ test.describe('POS: caja, ventas, nota extra, fiado y cierre', () => {
 
     // Corte y cierre: esperado 500 + 30 efectivo = 530 => caja cuadrada
     await page.locator('button[title="Realizar corte de caja"]').click();
-    const modalCorte = page.locator('ion-modal').filter({ hasText: 'Corte de caja' }).last();
+    const modalCorte = page.getByRole('dialog').filter({ hasText: 'Corte de caja' }).last();
     await expect(modalCorte).toBeVisible();
     await expect(modalCorte.getByText('Declaración y Conteo de Efectivo')).toBeVisible();
     await modalCorte.locator('input[type="number"]').first().fill('530');
@@ -300,7 +300,7 @@ test.describe('POS: caja, ventas, nota extra, fiado y cierre', () => {
     await page.goto('/ventas/1');
     await expect(page.getByRole('heading', { name: 'Folio #1' })).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar venta' }).click();
-    const modal = page.locator('ion-modal').filter({ hasText: 'Cancelar venta #1' }).last();
+    const modal = page.getByRole('dialog').filter({ hasText: 'Cancelar venta #1' }).last();
     await expect(modal).toBeVisible();
     await modal.locator('textarea').fill('Error de cobro en caja');
     await modal.getByRole('button', { name: /Confirmar cancelación/ }).click();

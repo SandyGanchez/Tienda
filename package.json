@@ -48,30 +48,25 @@
     "@capacitor/status-bar": "8.0.2",
     "@capgo/capacitor-social-login": "8.7.13",
     "@capgo/capacitor-updater": "^8.51.15",
-    "@ionic/angular": "^8.0.0",
-    "@ionic/pwa-elements": "^3.4.0",
     "@undecaf/barcode-detector-polyfill": "^0.9.23",
     "firebase": "^13.5.1",
-    "ionicons": "^7.0.0",
     "jeep-sqlite": "^2.8.0",
     "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0",
-    "zone.js": "~0.15.0"
+    "tslib": "^2.3.0"
   },
   "devDependencies": {
-    "@angular-devkit/build-angular": "^20.3.43",
     "@angular-eslint/builder": "^20.0.0",
     "@angular-eslint/eslint-plugin": "^20.0.0",
     "@angular-eslint/eslint-plugin-template": "^20.0.0",
     "@angular-eslint/schematics": "^20.0.0",
     "@angular-eslint/template-parser": "^20.0.0",
+    "@angular/build": "^20.3.43",
     "@angular/cli": "^20.3.43",
     "@angular/compiler-cli": "^20.3.36",
     "@angular/language-service": "^20.3.36",
     "@capacitor/cli": "^8.7.1",
-    "@ionic/angular-toolkit": "^12.0.0",
     "@playwright/test": "^1.66.0",
     "@types/jasmine": "~5.1.0",
     "@typescript-eslint/eslint-plugin": "^8.18.0",
@@ -93,7 +88,8 @@
     "postcss": "^8.5.26",
     "prettier": "^3.9.6",
     "tailwindcss": "^3.4.19",
-    "typescript": "~5.9.0"
+    "typescript": "~5.9.0",
+    "zone.js": "~0.15.0"
   },
   "overrides": {
     "websocket-driver": "0.8.3"

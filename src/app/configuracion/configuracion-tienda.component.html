@@ -12,7 +12,7 @@
     *ngIf="cargando"
     class="flex items-center gap-3 p-4 bg-surface-container-lowest rounded-2xl border border-surface-variant/30 shadow-sm"
   >
-    <ion-spinner name="crescent" color="primary" class="w-5 h-5"></ion-spinner>
+    <app-ui-spinner name="crescent" color="primary" class="w-5 h-5"></app-ui-spinner>
     <span class="font-sans text-sm text-on-surface-variant">Cargando información de la tienda...</span>
   </div>
 
@@ -235,7 +235,7 @@
           [disabled]="guardando"
           (click)="guardar()"
         >
-          <ion-spinner *ngIf="guardando" name="crescent" class="w-4 h-4"></ion-spinner>
+          <app-ui-spinner *ngIf="guardando" name="crescent" class="w-4 h-4"></app-ui-spinner>
           <span>{{ guardando ? 'Guardando...' : sucursalActual ? 'Guardar cambios' : 'Crear configuración' }}</span>
         </button>
       </div>
@@ -256,18 +256,17 @@
           class="flex items-center gap-2 self-start sm:self-auto bg-surface-container px-3 py-1.5 rounded-full border border-surface-variant/40"
         >
           <span class="font-sans font-semibold text-xs text-on-surface">Habilitado</span>
-          <ion-toggle
+          <app-ui-toggle
             [(ngModel)]="transferencia.activo"
             [disabled]="cargandoTransferencia || guardandoTransferencia"
-            color="primary"
-            class="scale-90"
-          ></ion-toggle>
+            ariaLabel="Habilitar pagos por transferencia"
+          ></app-ui-toggle>
         </div>
       </div>
 
       <!-- Cargando Transferencia -->
       <div class="flex items-center gap-2 py-4 text-on-surface-variant" *ngIf="cargandoTransferencia">
-        <ion-spinner name="crescent" class="w-4 h-4"></ion-spinner>
+        <app-ui-spinner name="crescent" class="w-4 h-4"></app-ui-spinner>
         <span class="font-sans text-xs">Cargando configuración bancaria...</span>
       </div>
 
@@ -350,7 +349,7 @@
           [disabled]="cargandoTransferencia || guardandoTransferencia"
           (click)="guardarTransferencia()"
         >
-          <ion-spinner *ngIf="guardandoTransferencia" name="crescent" class="w-4 h-4"></ion-spinner>
+          <app-ui-spinner *ngIf="guardandoTransferencia" name="crescent" class="w-4 h-4"></app-ui-spinner>
           <span>{{ guardandoTransferencia ? 'Guardando...' : 'Guardar configuración bancaria' }}</span>
         </button>
       </div>

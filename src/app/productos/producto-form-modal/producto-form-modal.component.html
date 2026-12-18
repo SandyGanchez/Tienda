@@ -1,0 +1,429 @@
+<!-- Product Form Modal -->
+<app-modal-shell
+  [isOpen]="isOpen"
+  [title]="productoEditandoId ? 'Editar producto' : 'Nuevo producto'"
+  [size]="'lg'"
+  [backdropDismiss]="false"
+  [showFooter]="true"
+  [focusTrap]="!mostrarModalCatalogoRapido"
+  (closed)="onCancelar()"
+>
+  <div class="p-4 md:p-6 max-w-2xl mx-auto pb-12 flex flex-col gap-6">
+    <!-- Image Upload Box -->
+    <section class="bg-surface-container-lowest rounded-[24px] p-4 shadow-sm border border-surface-variant/30">
+      <div
+        class="w-full h-40 border-2 border-dashed border-outline-variant/60 rounded-[16px] bg-surface-container-high/30 flex flex-col items-center justify-center gap-2 transition-colors overflow-hidden relative"
+      >
+        <img
+          *ngIf="previewFotoPendiente || resolverImagenProducto(formProducto.imagen) as imagen"
+          [src]="imagen"
+          class="w-full h-full object-contain mix-blend-multiply p-2"
+        />
+        <ng-container *ngIf="!formProducto.imagen && !previewFotoPendiente">
+          <span class="material-symbols-outlined text-primary/60 text-4xl mb-1">add_a_photo</span>
+          <span class="font-sans font-semibold text-sm text-primary/80">Fotografía del producto</span>
+        </ng-container>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
+        <button
+          type="button"
+          class="border border-outline-variant/40 text-on-surface hover:bg-surface-container px-3.5 py-2 rounded-xl font-sans font-semibold text-xs flex items-center gap-1.5 transition-colors active:scale-95 shadow-xs"
+          (click)="tomarFotoProducto()"
+        >
+          <span class="material-symbols-outlined text-base">photo_camera</span>
+          Tomar foto
+        </button>
+        <button
+          type="button"
+          class="border border-outline-variant/40 text-on-surface hover:bg-surface-container px-3.5 py-2 rounded-xl font-sans font-semibold text-xs flex items-center gap-1.5 transition-colors active:scale-95 shadow-xs"
+          (click)="elegirFotoProducto()"
+        >
+          <span class="material-symbols-outlined text-base">image</span>
+          Elegir imagen
+        </button>
+        <button
+          *ngIf="formProducto.imagen || previewFotoPendiente"
+          type="button"
+          class="text-error font-sans font-semibold text-xs hover:bg-error/10 px-3 py-2 rounded-xl transition-colors"
+          (click)="quitarImagen()"
+        >
+          Quitar foto
+        </button>
+      </div>
+    </section>
+
+    <!-- Identificación (primero para escanear y autocompletar) -->
+    <section
+      class="bg-surface-container-lowest rounded-[24px] p-5 shadow-sm border border-surface-variant/30 space-y-4"
+    >
+      <h3
+        class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest mb-2 border-b border-surface-variant pb-2"
+      >
+        Identificación
+      </h3>
+
+      <div>
+        <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1"
+          >Código de Barras / QR</label
+        >
+        <div class="relative">
+          <input
+            class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 pl-4 pr-24 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all font-mono"
+            type="text"
+            [(ngModel)]="formProducto.codigoQR"
+            (keyup.enter)="buscarInformacionCodigo()"
+            placeholder="Escanea o escribe el código"
+          />
+          <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            <button
+              class="material-symbols-outlined text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors text-xl"
+              (click)="escanearCodigoEnVivo()"
+              title="Escanear con cámara"
+            >
+              barcode_scanner
+            </button>
+            <button
+              class="material-symbols-outlined text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors text-xl"
+              (click)="tomarFotoParaCodigo()"
+              title="Tomar foto del código"
+            >
+              photo_camera
+            </button>
+            <button
+              class="material-symbols-outlined text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors text-xl"
+              (click)="elegirFotoParaCodigo()"
+              title="Elegir foto con código"
+            >
+              image
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Searching Spinner -->
+      <div
+        class="flex items-center gap-3 p-4 bg-surface-container rounded-xl border border-surface-variant/30"
+        *ngIf="buscandoProducto"
+      >
+        <app-ui-spinner name="crescent" color="primary" class="w-5 h-5"></app-ui-spinner>
+        <span class="font-sans text-sm text-on-surface-variant">Buscando información del producto...</span>
+      </div>
+
+      <!-- Search Message -->
+      <div
+        class="flex items-start gap-3 p-4 bg-surface-container rounded-xl border border-surface-variant/30"
+        *ngIf="!buscandoProducto && mensajeBusqueda"
+      >
+        <span class="material-symbols-outlined text-primary shrink-0 mt-0.5">info</span>
+        <div class="flex flex-col gap-1">
+          <span class="font-sans text-sm text-on-surface">{{ mensajeBusqueda }}</span>
+          <span class="font-mono text-xs text-on-surface-variant" *ngIf="formProducto.codigoQR"
+            >Código: {{ formProducto.codigoQR }}</span
+          >
+        </div>
+      </div>
+
+      <!-- Existing Product Found -->
+      <div class="p-4 bg-secondary-fixed rounded-[16px] border border-secondary/20" *ngIf="productoEncontrado">
+        <div class="flex items-start gap-4">
+          <div
+            class="w-16 h-16 rounded-xl bg-surface-container-lowest overflow-hidden shrink-0 flex items-center justify-center"
+          >
+            <img
+              *ngIf="resolverImagenProducto(productoEncontrado.imagen) as img"
+              [src]="img"
+              class="w-full h-full object-cover"
+            />
+            <span *ngIf="!productoEncontrado.imagen" class="material-symbols-outlined text-2xl text-outline-variant"
+              >inventory_2</span
+            >
+          </div>
+          <div class="flex-1 min-w-0">
+            <span class="font-sans font-semibold text-xs text-secondary uppercase tracking-wider"
+              >Producto existente</span
+            >
+            <h4 class="font-sans font-bold text-sm text-on-surface mt-1 line-clamp-2">
+              {{ productoEncontrado.nombre }}
+            </h4>
+            <p class="font-sans text-xs text-on-surface-variant mt-0.5">
+              {{ productoEncontrado.precioVenta | currency: 'MXN' }} · Stock: {{ productoEncontrado.existencia }}
+            </p>
+          </div>
+        </div>
+        <button
+          class="w-full mt-3 bg-secondary text-on-secondary font-sans font-semibold text-sm py-2.5 rounded-xl transition-all active:scale-95"
+          (click)="editarProductoEncontrado()"
+        >
+          Editar este producto
+        </button>
+      </div>
+
+      <!-- OpenFoodFacts Suggestion -->
+      <div class="p-4 bg-tertiary-fixed rounded-[16px] border border-tertiary/20" *ngIf="sugerenciaPublica">
+        <div class="flex items-start gap-4">
+          <div
+            class="w-16 h-16 rounded-xl bg-surface-container-lowest overflow-hidden shrink-0 flex items-center justify-center"
+          >
+            <img
+              *ngIf="sugerenciaPublica.imagenUrl"
+              [src]="sugerenciaPublica.imagenUrl"
+              class="w-full h-full object-cover"
+            />
+            <span *ngIf="!sugerenciaPublica.imagenUrl" class="material-symbols-outlined text-2xl text-outline-variant"
+              >nutrition</span
+            >
+          </div>
+          <div class="flex-1 min-w-0">
+            <span class="font-sans font-semibold text-xs text-tertiary uppercase tracking-wider"
+              >Información encontrada</span
+            >
+            <h4 class="font-sans font-bold text-sm text-on-surface mt-1 line-clamp-2">
+              {{ sugerenciaPublica.nombre || 'Producto sin nombre' }}
+            </h4>
+            <p class="font-sans text-xs text-on-surface-variant mt-0.5">
+              <span *ngIf="sugerenciaPublica.marca">{{ sugerenciaPublica.marca }}</span>
+              <span *ngIf="sugerenciaPublica.marca && sugerenciaPublica.tamano"> · </span>
+              <span *ngIf="sugerenciaPublica.tamano">{{ sugerenciaPublica.tamano }}</span>
+              <span *ngIf="sugerenciaPublica.categoria"> · {{ sugerenciaPublica.categoria }}</span>
+            </p>
+          </div>
+        </div>
+        <div class="flex gap-2 mt-3">
+          <button
+            class="flex-1 bg-tertiary text-on-tertiary font-sans font-semibold text-sm py-2.5 rounded-xl transition-all active:scale-95"
+            (click)="usarSugerenciaPublica()"
+          >
+            Usar esta información
+          </button>
+          <button
+            class="px-4 border border-tertiary/30 text-tertiary font-sans font-semibold text-sm py-2.5 rounded-xl transition-all hover:bg-tertiary/10"
+            (click)="continuarManualmente()"
+          >
+            Ignorar
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1">Tamaño</label>
+          <input
+            class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+            type="text"
+            [(ngModel)]="formProducto.tamano"
+            placeholder="Ej. 1L, 500g"
+          />
+        </div>
+        <div>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1">Presentación</label>
+          <input
+            class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+            type="text"
+            [(ngModel)]="formProducto.presentacion"
+            placeholder="Ej. Lata, Botella"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- Información Básica -->
+    <section
+      class="bg-surface-container-lowest rounded-[24px] p-5 shadow-sm border border-surface-variant/30 space-y-4"
+    >
+      <h3
+        class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest mb-2 border-b border-surface-variant pb-2"
+      >
+        Información Básica
+      </h3>
+
+      <div [class.field-invalid]="erroresProducto.nombre">
+        <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1"
+          >Nombre del producto *</label
+        >
+        <input
+          class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+          type="text"
+          [(ngModel)]="formProducto.nombre"
+        />
+        <small class="text-error font-sans text-[10px] ml-1 mt-1 block" *ngIf="erroresProducto.nombre">{{
+          erroresProducto.nombre
+        }}</small>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div [class.field-invalid]="erroresProducto.idCat">
+          <div class="flex items-center justify-between mb-1 ml-1">
+            <label class="block font-sans font-semibold text-xs text-on-surface-variant">Categoría *</label>
+            <button
+              type="button"
+              (click)="crearNuevaCategoriaRapida()"
+              class="text-[11px] font-sans font-semibold text-primary hover:text-primary/80 flex items-center gap-0.5 transition-colors cursor-pointer group focus:outline-none"
+              title="Crear nueva categoría"
+            >
+              <span class="material-symbols-outlined text-[14px] group-hover:rotate-90 transition-transform">add</span>
+              <span>Nueva</span>
+            </button>
+          </div>
+          <app-custom-select
+            [(ngModel)]="formProducto.idCat"
+            [options]="categoriasOpciones"
+            valueKey="id"
+            labelKey="nombre"
+            placeholder="Selecciona categoría"
+            [searchable]="true"
+            [allowCreate]="true"
+            createLabel="Nueva categoría"
+            (createOption)="crearNuevaCategoriaRapida($event)"
+          ></app-custom-select>
+          <small class="text-error font-sans text-[10px] ml-1 mt-1 block" *ngIf="erroresProducto.idCat">{{
+            erroresProducto.idCat
+          }}</small>
+        </div>
+        <div [class.field-invalid]="erroresProducto.idMarca">
+          <div class="flex items-center justify-between mb-1 ml-1">
+            <label class="block font-sans font-semibold text-xs text-on-surface-variant">Marca *</label>
+            <button
+              type="button"
+              (click)="crearNuevaMarcaRapida()"
+              class="text-[11px] font-sans font-semibold text-primary hover:text-primary/80 flex items-center gap-0.5 transition-colors cursor-pointer group focus:outline-none"
+              title="Crear nueva marca"
+            >
+              <span class="material-symbols-outlined text-[14px] group-hover:rotate-90 transition-transform">add</span>
+              <span>Nueva</span>
+            </button>
+          </div>
+          <app-custom-select
+            [(ngModel)]="formProducto.idMarca"
+            [options]="marcasOpciones"
+            valueKey="id"
+            labelKey="nombre"
+            placeholder="Selecciona marca"
+            [searchable]="true"
+            [allowCreate]="true"
+            createLabel="Nueva marca"
+            (createOption)="crearNuevaMarcaRapida($event)"
+          ></app-custom-select>
+          <small class="text-error font-sans text-[10px] ml-1 mt-1 block" *ngIf="erroresProducto.idMarca">{{
+            erroresProducto.idMarca
+          }}</small>
+        </div>
+      </div>
+    </section>
+
+    <section
+      class="bg-surface-container-lowest rounded-[24px] p-5 shadow-sm border border-surface-variant/30 space-y-4"
+    >
+      <h3
+        class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest mb-2 border-b border-surface-variant pb-2"
+      >
+        Precios y Stock
+      </h3>
+
+      <div class="grid grid-cols-2 gap-4">
+        <div [class.field-invalid]="erroresProducto.precio">
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1">Precio Venta *</label>
+          <input
+            class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface font-bold focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+            type="number"
+            min="0"
+            [(ngModel)]="formProducto.precio"
+          />
+          <small class="text-error font-sans text-[10px] ml-1 mt-1 block" *ngIf="erroresProducto.precio">{{
+            erroresProducto.precio
+          }}</small>
+        </div>
+        <div [class.field-invalid]="erroresProducto.costo">
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1">Costo</label>
+          <input
+            class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+            type="number"
+            min="0"
+            [(ngModel)]="formProducto.costo"
+          />
+          <small class="text-error font-sans text-[10px] ml-1 mt-1 block" *ngIf="erroresProducto.costo">{{
+            erroresProducto.costo
+          }}</small>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4">
+        <div [class.field-invalid]="erroresProducto.existencia">
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1">Stock Actual *</label>
+          <input
+            class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+            type="number"
+            min="0"
+            [(ngModel)]="formProducto.existencia"
+          />
+          <small class="text-error font-sans text-[10px] ml-1 mt-1 block" *ngIf="erroresProducto.existencia">{{
+            erroresProducto.existencia
+          }}</small>
+        </div>
+        <div>
+          <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1 ml-1">Stock Mínimo</label>
+          <input
+            class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-3 px-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+            type="number"
+            min="0"
+            [(ngModel)]="formProducto.stockMinimo"
+          />
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div footer class="p-4 md:p-6 pb-safe max-w-2xl mx-auto flex gap-3 w-full">
+    <button
+      class="flex-1 bg-primary-container hover:bg-primary text-on-primary font-sans font-bold text-base py-4 rounded-xl shadow-md transition-all active:scale-95 disabled:opacity-50 flex justify-center items-center gap-2"
+      [disabled]="guardandoProducto"
+      (click)="guardar()"
+    >
+      <app-ui-spinner *ngIf="guardandoProducto" name="crescent" class="w-5 h-5"></app-ui-spinner>
+      {{ guardandoProducto ? 'Guardando...' : 'Guardar Producto' }}
+    </button>
+  </div>
+</app-modal-shell>
+
+<!-- Code Selector Modal -->
+<app-modal-shell
+  [isOpen]="mostrarSelectorCodigos"
+  [size]="'sheet'"
+  [initialBreakpoint]="0.5"
+  [breakpoints]="[0, 0.5, 0.85]"
+  [showHeader]="false"
+  (closed)="mostrarSelectorCodigos = false"
+>
+  <div class="p-6">
+    <div class="flex justify-between items-start mb-6">
+      <div>
+        <h2 class="font-heading font-bold text-xl text-primary">Varios códigos</h2>
+        <p class="text-sm font-sans text-on-surface-variant mt-1">Selecciona el código correcto.</p>
+      </div>
+      <button
+        class="p-2 rounded-full hover:bg-surface-variant text-on-surface transition-colors"
+        (click)="mostrarSelectorCodigos = false"
+      >
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <div class="space-y-3">
+      <button
+        *ngFor="let codigo of codigosDetectados"
+        class="w-full flex items-center gap-4 p-4 bg-surface hover:bg-surface-variant rounded-xl border border-surface-variant transition-colors text-left"
+        (click)="seleccionarCodigo(codigo)"
+      >
+        <span class="material-symbols-outlined text-primary">barcode</span>
+        <span class="font-mono font-medium text-sm text-on-surface">{{ codigo }}</span>
+      </button>
+    </div>
+  </div>
+</app-modal-shell>
+
+<app-catalogo-modal
+  [isOpen]="mostrarModalCatalogoRapido"
+  [tipo]="tipoCatalogoRapido"
+  [item]="itemEditandoRapido"
+  [saving]="guardandoCatalogoRapido"
+  (saved)="guardarCatalogoRapido($event)"
+  (cancelled)="cancelarModalCatalogoRapido()"
+></app-catalogo-modal>

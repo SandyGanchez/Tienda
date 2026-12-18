@@ -1,18 +1,24 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { UiSkeletonComponent } from '../shared/ui/skeleton.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { EstadoPedidoCliente, PedidoAdminDetalle } from '../models/pedido-cliente';
 import { ImagenesService } from '../services/imagenes.service';
 import { PedidosAdminService } from '../services/pedidos-admin.service';
 import { DialogService } from '../services/dialog.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Component({
   selector: 'app-pedido-online-detalle',
   templateUrl: './pedido-online-detalle.page.html',
   styleUrls: ['./pedido-online-detalle.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, UiSkeletonComponent],
 })
 export class PedidoOnlineDetallePage implements OnInit {
   pedido: PedidoAdminDetalle | null = null;
@@ -23,7 +29,7 @@ export class PedidoOnlineDetallePage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(DialogService);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
   readonly imagenes = inject(ImagenesService);
   ngOnInit(): void {
     void this.cargar();

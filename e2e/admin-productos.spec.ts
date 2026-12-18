@@ -84,7 +84,7 @@ test.describe('Admin: CRUD de productos con imagen', () => {
     await expect(page.getByRole('heading', { name: 'Jugo de Naranja' })).toBeVisible();
     await page.locator('button.fixed').click();
     await page.getByRole('button', { name: /Producto individual/ }).click();
-    const modal = page.locator('ion-modal').filter({ hasText: 'Nuevo producto' }).last();
+    const modal = page.getByRole('dialog').filter({ hasText: 'Nuevo producto' }).last();
     await expect(modal).toBeVisible();
     await modal.locator('input[placeholder="Escanea o escribe el código"]').fill('QR-GALLETA-1');
     await modal.locator('input[placeholder="Ej. 1L, 500g"]').fill('200 g');
@@ -98,9 +98,9 @@ test.describe('Admin: CRUD de productos con imagen', () => {
 
     const selects = modal.locator('app-custom-select');
     await selects.nth(0).locator('button').first().click();
-    await page.getByRole('button', { name: 'Bebidas', exact: true }).click();
+    await modal.getByRole('button', { name: 'Bebidas', exact: true }).click();
     await selects.nth(1).locator('button').first().click();
-    await page.getByRole('button', { name: 'Del Valle', exact: true }).click();
+    await modal.getByRole('button', { name: 'Del Valle', exact: true }).click();
 
     const [chooser] = await Promise.all([
       page.waitForEvent('filechooser'),
@@ -126,7 +126,7 @@ test.describe('Admin: CRUD de productos con imagen', () => {
 
     const tarjeta = page.locator('article', { hasText: 'Galletas de Avena' });
     await tarjeta.locator('button[title="Editar producto"]').click();
-    const modalEdicion = page.locator('ion-modal').filter({ hasText: 'Editar producto' }).last();
+    const modalEdicion = page.getByRole('dialog').filter({ hasText: 'Editar producto' }).last();
     await expect(modalEdicion).toBeVisible();
     await modalEdicion.locator('input[type="number"]').nth(0).fill('24');
     await modalEdicion.getByRole('button', { name: /Guardar Producto/ }).click();

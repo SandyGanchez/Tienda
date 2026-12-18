@@ -10,7 +10,7 @@ Este documento reúne las directrices técnicas, arquitectura de infraestructura
 
 ### Stack Tecnológico Principal
 
-* **Frontend**: Angular 20, Ionic Framework 8, Capacitor 8, TailwindCSS, SCSS.
+* **Frontend**: Angular 20 standalone y zoneless (sin Ionic), UI kit propia con TailwindCSS/SCSS, Capacitor 8.
 * **Capacidades Móviles / PWA**: Escaneo de códigos de barra/QR con MLKit y polyfill Web, almacenamiento local y sincronización offline con SQLite (`@capacitor-community/sqlite` y `jeep-sqlite`), actualizaciones en vivo Over-The-Air (OTA) con Capgo (`@capgo/capacitor-updater`), notificaciones push vía Firebase Cloud Messaging (FCM), inicio de sesión social con Google.
 * **Backend**: Node.js 24.x, TypeScript 5.9, Express 5 empaquetado como AWS Lambda Function vía `@vendia/serverless-express` y compilado con `scripts/build-lambda.js` (`esbuild --target=node24`) con versión real de build inyectada en `/health`.
 * **Seguridad y Validación**: Validaciones de esquema con Zod, Hashids para ofuscación de IDs en capas públicas, encriptación de contraseñas con `bcryptjs`, autenticación híbrida (JWT interno + Google OAuth2 Client), CORS exacto por entorno, CSP/headers de seguridad en CloudFront, rate limiting y Helmet.

@@ -1,11 +1,16 @@
+import { CommonModule } from '@angular/common';
 import { Component, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { CrearClienteRapidoDto } from '../../models/fiado';
+import { ModalShellComponent } from '../modal-shell/modal-shell.component';
+import { UiSpinnerComponent } from '../ui/spinner.component';
 
 @Component({
   selector: 'app-cliente-modal',
   templateUrl: './cliente-modal.component.html',
   styleUrls: ['./cliente-modal.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, ModalShellComponent, UiSpinnerComponent],
 })
 export class ClienteModalComponent implements OnChanges {
   @ViewChild('nombreInput') nombreInput?: ElementRef<HTMLInputElement>;

@@ -1,12 +1,12 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, NgZone } from '@angular/core';
+import { inject, Injectable, Injector, NgZone } from '@angular/core';
 import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { ActionPerformed, PushNotificationSchema, Token } from '@capacitor/push-notifications';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AUTH_SESSION_STORE, CLIENTE_SESSION_STORE, PUSH_NOTIFICATIONS } from './tokens';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Injectable({
   providedIn: 'root',
@@ -14,8 +14,8 @@ import { AUTH_SESSION_STORE, CLIENTE_SESSION_STORE, PUSH_NOTIFICATIONS } from '.
 export class PushNotificationService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
-  private readonly push = inject(PUSH_NOTIFICATIONS);
-  private readonly toast = inject(ToastController);
+  private readonly injector = inject(Injector);
+  private readonly toast = inject(ToastService);
   private readonly authSession = inject(AUTH_SESSION_STORE);
   private readonly clienteSession = inject(CLIENTE_SESSION_STORE);
   private readonly zone = inject(NgZone);
@@ -32,6 +32,10 @@ export class PushNotificationService {
   private webListenerRegistrado = false;
   public ultimoError: string | null = null;
   public urlPendiente: string | null = null;
+
+  private get push() {
+    return this.injector.get(PUSH_NOTIFICATIONS);
+  }
 
   consumirUrlPendiente(): string | null {
     const url = this.urlPendiente;

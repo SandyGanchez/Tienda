@@ -1,10 +1,17 @@
-import { Component, inject } from '@angular/core';
-import { ToastController, ViewWillEnter } from '@ionic/angular';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { ClienteShellComponent } from '../cliente-shared/cliente-shell/cliente-shell.component';
+import { UiToggleComponent } from '../shared/ui/toggle.component';
+import { Component, OnInit, inject } from '@angular/core';
 import { AuthService } from '../services/auth.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
 import { ImagenesService } from '../services/imagenes.service';
 import { PushNotificationService } from '../services/push-notification.service';
 import { BiometricService } from '../services/biometric.service';
+import { ToastService } from '../shared/ui/toast.service';
+import { ZonelessRefreshService } from '../services/zoneless-refresh.service';
 
 export interface PerfilUsuario {
   nombre: string;
@@ -23,50 +30,63 @@ export interface PerfilUsuario {
   selector: 'app-perfil',
   templateUrl: './perfil.page.html',
   styleUrls: ['./perfil.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, ClienteShellComponent, UiToggleComponent],
 })
-export class PerfilPage implements ViewWillEnter {
+export class PerfilPage implements OnInit {
   readonly auth = inject(AuthService);
   readonly clienteAuth = inject(ClienteAuthService);
   readonly imagenes = inject(ImagenesService);
   readonly pushService = inject(PushNotificationService);
   readonly biometric = inject(BiometricService);
-  private readonly toastCtrl = inject(ToastController);
+  private readonly toastCtrl = inject(ToastService);
+  private readonly refresh = inject(ZonelessRefreshService);
 
   probandoNotificacion = false;
   sincronizandoNotificaciones = false;
+  biometricoHabilitado = false;
 
-  async ionViewWillEnter(): Promise<void> {
-    await this.biometric.inicializar();
+  async ngOnInit(): Promise<void> {
+    this.biometricoHabilitado = this.biometric.habilitado;
+    try {
+      await this.biometric.inicializar();
 
-    // Si en el navegador ya hay permiso concedido pero aún no hay token cargado, intentar inicializar
-    if (
-      typeof window !== 'undefined' &&
-      'Notification' in window &&
-      Notification.permission === 'granted' &&
-      !this.pushService.tokenActual
-    ) {
-      await this.pushService.inicializar(true);
+      // Si en el navegador ya hay permiso concedido pero aún no hay token cargado, intentar inicializar
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted' &&
+        !this.pushService.tokenActual
+      ) {
+        await this.pushService.inicializar(true);
+      }
+    } finally {
+      this.refresh.refresh();
     }
   }
 
-  async toggleBiometria(event: any): Promise<void> {
-    const valorDeseado = Boolean(event.detail.checked);
-    if (valorDeseado === this.biometric.habilitado) return;
+  async toggleBiometria(valorDeseado: boolean): Promise<void> {
+    if (valorDeseado === this.biometric.habilitado) {
+      this.biometricoHabilitado = valorDeseado;
+      return;
+    }
 
-    if (valorDeseado) {
-      const ok = await this.biometric.setHabilitado(true);
-      if (ok) {
-        await this.mostrarToast('Acceso biométrico activado con éxito en este dispositivo.', 'success');
-      } else {
-        if (event.target) {
-          event.target.checked = false;
+    try {
+      if (valorDeseado) {
+        const ok = await this.biometric.setHabilitado(true);
+        this.biometricoHabilitado = ok;
+        if (ok) {
+          await this.mostrarToast('Acceso biométrico activado con éxito en este dispositivo.', 'success');
+        } else {
+          await this.mostrarToast('No se pudo verificar la biometría o fue cancelada.', 'warning');
         }
-        await this.mostrarToast('No se pudo verificar la biometría o fue cancelada.', 'warning');
+      } else {
+        await this.biometric.setHabilitado(false);
+        this.biometricoHabilitado = false;
+        await this.mostrarToast('Acceso biométrico desactivado.', 'warning');
       }
-    } else {
-      await this.biometric.setHabilitado(false);
-      await this.mostrarToast('Acceso biométrico desactivado.', 'warning');
+    } finally {
+      this.refresh.refresh();
     }
   }
 
@@ -84,6 +104,7 @@ export class PerfilPage implements ViewWillEnter {
       await this.mostrarToast(err?.message || 'Error al enviar notificación de prueba.', 'danger');
     } finally {
       this.probandoNotificacion = false;
+      this.refresh.refresh();
     }
   }
 
@@ -104,6 +125,7 @@ export class PerfilPage implements ViewWillEnter {
       await this.mostrarToast(err?.message || 'Error al sincronizar notificaciones.', 'danger');
     } finally {
       this.sincronizandoNotificaciones = false;
+      this.refresh.refresh();
     }
   }
 
@@ -167,10 +189,14 @@ export class PerfilPage implements ViewWillEnter {
   }
 
   async logout(): Promise<void> {
-    if (this.auth.estaAutenticado()) {
-      await this.auth.logout();
-    } else if (this.clienteAuth.estaAutenticado()) {
-      await this.clienteAuth.logout();
+    try {
+      if (this.auth.estaAutenticado()) {
+        await this.auth.logout();
+      } else if (this.clienteAuth.estaAutenticado()) {
+        await this.clienteAuth.logout();
+      }
+    } finally {
+      this.refresh.refresh();
     }
   }
 }

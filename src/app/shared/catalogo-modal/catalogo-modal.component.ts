@@ -1,4 +1,8 @@
+import { CommonModule } from '@angular/common';
 import { Component, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ModalShellComponent } from '../modal-shell/modal-shell.component';
+import { UiSpinnerComponent } from '../ui/spinner.component';
 
 export interface CatalogoItem {
   id?: string | number | null;
@@ -15,7 +19,8 @@ export interface CatalogoFormData {
   selector: 'app-catalogo-modal',
   templateUrl: './catalogo-modal.component.html',
   styleUrls: ['./catalogo-modal.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, ModalShellComponent, UiSpinnerComponent],
 })
 export class CatalogoModalComponent implements OnChanges {
   @ViewChild('nombreInput') nombreInput?: ElementRef<HTMLInputElement>;

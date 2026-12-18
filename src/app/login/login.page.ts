@@ -1,8 +1,10 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from '../services/auth.service';
@@ -10,6 +12,8 @@ import { BiometricService } from '../services/biometric.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
 import { SucursalService } from '../services/sucursal.service';
 import { SyncService } from '../services/sync.service';
+import { ToastService } from '../shared/ui/toast.service';
+import { ZonelessRefreshService } from '../services/zoneless-refresh.service';
 
 interface TiendaPublica {
   nombre: string | null;
@@ -21,7 +25,8 @@ interface TiendaPublica {
   selector: 'app-login',
   templateUrl: './login.page.html',
   styleUrls: ['./login.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule],
 })
 export class LoginPage implements OnInit {
   correo = '';
@@ -35,18 +40,21 @@ export class LoginPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly clienteAuth = inject(ClienteAuthService);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly imagenes = inject(SucursalService);
   private readonly syncService = inject(SyncService);
+  private readonly refresh = inject(ZonelessRefreshService);
   readonly biometric = inject(BiometricService);
 
   async ngOnInit(): Promise<void> {
     await this.biometric.inicializar();
+    this.refresh.refresh();
 
     if (Capacitor.isNativePlatform()) {
       this.haySesionGuardada =
         (await this.auth.tieneSesionGuardada()) || (await this.clienteAuth.tieneSesionGuardada());
+      this.refresh.refresh();
     }
 
     // Si el usuario ya está autenticado y no tiene biometría habilitada (o en entorno web), redirigir
@@ -101,6 +109,7 @@ export class LoginPage implements OnInit {
       }
     } finally {
       this.autenticando = false;
+      this.refresh.refresh();
     }
   }
 
@@ -145,6 +154,7 @@ export class LoginPage implements OnInit {
       await this.feedback(this.mensajeError(error));
     } finally {
       this.autenticando = false;
+      this.refresh.refresh();
     }
   }
 
@@ -160,6 +170,7 @@ export class LoginPage implements OnInit {
       if (!this.clienteAuth.esCancelacionGoogle(error)) await this.feedback(this.mensajeError(error));
     } finally {
       this.autenticando = false;
+      this.refresh.refresh();
     }
   }
 

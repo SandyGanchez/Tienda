@@ -1,6 +1,7 @@
+import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, Input, OnInit, DestroyRef } from '@angular/core';
-import { NavigationEnd, Router } from '@angular/router';
+import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
@@ -31,7 +32,8 @@ interface TiendaMenu {
   selector: 'app-admin-shell',
   templateUrl: './admin-shell.component.html',
   styleUrls: ['./admin-shell.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, RouterModule],
 })
 export class AdminShellComponent implements OnInit {
   @Input({ required: true }) menuId = '';

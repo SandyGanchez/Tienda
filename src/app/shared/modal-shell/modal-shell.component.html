@@ -1,70 +1,68 @@
-<ion-modal
-  [isOpen]="isOpen"
-  [backdropDismiss]="backdropDismiss"
-  [initialBreakpoint]="initialBreakpoint"
-  [breakpoints]="breakpoints"
-  [class]="computedClass"
-  [focusTrap]="focusTrap"
-  (didDismiss)="onDismiss()"
-  (ionModalDidPresent)="onDidPresent()"
+<div
+  *ngIf="isOpen"
+  class="fixed inset-0 z-[9990] flex bg-black/40 backdrop-blur-sm transition-opacity"
+  [ngClass]="overlayClasses"
+  role="presentation"
+  (click)="onBackdropClick($event)"
 >
-  <ng-template>
+  <div
+    class="flex flex-col overflow-hidden border border-surface-variant/30 bg-surface-container-lowest shadow-2xl outline-none"
+    [ngClass]="[panelClasses, computedClass]"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="title || null"
+    (click)="$event.stopPropagation()"
+  >
     <!-- Header -->
-    <ion-header
-      *ngIf="showHeader"
-      class="ion-no-border border-b border-surface-variant bg-surface-container-lowest shrink-0"
-    >
-      <ion-toolbar class="[--background:theme('colors.surface-container-lowest')] px-2">
-        <!-- Start Close Button -->
-        <ion-buttons slot="start" *ngIf="showCloseButton && closeButtonPosition === 'start'">
-          <button
-            type="button"
-            class="p-2 rounded-full hover:bg-surface-variant text-on-surface transition-colors flex items-center justify-center active:scale-95 ml-1"
-            (click)="onClose()"
-          >
-            <span class="material-symbols-outlined text-xl">close</span>
-          </button>
-        </ion-buttons>
+    <header *ngIf="showHeader" class="shrink-0 border-b border-surface-variant bg-surface-container-lowest">
+      <div class="flex min-h-[56px] items-center gap-2 px-2 py-2">
+        <button
+          *ngIf="showCloseButton && closeButtonPosition === 'start'"
+          type="button"
+          class="ml-1 flex items-center justify-center rounded-full p-2 text-on-surface transition-colors hover:bg-surface-variant active:scale-95"
+          (click)="onClose()"
+          aria-label="Cerrar modal"
+        >
+          <span class="material-symbols-outlined text-xl">close</span>
+        </button>
 
-        <!-- Title -->
-        <ion-title *ngIf="title" class="font-heading font-bold text-lg text-primary">
-          {{ title }}
-          <span *ngIf="subtitle" class="block text-xs font-sans font-normal text-on-surface-variant mt-0.5">
+        <div *ngIf="title" class="min-w-0 flex-1 px-1">
+          <h2 class="font-heading text-lg font-bold leading-tight text-primary">{{ title }}</h2>
+          <p *ngIf="subtitle" class="mt-0.5 block font-sans text-xs font-normal text-on-surface-variant">
             {{ subtitle }}
-          </span>
-        </ion-title>
+          </p>
+        </div>
 
-        <!-- Projected custom header content -->
         <ng-content select="[modal-header]"></ng-content>
 
-        <!-- End Close Button -->
-        <ion-buttons slot="end" *ngIf="showCloseButton && closeButtonPosition === 'end'">
-          <button
-            type="button"
-            class="p-2 rounded-full hover:bg-surface-variant text-on-surface transition-colors flex items-center justify-center active:scale-95 mr-1"
-            (click)="onClose()"
-          >
-            <span class="material-symbols-outlined text-xl">close</span>
-          </button>
-        </ion-buttons>
-
-        <ion-buttons slot="end">
+        <div class="flex items-center gap-1">
           <ng-content select="[modal-header-actions]"></ng-content>
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
+        </div>
 
-    <!-- Body: Clean scrollable container with flex-1 and min-h-0 -->
-    <div class="flex-1 overflow-y-auto bg-surface custom-scrollbar min-h-0 relative">
+        <button
+          *ngIf="showCloseButton && closeButtonPosition === 'end'"
+          type="button"
+          class="mr-1 flex items-center justify-center rounded-full p-2 text-on-surface transition-colors hover:bg-surface-variant active:scale-95"
+          (click)="onClose()"
+          aria-label="Cerrar modal"
+        >
+          <span class="material-symbols-outlined text-xl">close</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Body -->
+    <div class="custom-scrollbar relative min-h-0 flex-1 overflow-y-auto bg-surface">
       <ng-content></ng-content>
     </div>
 
     <!-- Footer -->
-    <ion-footer
+    <footer
       *ngIf="showFooter"
-      class="ion-no-border bg-surface-container-lowest border-t border-surface-variant shrink-0"
+      class="shrink-0 border-t border-surface-variant bg-surface-container-lowest"
+      style="padding-bottom: var(--safe-area-bottom)"
     >
       <ng-content select="[footer]"></ng-content>
-    </ion-footer>
-  </ng-template>
-</ion-modal>
+    </footer>
+  </div>
+</div>

@@ -2,7 +2,7 @@ import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
-import { IonicModule } from '@ionic/angular';
+import { UiSpinnerComponent } from '../shared/ui/spinner.component';
 import { AuthService } from '../services/auth.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
 import { BiometricService } from '../services/biometric.service';
@@ -14,7 +14,7 @@ import { SyncService } from '../services/sync.service';
   templateUrl: './startup.component.html',
   styleUrls: ['./startup.component.scss'],
   standalone: true,
-  imports: [CommonModule, IonicModule],
+  imports: [CommonModule, UiSpinnerComponent],
 })
 export class StartupComponent implements OnInit {
   private readonly auth = inject(AuthService);

@@ -1,27 +1,30 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { ClienteShellComponent } from '../cliente-shared/cliente-shell/cliente-shell.component';
+import { UiSkeletonComponent } from '../shared/ui/skeleton.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { EstadoPedidoCliente, PedidoClienteResumen } from '../models/pedido-cliente';
 import { PedidosClienteService } from '../services/pedidos-cliente.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Component({
   selector: 'app-mis-pedidos',
   templateUrl: './mis-pedidos.page.html',
   styleUrls: ['./mis-pedidos.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, ClienteShellComponent, UiSkeletonComponent],
 })
 export class MisPedidosPage implements OnInit {
   pedidos: PedidoClienteResumen[] = [];
   cargando = true;
   private readonly api = inject(PedidosClienteService);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
 
   ngOnInit(): void {
     void this.cargar();
-  }
-  ionViewWillEnter(): void {
-    if (!this.cargando) void this.cargar();
   }
 
   async cargar(): Promise<void> {
