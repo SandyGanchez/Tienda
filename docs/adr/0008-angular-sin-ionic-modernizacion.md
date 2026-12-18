@@ -36,7 +36,7 @@
 | Coincidencias de `any` en `src/app/**/*.ts` | 89 | 78 |
 | Dependencias Ionic / `ionicons` | 4 paquetes | 0 (solo `@ionic/cli-framework-output` transitivo de `@capacitor/cli`) |
 
-Validación: `npm run verify` (lint, format, backend), Karma **131/131**, Playwright E2E **12/12** (incluye móvil 390×844 del catálogo), build de producción con `@angular/build:application`.
+Validación: `npm run verify` (lint, format, backend), Karma **131/131**, Playwright E2E **12/12** (incluye móvil 390×844 del catálogo), build de producción con `@angular/build:application`. Desplegado en producción con backend Lambda `1.0.0+4f33963`, OTA `20261218.191324` y APK **v1.1.3 (build 5)** con el bundle embebido; validación de producción 8/8 y smoke móvil del catálogo (scroll por cursor, búsqueda y filtro de categoría) correctos.
 
 ## Deuda remanente medida
 
