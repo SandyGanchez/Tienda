@@ -19,6 +19,7 @@
 - Bug del catálogo móvil y paginación backend:
   - `GET /public/productos?limit=16&cursor=...` devuelve `{ items, nextCursor, hasMore, categorias }`; el cursor es opaco (DynamoDB `LastEvaluatedKey`) y admite `q`, `idCat` e `idMarca`. Sin parámetros de paginación conserva la respuesta legacy en arreglo para compatibilidad con clientes anteriores/checkout.
   - El frontend consume páginas con `CatalogoPublicoService`, hace scroll infinito con IntersectionObserver, debounce de búsqueda y filtros por categoría enviados al backend; ya no corta un arreglo local.
+  - Optimización posterior: la paginación usa siempre la tabla principal con lectura consistente y filtros `idCat`/`idMarca` en DynamoDB (mismo orden por SK para “Todos” y categoría, sin GSI1); `categorias` solo viaja en la primera página (el cliente conserva las ya cargadas) y `q` normaliza acentos y exige todos los términos en cualquier orden. Desplegado en Lambda `1.0.0+39ed3f6`.
   - La barra de navegación inferior pasó de `position: fixed` a flujo flex (`shrink-0`) dentro de `ClienteShell`, con `main` en `min-h-0 overflow-y-auto`, de modo que la última fila del catálogo queda visible y su botón `+` responde. El E2E móvil 390×844 verifica geometría y botón `+` de la última tarjeta.
 - División de páginas críticas:
   - `ProductosPage` (de 1089 líneas TS / 619 HTML a 366 TS / ~197 HTML) delega el formulario y escaneo de producto en `ProductoFormModalComponent`; el padre conserva listado, filtros, alta rápida y eliminación.
