@@ -188,12 +188,11 @@
               </div>
             </div>
             <div class="flex items-center gap-2">
-              <ion-toggle
-                [checked]="biometric.habilitado"
-                (ionChange)="toggleBiometria($event)"
-                color="primary"
-                aria-label="Activar acceso biométrico"
-              ></ion-toggle>
+              <app-ui-toggle
+                [(checked)]="biometricoHabilitado"
+                (checkedChange)="toggleBiometria($event)"
+                ariaLabel="Activar acceso biométrico"
+              ></app-ui-toggle>
             </div>
           </div>
         </div>

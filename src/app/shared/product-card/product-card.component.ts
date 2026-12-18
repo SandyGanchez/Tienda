@@ -1,3 +1,4 @@
+import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, inject, Input, Output } from '@angular/core';
 import { ImagenesService } from '../../services/imagenes.service';
 
@@ -7,7 +8,8 @@ export type ProductCardMode = 'admin' | 'cajero' | 'catalogo';
   selector: 'app-product-card',
   templateUrl: './product-card.component.html',
   styleUrls: ['./product-card.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule],
 })
 export class ProductCardComponent {
   private _producto: any;

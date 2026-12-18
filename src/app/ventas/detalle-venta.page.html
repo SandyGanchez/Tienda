@@ -530,7 +530,7 @@
           [disabled]="cancelandoVenta || motivoCancelacion.trim().length < 3"
           class="px-5 py-2.5 rounded-xl bg-error hover:bg-error/90 text-on-error font-sans font-bold text-xs transition-all active:scale-95 flex items-center gap-1.5 disabled:opacity-50 shadow-sm"
         >
-          <ion-spinner *ngIf="cancelandoVenta" name="crescent" class="w-4 h-4"></ion-spinner>
+          <app-ui-spinner *ngIf="cancelandoVenta" name="crescent" class="w-4 h-4"></app-ui-spinner>
           <span *ngIf="!cancelandoVenta" class="material-symbols-outlined text-[16px]">cancel</span>
           <span>{{ cancelandoVenta ? 'Cancelando...' : 'Confirmar cancelación' }}</span>
         </button>

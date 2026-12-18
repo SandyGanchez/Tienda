@@ -86,4 +86,53 @@ test.describe('Catálogo cliente → carrito → checkout → pedido', () => {
     );
     expect(CLIENTE_SESION.token).toBeTruthy();
   });
+
+  test('catálogo móvil: la barra inferior no tapa la última tarjeta y su botón + responde', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const productos = Array.from({ length: 20 }, (_, indice) =>
+      productoPublico({
+        id: String(indice + 1),
+        uuid: `prod-${indice + 1}`,
+        nombre: `Producto ${indice + 1}`,
+      }),
+    );
+    api.on((req) => {
+      if (req.method === 'GET' && req.path === '/public/productos') {
+        return { body: productos };
+      }
+      return undefined;
+    });
+
+    await seedCliente(page);
+    await page.goto('/catalogo');
+
+    await expect(page.getByRole('heading', { name: /^Producto 1\b/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Producto 17\b/ })).toHaveCount(0);
+
+    const scroller = page.locator('app-cliente-shell main');
+    await scroller.evaluate((elemento) => {
+      elemento.scrollTop = elemento.scrollHeight;
+    });
+
+    await expect(page.getByRole('heading', { name: /^Producto 20\b/ })).toBeVisible();
+
+    await scroller.evaluate((elemento) => {
+      elemento.scrollTop = elemento.scrollHeight;
+    });
+
+    const ultimaTarjeta = page.locator('app-product-card').filter({ hasText: 'Producto 20' });
+    const botonAgregar = ultimaTarjeta.getByRole('button', { name: 'Agregar al carrito' });
+    await botonAgregar.scrollIntoViewIfNeeded();
+    await expect(botonAgregar).toBeVisible();
+    await expect(botonAgregar).toBeInViewport();
+
+    const navMovil = page.locator('app-cliente-shell nav').last();
+    const [cajaBoton, cajaNav] = await Promise.all([botonAgregar.boundingBox(), navMovil.boundingBox()]);
+    expect(cajaBoton).not.toBeNull();
+    expect(cajaNav).not.toBeNull();
+    expect(cajaBoton!.y + cajaBoton!.height).toBeLessThanOrEqual(cajaNav!.y + 1);
+
+    await botonAgregar.click();
+    await expect(page.getByText('Producto 20 se agregó al carrito.')).toBeVisible();
+  });
 });

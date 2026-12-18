@@ -1,0 +1,330 @@
+<app-modal-shell
+  [isOpen]="isOpen"
+  [title]="'Corte de caja'"
+  [subtitle]="'Control de turno y arqueo'"
+  [size]="'lg'"
+  [showFooter]="true"
+  (closed)="onClosed()"
+>
+  <!-- SPINNER CARGANDO CORTE -->
+  <div *ngIf="cargandoCorte" class="flex flex-col items-center justify-center py-16 text-on-surface-variant">
+    <app-ui-spinner color="primary" class="w-8 h-8"></app-ui-spinner>
+    <p class="mt-4 font-sans text-sm font-medium">Calculando arqueo y resumen de caja...</p>
+  </div>
+
+  <!-- CONTENIDO DEL CORTE -->
+  <div *ngIf="!cargandoCorte && resumen as r" class="p-4 md:p-6 space-y-6">
+    <!-- Alerta de conflictos de sincronización -->
+    <div
+      *ngIf="conflictosPendientes > 0"
+      class="bg-error/10 border border-error/30 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-error shadow-sm"
+    >
+      <div class="flex items-center gap-3">
+        <span class="material-symbols-outlined text-2xl shrink-0">warning</span>
+        <div>
+          <p class="font-sans font-bold text-sm">
+            Hay {{ conflictosPendientes }} venta(s) con conflicto de sincronización
+          </p>
+          <p class="font-sans text-xs text-on-surface-variant">
+            Resuélvelas antes de cerrar para que las ventas se sincronicen o descarten correctamente.
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        (click)="onResolverConflictos()"
+        class="px-3.5 py-1.5 rounded-xl bg-error text-on-error font-sans font-semibold text-xs shrink-0 cursor-pointer shadow-sm active:scale-95 transition-all"
+      >
+        Resolver conflictos
+      </button>
+    </div>
+
+    <!-- Tarjeta Info del Turno -->
+    <div
+      class="bg-surface-container-lowest rounded-2xl p-4 md:p-5 border border-surface-variant/30 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"
+    >
+      <div class="flex items-center gap-3">
+        <div
+          class="w-11 h-11 rounded-2xl bg-primary-fixed flex items-center justify-center text-primary-container shrink-0"
+        >
+          <span class="material-symbols-outlined text-2xl">point_of_sale</span>
+        </div>
+        <div>
+          <h4 class="font-heading font-bold text-base text-on-surface">
+            {{ r.empleado || cajeroNombre || 'Cajero' }}
+          </h4>
+          <p class="font-sans text-xs text-on-surface-variant">
+            {{ r.nombreSuc || 'Sucursal Principal' }} • Turno #{{ r.id || r.uuidSesionCaja.substring(0, 8) }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-6 border-t md:border-t-0 border-surface-variant/30 pt-3 md:pt-0">
+        <div>
+          <span class="block font-sans text-[11px] text-on-surface-variant uppercase tracking-wider font-semibold"
+            >Apertura</span
+          >
+          <span class="font-sans text-xs text-on-surface font-medium">{{ r.fechaHoraApertura | date: 'short' }}</span>
+        </div>
+        <div>
+          <span class="block font-sans text-[11px] text-on-surface-variant uppercase tracking-wider font-semibold"
+            >Fondo Inicial</span
+          >
+          <span class="font-sans text-xs font-bold text-primary">{{ r.fondoInicial | currency: 'MXN' }}</span>
+        </div>
+        <span
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary-fixed text-tertiary text-xs font-semibold font-sans"
+        >
+          <span class="w-2 h-2 rounded-full bg-tertiary"></span>
+          Abierta
+        </span>
+      </div>
+    </div>
+
+    <!-- Resumen de Movimientos y Ventas -->
+    <div class="space-y-3">
+      <h5 class="font-heading font-bold text-sm text-on-surface-variant uppercase tracking-wider px-1">
+        Desglose Financiero
+      </h5>
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+        <!-- Fondo Inicial -->
+        <div
+          class="bg-surface-container-lowest rounded-2xl p-3.5 border border-surface-variant/30 shadow-sm flex flex-col justify-between"
+        >
+          <span class="text-xs text-on-surface-variant font-sans">Fondo Inicial</span>
+          <span class="text-base font-bold text-on-surface font-sans mt-1">{{ r.fondoInicial | currency: 'MXN' }}</span>
+        </div>
+
+        <!-- Ventas en Efectivo -->
+        <div
+          class="bg-surface-container-lowest rounded-2xl p-3.5 border border-surface-variant/30 shadow-sm flex flex-col justify-between"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-on-surface-variant font-sans">Ventas Efectivo</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-tertiary-fixed text-tertiary font-semibold font-sans"
+              >+EFECTIVO</span
+            >
+          </div>
+          <span class="text-base font-bold text-tertiary font-sans mt-1">{{ r.totalEfectivo | currency: 'MXN' }}</span>
+        </div>
+
+        <!-- Entradas / Ingresos -->
+        <div
+          class="bg-surface-container-lowest rounded-2xl p-3.5 border border-surface-variant/30 shadow-sm flex flex-col justify-between"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-on-surface-variant font-sans">Ingresos Extra</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-tertiary-fixed text-tertiary font-semibold font-sans"
+              >+INGRESO</span
+            >
+          </div>
+          <span class="text-base font-bold text-tertiary font-sans mt-1">{{ r.totalIngresos | currency: 'MXN' }}</span>
+        </div>
+
+        <!-- Retiros de Caja -->
+        <div
+          class="bg-surface-container-lowest rounded-2xl p-3.5 border border-surface-variant/30 shadow-sm flex flex-col justify-between"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-on-surface-variant font-sans">Retiros / Salidas</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-error-container text-error font-semibold font-sans"
+              >-RETIRO</span
+            >
+          </div>
+          <span class="text-base font-bold text-error font-sans mt-1">{{ r.totalRetiros | currency: 'MXN' }}</span>
+        </div>
+
+        <!-- Tarjeta (Informativo) -->
+        <div
+          class="bg-surface-container-lowest rounded-2xl p-3.5 border border-surface-variant/30 shadow-sm flex flex-col justify-between opacity-85"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-on-surface-variant font-sans">Tarjeta</span>
+            <span
+              class="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-semibold font-sans"
+              >DIGITAL</span
+            >
+          </div>
+          <span class="text-base font-bold text-on-surface font-sans mt-1">{{ r.totalTarjeta | currency: 'MXN' }}</span>
+        </div>
+
+        <!-- Transferencia (Informativo) -->
+        <div
+          class="bg-surface-container-lowest rounded-2xl p-3.5 border border-surface-variant/30 shadow-sm flex flex-col justify-between opacity-85"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-on-surface-variant font-sans">Transferencias</span>
+            <span
+              class="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-semibold font-sans"
+              >DIGITAL</span
+            >
+          </div>
+          <span class="text-base font-bold text-on-surface font-sans mt-1">{{
+            r.totalTransferencia | currency: 'MXN'
+          }}</span>
+        </div>
+
+        <!-- Fiado / Crédito (Informativo) -->
+        <div
+          class="bg-surface-container-lowest rounded-2xl p-3.5 border border-surface-variant/30 shadow-sm flex flex-col justify-between opacity-85"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-on-surface-variant font-sans">Crédito (Fiado)</span>
+            <span
+              class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 font-semibold font-sans"
+              >POR COBRAR</span
+            >
+          </div>
+          <span class="text-base font-bold text-on-surface font-sans mt-1">{{
+            r.totalFiado || 0 | currency: 'MXN'
+          }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Resumen Totales (Total Ventas y Efectivo Esperado) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div
+        class="bg-surface-container rounded-2xl p-4 border border-surface-variant/30 flex items-center justify-between"
+      >
+        <div>
+          <span class="block text-xs font-semibold text-on-surface-variant font-sans uppercase">Total Vendido</span>
+          <span class="text-xs text-on-surface-variant font-sans">{{ r.numeroVentas }} venta(s) registradas</span>
+        </div>
+        <span class="font-heading font-bold text-xl text-on-surface">{{ r.totalVentas | currency: 'MXN' }}</span>
+      </div>
+
+      <div class="bg-primary/10 rounded-2xl p-4 border border-primary/20 flex items-center justify-between">
+        <div>
+          <span class="block text-xs font-bold text-primary font-sans uppercase tracking-wider">Efectivo Esperado</span>
+          <span class="text-[11px] text-on-surface-variant font-sans">En cajón de dinero</span>
+        </div>
+        <span class="font-heading font-bold text-2xl text-primary">{{ r.efectivoEsperado | currency: 'MXN' }}</span>
+      </div>
+    </div>
+
+    <!-- Conteo Físico / Arqueo -->
+    <div
+      class="bg-surface-container-lowest rounded-2xl p-4 md:p-5 border border-surface-variant/30 shadow-sm space-y-4"
+    >
+      <h5 class="font-heading font-bold text-sm text-on-surface">Declaración y Conteo de Efectivo</h5>
+
+      <div>
+        <label
+          class="block text-xs font-semibold text-on-surface-variant font-sans uppercase tracking-wider mb-1.5"
+          for="efectivoContado"
+        >
+          Efectivo Físico Contado ($) *
+        </label>
+        <div class="relative">
+          <span
+            class="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant material-symbols-outlined text-[20px]"
+            >payments</span
+          >
+          <input
+            id="efectivoContado"
+            type="number"
+            min="0"
+            step="any"
+            [ngModel]="efectivoContado"
+            (ngModelChange)="efectivoContadoChange.emit($event)"
+            placeholder="0.00"
+            class="w-full bg-surface border border-surface-variant/50 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl py-3 pl-11 pr-4 font-heading text-lg font-bold text-on-surface shadow-sm transition-all"
+          />
+        </div>
+      </div>
+
+      <!-- Diferencia informativa -->
+      <div *ngIf="efectivoContado !== null && efectivoContado !== undefined">
+        <!-- Cuadrada -->
+        <div
+          *ngIf="diferenciaInformativa === 0"
+          class="bg-tertiary-fixed/60 border border-tertiary/30 rounded-xl p-3.5 flex items-center gap-3 text-tertiary"
+        >
+          <span class="material-symbols-outlined text-2xl">check_circle</span>
+          <div>
+            <span class="block font-heading font-bold text-sm">Caja Cuadrada Exacta</span>
+            <span class="block font-sans text-xs opacity-90">Diferencia: $0.00 MXN</span>
+          </div>
+        </div>
+
+        <!-- Sobrante -->
+        <div
+          *ngIf="diferenciaInformativa > 0"
+          class="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex items-center gap-3 text-amber-900"
+        >
+          <span class="material-symbols-outlined text-2xl text-amber-700">arrow_upward</span>
+          <div>
+            <span class="block font-heading font-bold text-sm">Sobrante de Efectivo</span>
+            <span class="block font-sans text-xs opacity-90"
+              >Diferencia: +{{ diferenciaInformativa | currency: 'MXN' }}</span
+            >
+          </div>
+        </div>
+
+        <!-- Faltante -->
+        <div
+          *ngIf="diferenciaInformativa < 0"
+          class="bg-error-container/60 border border-error/30 rounded-xl p-3.5 flex items-center gap-3 text-error"
+        >
+          <span class="material-symbols-outlined text-2xl">warning</span>
+          <div>
+            <span class="block font-heading font-bold text-sm">Faltante de Efectivo</span>
+            <span class="block font-sans text-xs opacity-90"
+              >Diferencia: {{ diferenciaInformativa | currency: 'MXN' }}</span
+            >
+          </div>
+        </div>
+      </div>
+
+      <!-- Nota cuando no se ha ingresado monto -->
+      <p
+        *ngIf="efectivoContado === null || efectivoContado === undefined"
+        class="text-xs text-on-surface-variant font-sans italic"
+      >
+        * Cuenta los billetes y monedas en el cajón e ingresa el monto total para comparar contra el saldo esperado.
+      </p>
+
+      <!-- Observaciones -->
+      <div>
+        <label
+          class="block text-xs font-semibold text-on-surface-variant font-sans uppercase tracking-wider mb-1.5"
+          for="corteObservaciones"
+        >
+          Observaciones del turno (Opcional)
+        </label>
+        <textarea
+          id="corteObservaciones"
+          [ngModel]="observaciones"
+          (ngModelChange)="observacionesChange.emit($event)"
+          maxlength="255"
+          rows="2"
+          class="w-full bg-surface border border-surface-variant/50 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl p-3 font-sans text-sm text-on-surface shadow-sm resize-none transition-all"
+          placeholder="Aclaraciones sobre diferencias, billetes falsos, incidencias..."
+        ></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER ACTIONS -->
+  <div footer class="flex items-center justify-end gap-3 p-4">
+    <button
+      type="button"
+      class="px-4 py-2.5 rounded-xl border border-surface-variant hover:bg-surface-container text-on-surface-variant active:scale-95 transition-all text-sm font-sans font-semibold cursor-pointer"
+      (click)="onClosed()"
+    >
+      Cancelar
+    </button>
+
+    <button
+      type="button"
+      class="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary font-sans font-semibold text-sm shadow-sm flex items-center gap-2 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+      [disabled]="efectivoContado === null || efectivoContado < 0 || cerrando"
+      (click)="onCerrar()"
+    >
+      <app-ui-spinner *ngIf="cerrando" name="crescent" class="w-4 h-4"></app-ui-spinner>
+      <span *ngIf="!cerrando" class="material-symbols-outlined text-[18px]">lock</span>
+      <span>{{ cerrando ? 'Cerrando caja...' : 'Cerrar Turno y Caja' }}</span>
+    </button>
+  </div>
+</app-modal-shell>

@@ -153,7 +153,7 @@
                 [disabled]="procesando || !transferenciaDisponible"
                 (click)="generarPedido()"
               >
-                <ion-spinner name="crescent" class="w-4 h-4" *ngIf="procesando"></ion-spinner>
+                <app-ui-spinner name="crescent" class="w-4 h-4" *ngIf="procesando"></app-ui-spinner>
                 {{ procesando ? 'Verificando...' : 'Generar reserva' }}
               </button>
             </section>

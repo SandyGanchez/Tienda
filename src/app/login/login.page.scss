@@ -3,7 +3,10 @@
 ========================================================= */
 
 .login-content {
-  --background: #f7f6f3;
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+  background: #f7f6f3;
 }
 
 /* =========================================================
@@ -472,36 +475,45 @@
   font-size: 21px;
 }
 
-.field-control ion-input {
-  --background: transparent;
-
-  --color: #4f4a52;
-
-  --placeholder-color: #9c959e;
-  --placeholder-opacity: 1;
-
-  --padding-start: 12px;
-  --padding-end: 10px;
-
-  min-height: 52px;
-
+.field-control input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 52px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #4f4a52;
+  font-family: inherit;
   font-size: 15px;
+}
+
+.field-control input::placeholder {
+  color: #9c959e;
+  opacity: 1;
 }
 
 .password-toggle {
   flex: 0 0 auto;
 
+  display: grid;
+  place-items: center;
+
   width: 45px;
   height: 45px;
 
   margin: 0 4px 0 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #80778a;
+  cursor: pointer;
+}
 
-  --color: #80778a;
-
-  --padding-start: 0;
-  --padding-end: 0;
-
-  --border-radius: 50%;
+.password-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* =========================================================
@@ -509,24 +521,40 @@
 ========================================================= */
 
 .biometric-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
   height: 52px;
   margin: 0 0 10px 0;
+  padding: 0 16px;
 
-  --background: #fff4f8;
-  --background-hover: #fae4ee;
-  --background-activated: #f5d4e4;
+  border: 1.5px solid #e5b3cb;
+  border-radius: 17px;
+  background: #fff4f8;
+  color: #8b3a62;
+  box-shadow: 0 4px 14px rgba(139, 58, 98, 0.08);
 
-  --color: #8b3a62;
-  --border-color: #e5b3cb;
-  --border-width: 1.5px;
-  --border-style: solid;
-  --border-radius: 17px;
-
-  --box-shadow: 0 4px 14px rgba(139, 58, 98, 0.08);
-
+  font-family: inherit;
   font-weight: 700;
   font-size: 14px;
   text-transform: none;
+  cursor: pointer;
+  transition: background 0.2s ease;
+
+  &:hover {
+    background: #fae4ee;
+  }
+
+  &:active {
+    background: #f5d4e4;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 
   .biometric-icon {
     margin-right: 8px;
@@ -539,23 +567,42 @@
 ========================================================= */
 
 .login-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  width: 100%;
   height: 54px;
 
   margin-top: 7px;
+  padding: 0 16px;
 
-  --background: #80778a;
-  --background-hover: #756d80;
-  --background-activated: #716978;
+  border: none;
+  border-radius: 17px;
+  background: #80778a;
+  color: #ffffff;
+  box-shadow: 0 9px 22px rgba(128, 119, 138, 0.2);
 
-  --color: #ffffff;
-
-  --border-radius: 17px;
-
-  --box-shadow: 0 9px 22px rgba(128, 119, 138, 0.2);
-
+  font-family: inherit;
+  font-size: 15px;
   font-weight: 700;
-
   text-transform: none;
+  cursor: pointer;
+  transition: background 0.2s ease;
+
+  &:hover {
+    background: #756d80;
+  }
+
+  &:active {
+    background: #716978;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 }
 
 /* =========================================================
@@ -599,27 +646,34 @@
 }
 
 .google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
   height: 52px;
+  padding: 0 16px;
 
-  --background: #ffffff;
+  border: 1px solid #cccbd9;
+  border-radius: 17px;
+  background: #ffffff;
+  color: #4f4a52;
 
-  --color: #4f4a52;
-
-  --border-color: #cccbd9;
-  --border-width: 1px;
-  --border-style: solid;
-
-  --border-radius: 17px;
-
-  --box-shadow: none;
-
+  font-family: inherit;
   font-weight: 600;
-
+  font-size: 15px;
   text-transform: none;
-}
+  cursor: pointer;
+  transition: background 0.2s ease;
 
-.google-button:hover {
-  --background: #f8f7fa;
+  &:hover {
+    background: #f8f7fa;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 }
 
 .google-letter {
@@ -670,16 +724,23 @@
   font-size: 13px;
 }
 
-.catalog-link ion-button {
-  --color: #80778a;
+.catalog-link .catalog-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 
   margin: 0;
+  padding: 6px 4px;
 
+  border: none;
+  background: transparent;
+  color: #80778a;
+
+  font-family: inherit;
   font-size: 13px;
-
   font-weight: 700;
-
   text-transform: none;
+  cursor: pointer;
 }
 
 /* =========================================================
@@ -736,7 +797,7 @@
 
 @media (max-width: 760px) {
   .login-content {
-    --background: linear-gradient(160deg, #d8e9f0 0%, #f3e6d5 52%, #ffffff 100%);
+    background: linear-gradient(160deg, #d8e9f0 0%, #f3e6d5 52%, #ffffff 100%);
   }
 
   .login-shell {

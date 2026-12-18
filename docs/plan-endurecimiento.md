@@ -199,3 +199,5 @@ Objetivo: copia verificada y portable de DynamoDB, de uploads y de configuració
 - **Retiro final:** desinstalar `@ionic/angular`, `@ionic/angular-toolkit`, `@ionic/pwa-elements`, `ionic.config.json`; limpiar `angular.json`/estilos; build final y medición (bundle, páginas >500 líneas, `any`).
 
 **DoD:** `grep` sin `ion-*`/`IonicModule`/`@ionic/angular`; build Angular standalone/zoneless verde; UI kit con tests; E2E verdes; páginas críticas divididas; bundle y deuda medidos antes/después.
+
+**Estado (2026-12-18):** Implementado en la rama `feat/fase8-angular-sin-ionic`; ver `docs/adr/0008-angular-sin-ionic-modernizacion.md` para arquitectura, métricas y deuda remanente.

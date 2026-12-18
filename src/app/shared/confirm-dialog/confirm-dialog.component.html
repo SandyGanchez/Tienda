@@ -2,6 +2,9 @@
   <div
     *ngIf="state.isOpen"
     class="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm transition-opacity duration-200 animate-fadeIn"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="state.title"
     (click)="state.isPrompt ? null : dialog.handleCancel()"
   >
     <div
@@ -29,7 +32,10 @@
       </h3>
 
       <!-- Message -->
-      <p *ngIf="state.message" class="font-sans text-sm text-on-surface-variant mb-6 leading-relaxed">
+      <p
+        *ngIf="state.message"
+        class="font-sans text-sm text-on-surface-variant mb-6 leading-relaxed whitespace-pre-line"
+      >
         {{ state.message }}
       </p>
 

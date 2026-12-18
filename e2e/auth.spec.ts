@@ -35,9 +35,8 @@ test.describe('Autenticación, sesión y autorización por rol', () => {
     });
 
     await page.goto('/login');
-    const inputs = page.locator('ion-input input');
-    await inputs.nth(0).fill('admin@tienda.test');
-    await inputs.nth(1).fill('ClaveSegura123!');
+    await page.locator('#login-correo').fill('admin@tienda.test');
+    await page.locator('#login-password').fill('ClaveSegura123!');
     await page
       .getByRole('button', { name: /Iniciar sesión/i })
       .last()
@@ -62,9 +61,8 @@ test.describe('Autenticación, sesión y autorización por rol', () => {
     });
 
     await page.goto('/login');
-    const inputs = page.locator('ion-input input');
-    await inputs.nth(0).fill('admin@tienda.test');
-    await inputs.nth(1).fill('incorrecta');
+    await page.locator('#login-correo').fill('admin@tienda.test');
+    await page.locator('#login-password').fill('incorrecta');
     await page
       .getByRole('button', { name: /Iniciar sesión/i })
       .last()
@@ -89,9 +87,8 @@ test.describe('Autenticación, sesión y autorización por rol', () => {
     });
 
     await page.goto('/login');
-    const inputs = page.locator('ion-input input');
-    await inputs.nth(0).fill('cajero@tienda.test');
-    await inputs.nth(1).fill('ClaveSegura123!');
+    await page.locator('#login-correo').fill('cajero@tienda.test');
+    await page.locator('#login-password').fill('ClaveSegura123!');
     await page
       .getByRole('button', { name: /Iniciar sesión/i })
       .last()

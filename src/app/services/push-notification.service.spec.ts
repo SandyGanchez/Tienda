@@ -3,7 +3,7 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
-import { ToastController } from '@ionic/angular';
+import { ToastService } from '../shared/ui/toast.service';
 import { environment } from '../../environments/environment';
 import { AUTH_SESSION_STORE, CLIENTE_SESSION_STORE, PUSH_NOTIFICATIONS } from './tokens';
 import { PushNotificationService } from './push-notification.service';
@@ -37,7 +37,7 @@ describe('PushNotificationService', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: Router, useValue: { url: '/', navigateByUrl: jasmine.createSpy('navigateByUrl') } },
-        { provide: ToastController, useValue: { create: jasmine.createSpy('create') } },
+        { provide: ToastService, useValue: { create: jasmine.createSpy('create') } },
         { provide: AUTH_SESSION_STORE, useValue: authStore },
         { provide: CLIENTE_SESSION_STORE, useValue: { token: null } },
         { provide: PUSH_NOTIFICATIONS, useValue: push },

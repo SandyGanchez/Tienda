@@ -2,11 +2,11 @@ import { inject, Injectable } from '@angular/core';
 import { App } from '@capacitor/app';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
-import { ToastController } from '@ionic/angular';
 import { BehaviorSubject } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { coincideChecksumSha256, verificarFirmaManifiestoOta, validarUrlsManifiestoOta } from './ota-signature';
 import { LOCAL_NOTIFICATIONS } from './tokens';
+import { ToastService } from '../shared/ui/toast.service';
 
 export interface AppVersionManifest {
   version: string;
@@ -54,7 +54,7 @@ export interface LiveUpdateState {
   providedIn: 'root',
 })
 export class LiveUpdateService {
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
   private readonly localNotifications = inject(LOCAL_NOTIFICATIONS);
   private comprobando = false;
   private localWebVersion: string | null = null;

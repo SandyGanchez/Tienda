@@ -1,16 +1,21 @@
 import { Component, inject, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SqliteService } from './services/sqlite.service';
 import { SyncService } from './services/sync.service';
 import { LiveUpdateService } from './services/live-update.service';
 import { PushNotificationService } from './services/push-notification.service';
+import { ConfirmDialogComponent } from './shared/confirm-dialog/confirm-dialog.component';
+import { ToastOutletComponent } from './shared/ui/toast-outlet.component';
 
 @Component({
   selector: 'app-root',
   templateUrl: 'app.component.html',
   styleUrls: ['app.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, RouterModule, ConfirmDialogComponent, ToastOutletComponent],
 })
 export class AppComponent implements OnInit {
   private readonly sqliteService = inject(SqliteService);

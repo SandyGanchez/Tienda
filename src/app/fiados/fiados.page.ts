@@ -1,20 +1,27 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { ClienteModalComponent } from '../shared/cliente-modal/cliente-modal.component';
+import { UiSkeletonComponent } from '../shared/ui/skeleton.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { ClienteDeudor, CrearClienteRapidoDto, FiadoResumen, MovimientoCuenta } from '../models/fiado';
 import { DialogService } from '../services/dialog.service';
 import { FiadoService } from '../services/fiado.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Component({
   selector: 'app-fiados',
   templateUrl: './fiados.page.html',
   styleUrls: ['./fiados.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, ClienteModalComponent, UiSkeletonComponent],
 })
 export class FiadosPage implements OnInit {
   private readonly fiadoService = inject(FiadoService);
-  private readonly toastController = inject(ToastController);
+  private readonly toastController = inject(ToastService);
   private readonly dialog = inject(DialogService);
 
   deudores: ClienteDeudor[] = [];

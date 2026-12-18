@@ -1,6 +1,7 @@
+import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../services/auth.service';
 import { CarritoService } from '../../services/carrito.service';
@@ -16,7 +17,8 @@ interface TiendaPublica {
   selector: 'app-cliente-shell',
   templateUrl: './cliente-shell.component.html',
   styleUrls: ['./cliente-shell.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, RouterModule],
 })
 export class ClienteShellComponent implements OnInit {
   readonly clienteAuth = inject(ClienteAuthService);

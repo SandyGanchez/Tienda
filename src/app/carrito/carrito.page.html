@@ -20,7 +20,7 @@
 
     <!-- Empty State -->
     <section
-      *ngIf="!cargando && carrito.items.length === 0"
+      *ngIf="!cargando() && carrito.items.length === 0"
       class="flex flex-col items-center justify-center py-16 bg-surface-container-lowest rounded-[24px] shadow-sm border border-surface-variant/30 text-center"
     >
       <div class="w-20 h-20 rounded-full bg-primary/5 flex items-center justify-center mb-6">
@@ -40,31 +40,28 @@
     </section>
 
     <!-- Skeleton Layout -->
-    <div class="flex flex-col lg:flex-row gap-6 md:gap-8" *ngIf="cargando">
+    <div class="flex flex-col lg:flex-row gap-6 md:gap-8" *ngIf="cargando()">
       <section class="flex-1 space-y-4">
-        <ion-skeleton-text animated style="width: 100%; height: 80px; border-radius: 20px"></ion-skeleton-text>
+        <app-ui-skeleton animated style="width: 100%; height: 80px; border-radius: 20px"></app-ui-skeleton>
         <article
           *ngFor="let i of [1,2,3]"
           class="bg-surface-container-lowest rounded-[20px] p-4 shadow-sm border border-surface-variant/30 flex gap-4"
         >
-          <ion-skeleton-text
-            animated
-            style="width: 96px; height: 96px; border-radius: 12px; margin: 0"
-          ></ion-skeleton-text>
+          <app-ui-skeleton animated style="width: 96px; height: 96px; border-radius: 12px; margin: 0"></app-ui-skeleton>
           <div class="flex-1 flex flex-col justify-between py-0.5 gap-2">
             <div>
-              <ion-skeleton-text animated style="width: 60%; height: 16px; border-radius: 4px"></ion-skeleton-text>
-              <ion-skeleton-text animated style="width: 40%; height: 12px; border-radius: 4px"></ion-skeleton-text>
+              <app-ui-skeleton animated style="width: 60%; height: 16px; border-radius: 4px"></app-ui-skeleton>
+              <app-ui-skeleton animated style="width: 40%; height: 12px; border-radius: 4px"></app-ui-skeleton>
             </div>
             <div class="flex items-center justify-between mt-3">
-              <ion-skeleton-text
+              <app-ui-skeleton
                 animated
                 style="width: 100px; height: 32px; border-radius: 16px; margin: 0"
-              ></ion-skeleton-text>
-              <ion-skeleton-text
+              ></app-ui-skeleton>
+              <app-ui-skeleton
                 animated
                 style="width: 60px; height: 20px; border-radius: 4px; margin: 0"
-              ></ion-skeleton-text>
+              ></app-ui-skeleton>
             </div>
           </div>
         </article>
@@ -73,19 +70,19 @@
         <div
           class="bg-surface-container-lowest rounded-[24px] shadow-sm border border-surface-variant/30 p-5 md:p-6 sticky top-24"
         >
-          <ion-skeleton-text animated style="width: 40%; height: 12px; border-radius: 4px; mb-1"></ion-skeleton-text>
-          <ion-skeleton-text animated style="width: 60%; height: 24px; border-radius: 4px; mb-6"></ion-skeleton-text>
+          <app-ui-skeleton animated style="width: 40%; height: 12px; border-radius: 4px; mb-1"></app-ui-skeleton>
+          <app-ui-skeleton animated style="width: 60%; height: 24px; border-radius: 4px; mb-6"></app-ui-skeleton>
           <div class="border-b border-surface-variant/30 pb-4 mb-4">
-            <ion-skeleton-text animated style="width: 100%; height: 16px; border-radius: 4px"></ion-skeleton-text>
+            <app-ui-skeleton animated style="width: 100%; height: 16px; border-radius: 4px"></app-ui-skeleton>
           </div>
-          <ion-skeleton-text animated style="width: 100%; height: 28px; border-radius: 4px; mb-6"></ion-skeleton-text>
-          <ion-skeleton-text animated style="width: 100%; height: 48px; border-radius: 12px; mb-3"></ion-skeleton-text>
+          <app-ui-skeleton animated style="width: 100%; height: 28px; border-radius: 4px; mb-6"></app-ui-skeleton>
+          <app-ui-skeleton animated style="width: 100%; height: 48px; border-radius: 12px; mb-3"></app-ui-skeleton>
         </div>
       </aside>
     </div>
 
     <!-- Cart Layout -->
-    <div class="flex flex-col lg:flex-row gap-6 md:gap-8" *ngIf="!cargando && carrito.items.length > 0">
+    <div class="flex flex-col lg:flex-row gap-6 md:gap-8" *ngIf="!cargando() && carrito.items.length > 0">
       <!-- Lista de Productos -->
       <section class="flex-1 space-y-4">
         <!-- Banner Recolección -->

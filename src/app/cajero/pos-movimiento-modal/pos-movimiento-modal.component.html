@@ -1,0 +1,234 @@
+<app-modal-shell
+  [isOpen]="isOpen"
+  [title]="'Movimiento de caja'"
+  [subtitle]="'Entrada o salida de efectivo'"
+  [size]="'md'"
+  [showFooter]="true"
+  (closed)="onClosed()"
+>
+  <div class="p-5 md:p-6 space-y-5">
+    <!-- Intro Card -->
+    <div
+      class="bg-surface-container-lowest rounded-2xl p-4 border border-surface-variant/30 flex items-start gap-3 shadow-sm"
+    >
+      <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+        <span class="material-symbols-outlined text-[22px]">sync_alt</span>
+      </div>
+      <div>
+        <h3 class="font-heading font-semibold text-sm text-on-surface">Registro de efectivo</h3>
+        <p class="font-sans text-xs text-on-surface-variant mt-0.5">
+          Registra cualquier entrada o salida de efectivo diferente al cobro de una venta.
+        </p>
+      </div>
+    </div>
+
+    <!-- Tipo de Movimiento Toggle -->
+    <div>
+      <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1 uppercase tracking-wider"
+        >Tipo de movimiento</label
+      >
+      <div class="grid grid-cols-2 gap-2 p-1.5 bg-surface-container rounded-2xl border border-surface-variant/30">
+        <button
+          type="button"
+          class="py-3 px-4 rounded-xl font-sans font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+          [ngClass]="
+            tipoMovimiento === 'INGRESO'
+              ? 'bg-surface-container-lowest text-tertiary shadow-sm border border-tertiary/20'
+              : 'text-on-surface-variant hover:bg-surface-container-high/60'
+          "
+          (click)="setTipo('INGRESO')"
+        >
+          <span class="material-symbols-outlined text-lg">arrow_downward</span>
+          Ingreso (Entrada)
+        </button>
+
+        <button
+          type="button"
+          class="py-3 px-4 rounded-xl font-sans font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+          [ngClass]="
+            tipoMovimiento === 'RETIRO'
+              ? 'bg-surface-container-lowest text-error shadow-sm border border-error/20'
+              : 'text-on-surface-variant hover:bg-surface-container-high/60'
+          "
+          (click)="setTipo('RETIRO')"
+        >
+          <span class="material-symbols-outlined text-lg">arrow_upward</span>
+          Retiro (Salida)
+        </button>
+      </div>
+    </div>
+
+    <!-- Monto Input + Quick Chips -->
+    <div>
+      <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1 uppercase tracking-wider"
+        >Monto a registrar *</label
+      >
+      <div class="relative flex items-center mb-2.5">
+        <span
+          class="absolute left-4 font-heading font-bold text-2xl"
+          [ngClass]="tipoMovimiento === 'INGRESO' ? 'text-tertiary' : 'text-error'"
+          >$</span
+        >
+        <input
+          class="w-full pl-10 pr-4 py-3.5 bg-surface-container border border-outline-variant/30 rounded-xl font-heading font-bold text-2xl placeholder:text-outline-variant/50 focus:ring-1 focus:bg-surface-container-lowest outline-none transition-all"
+          [ngClass]="
+            tipoMovimiento === 'INGRESO'
+              ? 'text-tertiary focus:border-tertiary focus:ring-tertiary'
+              : 'text-error focus:border-error focus:ring-error'
+          "
+          type="number"
+          min="0.01"
+          step="any"
+          placeholder="0.00"
+          [ngModel]="montoMovimiento"
+          (ngModelChange)="montoMovimientoChange.emit($event)"
+        />
+      </div>
+
+      <!-- Denominaciones rápidas -->
+      <div class="grid grid-cols-5 gap-1.5">
+        <button
+          type="button"
+          class="py-2 px-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-surface-variant/30 font-sans font-semibold text-xs text-on-surface transition-all active:scale-95 cursor-pointer text-center"
+          (click)="sumarMonto(50)"
+        >
+          +$50
+        </button>
+        <button
+          type="button"
+          class="py-2 px-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-surface-variant/30 font-sans font-semibold text-xs text-on-surface transition-all active:scale-95 cursor-pointer text-center"
+          (click)="sumarMonto(100)"
+        >
+          +$100
+        </button>
+        <button
+          type="button"
+          class="py-2 px-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-surface-variant/30 font-sans font-semibold text-xs text-on-surface transition-all active:scale-95 cursor-pointer text-center"
+          (click)="sumarMonto(200)"
+        >
+          +$200
+        </button>
+        <button
+          type="button"
+          class="py-2 px-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-surface-variant/30 font-sans font-semibold text-xs text-on-surface transition-all active:scale-95 cursor-pointer text-center"
+          (click)="sumarMonto(500)"
+        >
+          +$500
+        </button>
+        <button
+          type="button"
+          class="py-2 px-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-surface-variant/30 font-sans font-semibold text-xs text-on-surface transition-all active:scale-95 cursor-pointer text-center"
+          (click)="sumarMonto(1000)"
+        >
+          +$1,000
+        </button>
+      </div>
+    </div>
+
+    <!-- Concepto Input + Quick Chips -->
+    <div>
+      <label class="block font-sans font-semibold text-xs text-on-surface-variant mb-1.5 ml-1 uppercase tracking-wider"
+        >Concepto o motivo *</label
+      >
+      <textarea
+        class="w-full p-3.5 rounded-xl bg-surface-container border border-outline-variant/30 font-sans text-sm text-on-surface placeholder:text-outline-variant/70 focus:border-primary focus:ring-1 focus:ring-primary focus:bg-surface-container-lowest outline-none transition-all resize-none"
+        rows="2"
+        maxlength="255"
+        placeholder="Ej. Pago a proveedor, compra de bolsas, cambio..."
+        [ngModel]="conceptoMovimiento"
+        (ngModelChange)="conceptoMovimientoChange.emit($event)"
+      ></textarea>
+      <div class="flex flex-wrap gap-1.5 mt-2">
+        <button
+          type="button"
+          class="px-3 py-1 rounded-full bg-surface-container hover:bg-surface-container-high border border-surface-variant/30 text-on-surface-variant font-sans text-xs transition-colors cursor-pointer active:scale-95"
+          (click)="setConcepto('Pago a proveedor')"
+        >
+          Pago a proveedor
+        </button>
+        <button
+          type="button"
+          class="px-3 py-1 rounded-full bg-surface-container hover:bg-surface-container-high border border-surface-variant/30 text-on-surface-variant font-sans text-xs transition-colors cursor-pointer active:scale-95"
+          (click)="setConcepto('Fondo de cambio')"
+        >
+          Fondo de cambio
+        </button>
+        <button
+          type="button"
+          class="px-3 py-1 rounded-full bg-surface-container hover:bg-surface-container-high border border-surface-variant/30 text-on-surface-variant font-sans text-xs transition-colors cursor-pointer active:scale-95"
+          (click)="setConcepto('Gastos operativos')"
+        >
+          Gastos operativos
+        </button>
+      </div>
+    </div>
+
+    <!-- Historial de Movimientos del Turno -->
+    <div class="mt-4 pt-4 border-t border-surface-variant/30" *ngIf="movimientos.length">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-heading font-semibold text-xs uppercase tracking-wider text-outline">
+          Movimientos registrados en este turno
+        </h3>
+        <span class="text-xs font-sans text-on-surface-variant font-medium"
+          >{{ movimientos.length }} {{ movimientos.length === 1 ? 'registro' : 'registros' }}</span
+        >
+      </div>
+
+      <div class="space-y-2 max-h-52 overflow-y-auto custom-scrollbar pr-1">
+        <div
+          *ngFor="let m of movimientos"
+          class="bg-surface-container-lowest rounded-xl p-3 border border-surface-variant/30 flex items-center justify-between shadow-sm"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+              [ngClass]="
+                m.tipoMovimiento === 'INGRESO' ? 'bg-tertiary-fixed text-tertiary' : 'bg-error-container text-error'
+              "
+            >
+              <span class="material-symbols-outlined text-[18px]">
+                {{ m.tipoMovimiento === 'INGRESO' ? 'arrow_downward' : 'arrow_upward' }}
+              </span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span
+                  class="font-sans font-bold text-[9px] uppercase px-1.5 py-0.5 rounded"
+                  [ngClass]="
+                    m.tipoMovimiento === 'INGRESO' ? 'bg-tertiary-fixed text-tertiary' : 'bg-error-container text-error'
+                  "
+                >
+                  {{ m.tipoMovimiento }}
+                </span>
+                <span class="font-sans text-[11px] text-on-surface-variant">
+                  {{ m.fechaHora | date: 'shortTime' }}
+                </span>
+              </div>
+              <p class="font-sans text-xs text-on-surface font-medium truncate mt-0.5">{{ m.concepto }}</p>
+            </div>
+          </div>
+
+          <strong
+            class="font-heading font-bold text-sm shrink-0 ml-3"
+            [ngClass]="m.tipoMovimiento === 'INGRESO' ? 'text-tertiary' : 'text-error'"
+          >
+            {{ m.tipoMovimiento === 'INGRESO' ? '+' : '-' }}{{ m.monto | currency: 'MXN' }}
+          </strong>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer Modal -->
+  <div footer class="p-4 bg-surface border-t border-surface-variant shadow-sm pb-safe w-full">
+    <button
+      type="button"
+      class="w-full py-3.5 bg-primary-container hover:bg-primary text-on-primary font-sans font-bold text-base rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 disabled:bg-surface-variant disabled:text-outline disabled:shadow-none cursor-pointer"
+      [disabled]="!montoMovimiento || montoMovimiento <= 0 || !conceptoMovimiento.trim()"
+      (click)="onRegistrar()"
+    >
+      <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">check_circle</span>
+      Registrar Movimiento
+    </button>
+  </div>
+</app-modal-shell>

@@ -1,23 +1,29 @@
-import { Component, inject, OnInit } from '@angular/core';
-import { ToastController } from '@ionic/angular';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { ClienteShellComponent } from '../cliente-shared/cliente-shell/cliente-shell.component';
+import { UiSkeletonComponent } from '../shared/ui/skeleton.component';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ItemCarrito } from '../models/carrito';
 import { CarritoService } from '../services/carrito.service';
 import { ImagenesService } from '../services/imagenes.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
 import { DialogService } from '../services/dialog.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Component({
   selector: 'app-carrito',
   templateUrl: './carrito.page.html',
   styleUrls: ['./carrito.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, ClienteShellComponent, UiSkeletonComponent],
 })
 export class CarritoPage implements OnInit {
-  cargando = true;
+  readonly cargando = signal(true);
   readonly carrito = inject(CarritoService);
   private readonly imagenes = inject(ImagenesService);
-  private readonly toastController = inject(ToastController);
+  private readonly toastController = inject(ToastService);
   private readonly dialog = inject(DialogService);
   private readonly clienteAuth = inject(ClienteAuthService);
   private readonly router = inject(Router);
@@ -26,7 +32,7 @@ export class CarritoPage implements OnInit {
 
   ngOnInit() {
     setTimeout(() => {
-      this.cargando = false;
+      this.cargando.set(false);
     }, 500);
   }
 

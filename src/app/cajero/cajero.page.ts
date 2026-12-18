@@ -1,3 +1,17 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { ProductCardComponent } from '../shared/product-card/product-card.component';
+import { ClienteModalComponent } from '../shared/cliente-modal/cliente-modal.component';
+import { UiSpinnerComponent } from '../shared/ui/spinner.component';
+import { PosTicketComponent } from './pos-ticket/pos-ticket.component';
+import { PosCobroModalComponent } from './pos-cobro-modal/pos-cobro-modal.component';
+import { PosMovimientoModalComponent } from './pos-movimiento-modal/pos-movimiento-modal.component';
+import { PosCorteModalComponent } from './pos-corte-modal/pos-corte-modal.component';
+import { PosAbonoModalComponent } from './pos-abono-modal/pos-abono-modal.component';
+import { PosConflictosModalComponent } from './pos-conflictos-modal/pos-conflictos-modal.component';
+import { PosScannerService, PosScanResult } from './pos-scanner.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   AfterViewInit,
@@ -10,12 +24,6 @@ import {
   ViewChild,
 } from '@angular/core';
 
-import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
-import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { Capacitor } from '@capacitor/core';
-
-import { AlertController, IonSearchbar, ToastController } from '@ionic/angular';
-
 import { firstValueFrom } from 'rxjs';
 
 import { Caja, MovimientoCaja, TipoMovimiento } from '../models/caja';
@@ -26,19 +34,44 @@ import { AuthService } from '../services/auth.service';
 import { CajaService } from '../services/caja.service';
 import { ImagenesService } from '../services/imagenes.service';
 import { SqliteService } from '../services/sqlite.service';
-import { ScanFeedbackService } from '../services/scan-feedback.service';
 import { SyncService } from '../services/sync.service';
 import { VentaService } from '../services/venta.service';
 import { DialogService } from '../services/dialog.service';
 import { TicketService } from '../services/ticket.service';
+import { ZonelessRefreshService } from '../services/zoneless-refresh.service';
 import { FiadoService } from '../services/fiado.service';
 import { ClienteDeudor, CrearClienteRapidoDto } from '../models/fiado';
+import { ToastService } from '../shared/ui/toast.service';
+import {
+  agregarProductoAlCarrito,
+  calcularCambioVenta,
+  calcularCantidadArticulosVenta,
+  calcularTotalVenta,
+  decrementarItemEnCarrito,
+  eliminarItemDelCarrito,
+  incrementarItemEnCarrito,
+} from './pos-cart';
 
 @Component({
   selector: 'app-cajero',
   templateUrl: './cajero.page.html',
   styleUrls: ['./cajero.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterModule,
+    AdminShellComponent,
+    ProductCardComponent,
+    ClienteModalComponent,
+    UiSpinnerComponent,
+    PosTicketComponent,
+    PosCobroModalComponent,
+    PosMovimientoModalComponent,
+    PosCorteModalComponent,
+    PosAbonoModalComponent,
+    PosConflictosModalComponent,
+  ],
 })
 export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   /* =========================================
@@ -46,7 +79,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   ========================================= */
 
   @ViewChild('lector')
-  lector?: ElementRef<HTMLInputElement> | IonSearchbar;
+  lector?: ElementRef<HTMLInputElement>;
 
   cargandoCorte = false;
 
@@ -62,11 +95,11 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   private readonly ventas = inject(VentaService);
   private readonly cajas = inject(CajaService);
   private readonly imagenes = inject(ImagenesService);
-  private readonly scanFeedback = inject(ScanFeedbackService);
-  private readonly toast = inject(ToastController);
-  private readonly alertController = inject(AlertController);
+  private readonly scanner = inject(PosScannerService);
+  private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly refresh = inject(ZonelessRefreshService);
   private readonly fiadoService = inject(FiadoService);
 
   /* =========================================
@@ -204,41 +237,12 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   procesandoConflictoUuid: string | null = null;
 
   /* =========================================
-     FORMATOS DE ESCÁNER
-  ========================================= */
-
-  private readonly formatos = [
-    BarcodeFormat.Ean13,
-    BarcodeFormat.Ean8,
-    BarcodeFormat.UpcA,
-    BarcodeFormat.UpcE,
-    BarcodeFormat.Code128,
-    BarcodeFormat.QrCode,
-  ];
-
-  /* =========================================
      INICIO
   ========================================= */
 
   ngOnInit(): void {
     void this.iniciar();
-    this.precargarModuloEscaner();
-  }
-
-  private precargarModuloEscaner(): void {
-    if (Capacitor.getPlatform() === 'android') {
-      BarcodeScanner.isGoogleBarcodeScannerModuleAvailable()
-        .then(({ available }) => {
-          if (!available) {
-            void BarcodeScanner.installGoogleBarcodeScannerModule().catch(() => {});
-          }
-        })
-        .catch(() => {});
-    }
-  }
-
-  ionViewWillEnter(): void {
-    void this.iniciar();
+    this.scanner.precargarModuloEscaner();
     this.iniciarObservadorTicket();
   }
 
@@ -311,6 +315,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this.cargando = false;
+    this.refresh.refresh();
   }
 
   /* =========================================
@@ -334,8 +339,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   ========================================= */
 
   get cantidadArticulos(): number {
-    const articulosCarrito = this.carrito.reduce((total, item) => total + Number(item.cantidad), 0);
-    return articulosCarrito + (Number(this.montoNotaAdicional || 0) > 0 ? 1 : 0);
+    return calcularCantidadArticulosVenta(this.carrito, this.montoNotaAdicional);
   }
 
   /* =========================================
@@ -343,9 +347,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   ========================================= */
 
   get total(): number {
-    const totalCarrito = this.carrito.reduce((suma, item) => suma + Number(item.subtotal), 0);
-    const montoExtra = Math.max(0, Number(this.montoNotaAdicional || 0));
-    return Number((totalCarrito + montoExtra).toFixed(2));
+    return calcularTotalVenta(this.carrito, this.montoNotaAdicional);
   }
 
   /* =========================================
@@ -353,11 +355,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   ========================================= */
 
   get cambio(): number {
-    if (this.metodoPago !== 'EFECTIVO') {
-      return 0;
-    }
-
-    return Math.max(0, Number(this.montoRecibido || 0) - this.total);
+    return calcularCambioVenta(this.metodoPago, this.montoRecibido, this.total);
   }
 
   /* =========================================
@@ -430,6 +428,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
             await Promise.all([this.cargarProductos(), this.cargarMovimientos()]);
             this.enfocar();
             this.abriendo = false;
+            this.refresh.refresh();
             return;
           }
         } catch {
@@ -445,7 +444,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
         await this.error(error, 'No fue posible abrir la caja.');
 
         this.abriendo = false;
-
+        this.refresh.refresh();
         return;
       }
 
@@ -526,6 +525,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
     this.enfocar();
 
     this.abriendo = false;
+    this.refresh.refresh();
   }
 
   /* =========================================
@@ -555,6 +555,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       }
     } finally {
       this.cargandoProductos = false;
+      this.refresh.refresh();
     }
   }
 
@@ -575,39 +576,16 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   ========================================= */
 
   agregar(producto: ProductoPos): void {
-    if (producto.existencia <= 0) {
+    const resultado = agregarProductoAlCarrito(this.carrito, producto);
+    if (resultado.accion === 'sin-existencia') {
       void this.feedback('Este producto no tiene existencias.', 'warning');
-
       return;
     }
-
-    const itemExistente = this.carrito.find((item) => item.id === producto.id);
-
-    if (itemExistente) {
-      this.incrementar(itemExistente);
-
+    if (resultado.accion === 'limite') {
+      void this.feedback(`Solo hay ${producto.existencia} unidades disponibles.`, 'warning');
       return;
     }
-
-    this.carrito = [
-      ...this.carrito,
-
-      {
-        id: producto.id,
-
-        nombre: producto.nombre,
-
-        precioUnitario: Number(producto.precioVenta),
-
-        cantidad: 1,
-
-        existenciaDisponible: producto.existencia,
-
-        subtotal: Number(producto.precioVenta),
-
-        imagen: producto.imagen,
-      },
-    ];
+    this.carrito = resultado.carrito;
   }
 
   /* =========================================
@@ -615,17 +593,12 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   ========================================= */
 
   incrementar(item: ItemVenta): void {
-    if (item.cantidad >= item.existenciaDisponible) {
+    const resultado = incrementarItemEnCarrito(this.carrito, item.id);
+    if (!resultado.aplicado) {
       void this.feedback(`Solo hay ${item.existenciaDisponible} unidades disponibles.`, 'warning');
-
       return;
     }
-
-    item.cantidad++;
-
-    item.subtotal = item.precioUnitario * item.cantidad;
-
-    this.carrito = [...this.carrito];
+    this.carrito = resultado.carrito;
   }
 
   /* =========================================
@@ -633,17 +606,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   ========================================= */
 
   decrementar(item: ItemVenta): void {
-    if (item.cantidad <= 1) {
-      this.eliminar(item);
-
-      return;
-    }
-
-    item.cantidad--;
-
-    item.subtotal = item.precioUnitario * item.cantidad;
-
-    this.carrito = [...this.carrito];
+    this.carrito = decrementarItemEnCarrito(this.carrito, item.id);
   }
 
   /* =========================================
@@ -651,7 +614,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   ========================================= */
 
   eliminar(item: ItemVenta): void {
-    this.carrito = this.carrito.filter((producto) => producto.id !== item.id);
+    this.carrito = eliminarItemDelCarrito(this.carrito, item.id);
   }
 
   /* =========================================
@@ -693,20 +656,29 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
      ESCÁNER DE CÁMARA
   ========================================= */
 
+  private async aplicarResultadoEscaneo(resultado: PosScanResult): Promise<void> {
+    try {
+      if (resultado.codigo) {
+        this.busqueda = resultado.codigo;
+        this.agregarDesdeEntrada();
+      } else if (resultado.aviso) {
+        await this.feedback(resultado.aviso, 'warning');
+      }
+    } finally {
+      this.refresh.refresh();
+    }
+  }
+
   async escanear(): Promise<void> {
     if (this.leyendoCodigo) {
       return;
     }
 
     this.leyendoCodigo = true;
-    await this.scanFeedback.preparar();
-
     try {
-      if (Capacitor.isNativePlatform()) {
-        await this.escanearNativo();
-      } else {
-        await this.escanearWeb();
-      }
+      await this.scanner.preparar();
+      const resultado = await this.scanner.escanear((pendiente) => this.aplicarResultadoEscaneo(pendiente));
+      await this.aplicarResultadoEscaneo(resultado);
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
       if (!msg.includes('cancel')) {
@@ -715,161 +687,9 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       }
     } finally {
       this.leyendoCodigo = false;
+      this.refresh.refresh();
       this.enfocar();
     }
-  }
-
-  private async escanearNativo(): Promise<void> {
-    const soporte = await BarcodeScanner.isSupported().catch(() => ({ supported: false }));
-    let moduloListo = soporte.supported;
-
-    if (soporte.supported && Capacitor.getPlatform() === 'android') {
-      try {
-        const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
-        if (!available) {
-          void BarcodeScanner.installGoogleBarcodeScannerModule().catch(() => {});
-          moduloListo = false;
-        }
-      } catch {
-        moduloListo = false;
-      }
-    }
-
-    if (moduloListo) {
-      try {
-        const lectura = await BarcodeScanner.scan({
-          formats: this.formatos,
-          autoZoom: true,
-        });
-
-        const codigo = lectura.barcodes[0]?.rawValue?.trim();
-        if (codigo) {
-          await this.scanFeedback.feedbackLecturaCorrecta();
-          this.busqueda = codigo;
-          this.agregarDesdeEntrada();
-        }
-        return;
-      } catch (scanError: unknown) {
-        const msg = scanError instanceof Error ? scanError.message.toLowerCase() : String(scanError).toLowerCase();
-        if (msg.includes('cancel')) {
-          return;
-        }
-        console.warn('Fallo BarcodeScanner.scan, recurriendo a cámara con foto:', scanError);
-      }
-    }
-
-    // Fallback nativo: Abrir la cámara directamente para tomar una foto y decodificar con ML Kit local
-    await this.escanearConFotoNativa();
-  }
-
-  private async escanearConFotoNativa(): Promise<void> {
-    try {
-      const permisos = await Camera.checkPermissions().catch(() => ({ camera: 'prompt' }));
-      if (permisos.camera !== 'granted') {
-        const estado = await Camera.requestPermissions({ permissions: ['camera'] }).catch(() => ({ camera: 'denied' }));
-        if (estado.camera !== 'granted') {
-          await this.feedback('Necesitas permitir acceso a la cámara.', 'warning');
-          return;
-        }
-      }
-
-      const foto = await Camera.getPhoto({
-        source: CameraSource.Camera,
-        resultType: CameraResultType.Uri,
-        quality: 90,
-        allowEditing: false,
-        saveToGallery: false,
-        correctOrientation: true,
-      });
-
-      let ruta = foto.path || foto.webPath;
-      if (!ruta) return;
-      if (ruta.startsWith('/') && !ruta.startsWith('file://') && !ruta.startsWith('content://')) {
-        ruta = `file://${ruta}`;
-      }
-
-      const resultado = await BarcodeScanner.readBarcodesFromImage({
-        path: ruta,
-        formats: this.formatos,
-      }).catch(() => null);
-
-      const codigo = resultado?.barcodes?.[0]?.rawValue?.trim();
-      if (codigo) {
-        await this.scanFeedback.feedbackLecturaCorrecta();
-        this.busqueda = codigo;
-        this.agregarDesdeEntrada();
-      } else {
-        await this.feedback(
-          'Foto capturada. Si el código no se autodetectó, puedes escribirlo manualmente.',
-          'warning',
-        );
-      }
-    } catch (camError: unknown) {
-      const msg = camError instanceof Error ? camError.message.toLowerCase() : String(camError).toLowerCase();
-      if (msg.includes('cancel')) return;
-      throw camError;
-    }
-  }
-
-  private async escanearWeb(): Promise<void> {
-    try {
-      const foto = await Camera.getPhoto({
-        source: CameraSource.Camera,
-        resultType: CameraResultType.Uri,
-        quality: 85,
-        webUseInput: true,
-      });
-
-      const preview = foto.webPath || foto.path;
-      if (preview) {
-        await this.decodificarFotoWeb(preview);
-      }
-    } catch (camError: unknown) {
-      const msg = camError instanceof Error ? camError.message.toLowerCase() : String(camError).toLowerCase();
-      if (msg.includes('cancel')) return;
-
-      // Fallback a selector de archivo de cámara web directo
-      this.abrirInputCamaraWeb();
-    }
-  }
-
-  private abrirInputCamaraWeb(): void {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.capture = 'environment';
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const preview = URL.createObjectURL(file);
-      await this.decodificarFotoWeb(preview);
-      URL.revokeObjectURL(preview);
-    };
-    input.click();
-  }
-
-  private async decodificarFotoWeb(imageSrc: string): Promise<void> {
-    if (typeof (window as any).BarcodeDetector !== 'undefined') {
-      try {
-        const img = new Image();
-        img.src = imageSrc;
-        await new Promise((res, rej) => {
-          img.onload = res;
-          img.onerror = rej;
-        });
-        const detector = new (window as any).BarcodeDetector();
-        const detectados = await detector.detect(img);
-        if (detectados.length > 0 && detectados[0].rawValue) {
-          await this.scanFeedback.feedbackLecturaCorrecta();
-          this.busqueda = detectados[0].rawValue.trim();
-          this.agregarDesdeEntrada();
-          return;
-        }
-      } catch (e) {
-        console.warn('Fallo detección de código en web:', e);
-      }
-    }
-    await this.feedback('Foto capturada. Puedes escribir o confirmar el código en la barra de búsqueda.', 'warning');
   }
 
   /* =========================================
@@ -880,6 +700,11 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
     if (this.metodoPago !== 'EFECTIVO') {
       this.montoRecibido = null;
     }
+  }
+
+  seleccionarMetodoPago(metodo: MetodoPago): void {
+    this.metodoPago = metodo;
+    this.cambiarMetodo();
   }
 
   /* =========================================
@@ -972,26 +797,19 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       const cliente = this.clienteFiadoSeleccionado;
       const nuevoSaldo = Number(cliente.saldoDeudor || 0) + this.total;
 
-      const alert = await this.alertController.create({
-        header: 'Confirmar Venta Fiada',
-        subHeader: cliente.nombreCompleto || cliente.nombre,
-        message: `Total a fiar: ${this.moneda(this.total)}<br>Deuda actual: ${this.moneda(cliente.saldoDeudor)}<br><strong>Nuevo saldo: ${this.moneda(nuevoSaldo)}</strong>`,
-        buttons: [
-          {
-            text: 'Cancelar',
-            role: 'cancel',
-          },
-          {
-            text: 'Confirmar y Fiar',
-            handler: () => {
-              this.metodoPago = 'FIADO';
-              void this.cobrar();
-            },
-          },
-        ],
+      const confirmado = await this.dialog.confirm({
+        title: 'Confirmar Venta Fiada',
+        message: `${cliente.nombreCompleto || cliente.nombre}\nTotal a fiar: ${this.moneda(this.total)}\nDeuda actual: ${this.moneda(cliente.saldoDeudor)}\nNuevo saldo: ${this.moneda(nuevoSaldo)}`,
+        type: 'warning',
+        icon: 'menu_book',
+        confirmText: 'Confirmar y Fiar',
+        cancelText: 'Cancelar',
       });
 
-      await alert.present();
+      if (confirmado) {
+        this.metodoPago = 'FIADO';
+        await this.cobrar();
+      }
       return;
     }
 
@@ -1023,6 +841,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       await this.feedback(err?.error?.message || 'Error al registrar cliente', 'danger');
     } finally {
       this.guardandoClienteRapido = false;
+      this.refresh.refresh();
     }
   }
 
@@ -1111,6 +930,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       await this.feedback(err?.error?.message || 'Error al registrar abono', 'danger');
     } finally {
       this.guardandoAbono = false;
+      this.refresh.refresh();
     }
   }
 
@@ -1177,7 +997,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
         await this.error(error, 'No fue posible registrar la venta.');
 
         this.procesandoVenta = false;
-
+        this.refresh.refresh();
         return;
       }
 
@@ -1263,6 +1083,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
     this.enfocar();
 
     this.procesandoVenta = false;
+    this.refresh.refresh();
   }
 
   /* =========================================
@@ -1306,6 +1127,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       if (!(error instanceof HttpErrorResponse && error.status === 0 && this.sqlite.disponible && empleado)) {
         await this.error(error, 'No fue posible registrar el movimiento.');
 
+        this.refresh.refresh();
         return;
       }
 
@@ -1341,6 +1163,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
     this.conceptoMovimiento = '';
 
     await this.cargarMovimientos();
+    this.refresh.refresh();
   }
 
   /* =========================================
@@ -1364,6 +1187,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       if (!(error instanceof HttpErrorResponse && error.status === 0 && this.sqlite.disponible)) {
         await this.error(error, 'No fue posible calcular el corte.');
         this.mostrarCorte = false;
+        this.refresh.refresh();
         return;
       }
 
@@ -1386,6 +1210,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       };
     } finally {
       this.cargandoCorte = false;
+      this.refresh.refresh();
     }
   }
 
@@ -1455,7 +1280,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
         await this.error(error, 'No fue posible cerrar la caja.');
 
         this.cerrando = false;
-
+        this.refresh.refresh();
         return;
       }
 
@@ -1515,6 +1340,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
     this.montoNotaAdicional = null;
 
     this.cerrando = false;
+    this.refresh.refresh();
   }
 
   /* =========================================
@@ -1524,6 +1350,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
   async abrirModalConflictos(): Promise<void> {
     await this.cargarConflictos();
     this.mostrarModalConflictos = true;
+    this.refresh.refresh();
   }
 
   async cargarConflictos(): Promise<void> {
@@ -1544,6 +1371,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
         error: item.error,
       };
     });
+    this.refresh.refresh();
   }
 
   async forzarConflicto(uuid: string): Promise<void> {
@@ -1569,6 +1397,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       await this.error(err, 'No fue posible forzar la venta.');
     } finally {
       this.procesandoConflictoUuid = null;
+      this.refresh.refresh();
     }
   }
 
@@ -1595,6 +1424,7 @@ export class CajeroPage implements OnInit, AfterViewInit, OnDestroy {
       await this.error(err, 'No fue posible descartar la venta.');
     } finally {
       this.procesandoConflictoUuid = null;
+      this.refresh.refresh();
     }
   }
 

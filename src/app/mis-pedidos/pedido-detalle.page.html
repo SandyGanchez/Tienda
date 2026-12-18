@@ -416,7 +416,7 @@
                     (click)="subir()"
                     class="w-full sm:w-auto bg-primary hover:bg-primary-container text-on-primary font-sans font-bold text-xs py-3 px-5 rounded-xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm shrink-0"
                   >
-                    <ion-spinner *ngIf="procesando" name="crescent" class="w-4 h-4"></ion-spinner>
+                    <app-ui-spinner *ngIf="procesando" name="crescent" class="w-4 h-4"></app-ui-spinner>
                     <span *ngIf="!procesando" class="material-symbols-outlined text-[18px]">send</span>
                     <span>{{ procesando ? 'Subiendo…' : 'Enviar comprobante' }}</span>
                   </button>
