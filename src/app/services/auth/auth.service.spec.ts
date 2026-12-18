@@ -35,6 +35,7 @@ describe('AuthService (sesión online/offline)', () => {
   };
   let httpMock: HttpTestingController;
   let push: { sincronizarTokenConBackend: jasmine.Spy; desregistrarToken: jasmine.Spy };
+  let google: { obtenerIdToken: jasmine.Spy; esCancelacion: () => boolean; logout: () => Promise<void> };
   let biometric: { puedeRestaurarSesion: boolean };
 
   const empleado: EmpleadoSesion = {
@@ -67,6 +68,11 @@ describe('AuthService (sesión online/offline)', () => {
       sincronizarTokenConBackend: jasmine.createSpy('sincronizarTokenConBackend'),
       desregistrarToken: jasmine.createSpy('desregistrarToken').and.returnValue(Promise.resolve()),
     };
+    google = {
+      obtenerIdToken: jasmine.createSpy('obtenerIdToken'),
+      esCancelacion: () => false,
+      logout: () => Promise.resolve(),
+    };
     biometric = { puedeRestaurarSesion: true };
 
     TestBed.configureTestingModule({
@@ -79,14 +85,7 @@ describe('AuthService (sesión online/offline)', () => {
         { provide: SqliteService, useValue: sqlite },
         { provide: PushNotificationService, useValue: push },
         { provide: BiometricService, useValue: biometric },
-        {
-          provide: GoogleIdentityService,
-          useValue: {
-            obtenerIdToken: jasmine.createSpy('obtenerIdToken'),
-            esCancelacion: () => false,
-            logout: () => Promise.resolve(),
-          },
-        },
+        { provide: GoogleIdentityService, useValue: google },
       ],
     });
     service = TestBed.inject(AuthService);
@@ -150,5 +149,35 @@ describe('AuthService (sesión online/offline)', () => {
     req.flush({ token: 'offline-token-123', empleado });
     await expectAsync(promise).toBeRejected();
     expect(store.guardar).not.toHaveBeenCalled();
+  });
+
+  it('deduplica doble tap en login online (una sola petición POST y una sola credencial)', async () => {
+    const p1 = service.iniciarSesionOnline('ana@tienda.com', 'Secreta-2026!');
+    const p2 = service.iniciarSesionOnline('ana@tienda.com', 'Secreta-2026!');
+    const req = httpMock.expectOne(`${environment.API_BASE_URL}/auth/login`);
+    req.flush({ token: 'jwt-real', empleado });
+
+    const [s1, s2] = await Promise.all([p1, p2]);
+    expect(s1).toBe(s2);
+    expect(httpMock.match(`${environment.API_BASE_URL}/auth/login`).length).toBe(0);
+    expect(store.guardar).toHaveBeenCalledTimes(1);
+    expect(sqlite.guardarUsuarioOffline).toHaveBeenCalledTimes(1);
+  });
+
+  it('deduplica doble tap en login Google de empleado', async () => {
+    google.obtenerIdToken.and.resolveTo('id-token-empleado');
+    const p1 = service.loginGoogleEmpleado();
+    const p2 = service.loginGoogleEmpleado();
+    await Promise.resolve();
+
+    const req = httpMock.expectOne(`${environment.API_BASE_URL}/auth/google`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ idToken: 'id-token-empleado' });
+    req.flush({ token: 'jwt-google', empleado });
+
+    const [s1, s2] = await Promise.all([p1, p2]);
+    expect(s1).toBe(s2);
+    expect(s1.token).toBe('jwt-google');
+    expect(google.obtenerIdToken).toHaveBeenCalledTimes(1);
   });
 });

@@ -59,6 +59,12 @@ Para validar un APK ya compilado sin subirlo a AWS:
 powershell -ExecutionPolicy Bypass -File scripts/deploy-apk.ps1 -SkipBuild -VerifyOnly
 ```
 
+## 3b. Notificaciones y permisos (v1.1.2+)
+
+- El permiso de notificaciones (`POST_NOTIFICATIONS` en Android 13+) solo se solicita cuando el usuario pulsa **Activar/Reactivar notificaciones** en Perfil (`PushNotificationService.inicializar(true)`). El arranque pasivo comprueba el estado y no abre diálogos.
+- `@capacitor/local-notifications` pide el permiso implícitamente si se llama `schedule()` sin concederlo. Por eso `LiveUpdateService` solo programa las notificaciones locales de progreso/actualización si `checkPermissions().display === 'granted'`; no debe llamarse `schedule()` sin esa comprobación.
+- No publicar un APK nuevo sin publicar antes/enseguida el frontend/OTA correspondiente: un APK con bundle embebido nuevo puede descargar el OTA anterior si el manifiesto aún lo apunta. Tras publicar ambos, verificar `/updates/version.json`, `/downloads/tienda-donapaty.apk` y la copia versionada.
+
 ## 4. Compilar y publicar frontend + OTA firmado
 
 ```powershell

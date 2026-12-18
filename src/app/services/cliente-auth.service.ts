@@ -19,6 +19,7 @@ export class ClienteAuthService {
   private readonly pushService = inject(PushNotificationService);
   private readonly biometric = inject(BiometricService);
   readonly sesion$ = this.store.sesion$;
+  private loginGoogleEnCurso: Promise<ClienteAuthSession> | null = null;
 
   get sesion(): ClienteAuthSession | null {
     return this.store.sesion;
@@ -41,7 +42,16 @@ export class ClienteAuthService {
     return this.store.tienePersistida();
   }
 
-  async loginGoogle(): Promise<ClienteAuthSession> {
+  loginGoogle(): Promise<ClienteAuthSession> {
+    if (!this.loginGoogleEnCurso) {
+      this.loginGoogleEnCurso = this.ejecutarLoginGoogle().finally(() => {
+        this.loginGoogleEnCurso = null;
+      });
+    }
+    return this.loginGoogleEnCurso;
+  }
+
+  private async ejecutarLoginGoogle(): Promise<ClienteAuthSession> {
     const idToken = await this.google.obtenerIdToken();
     const respuesta = await firstValueFrom(
       this.http.post<{ token: string; cliente: ClienteSesion }>(`${environment.API_BASE_URL}/auth/google/cliente`, {
