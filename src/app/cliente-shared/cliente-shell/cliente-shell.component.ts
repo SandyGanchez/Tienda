@@ -8,8 +8,8 @@ import { ClienteAuthService } from '../../services/cliente-auth.service';
 import { ImagenesService } from '../../services/imagenes.service';
 
 interface TiendaPublica {
-  nombreSuc: string | null;
-  logoSuc: string | null;
+  nombre: string | null;
+  logo: string | null;
 }
 
 @Component({
@@ -61,11 +61,11 @@ export class ClienteShellComponent implements OnInit {
   }
 
   get nombreTienda(): string {
-    return this.tienda?.nombreSuc?.trim() || this.auth.sesion?.empleado?.nombreSuc?.trim() || 'Mi tienda';
+    return this.tienda?.nombre?.trim() || this.auth.sesion?.empleado?.nombreSuc?.trim() || 'Mi tienda';
   }
 
   logo(): string | null {
-    return this.imagenes.resolver(this.tienda?.logoSuc);
+    return this.imagenes.resolver(this.tienda?.logo);
   }
 
   avatar(): string | null {

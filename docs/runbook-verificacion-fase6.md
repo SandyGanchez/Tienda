@@ -138,7 +138,7 @@ Resultados verificados el 2026-12-17:
 - `GET /api/health` → **200** `{"status":"ok","version":"1.0.0+82cdfd4"}` con `X-Request-Id`; `GET /api/ruta-inexistente` → 404 JSON; `GET /cajero` e `/index.html` → 200 HTML con headers de seguridad y `X-Cache: Miss` (CachingDisabled); `main.<hash>.js` → `Hit` tras la primera petición.
 - `OPTIONS` CORS desde el origen CloudFront → 204 con `Access-Control-Allow-Origin` exacto; origen ajeno sin allow-origin y rechazado.
 - Uploads públicos vía CloudFront OAC → 200; `/comprobantes/...` → 403; S3 directo → 403. Lifecycle `noncurrent_version_expiration` 30 días, CORS solo origen CloudFront, versioning y BPA total activos.
-- API Gateway stage `$default`: throttling 25/50 y CORS solo CloudFront; DynamoDB PITR `ENABLED` y deletion protection `true`; Lambda `nodejs24.x`, log group retención 14 días y logs JSON de una línea; frontend Angular/OTA desplegado y APK release v1.1.0 (build 2) firmado y publicado.
+- API Gateway stage `$default`: throttling 25/50 y CORS solo CloudFront + origen nativo `https://app.donapaty.local`; DynamoDB PITR `ENABLED` y deletion protection `true`; Lambda `nodejs24.x`, log group retención 14 días y logs JSON de una línea; frontend Angular/OTA desplegado y APK release v1.1.1 (build 3) firmado y publicado.
 - **Pendiente:** validación en dispositivo real (sin dispositivo ADB conectado al cierre), aviso de re-login general, SNS/Budget solo con `ops_profile="basic"`, y configuración de secretos AWS/branch protection en GitHub.
 
 Comprobaciones AWS:
@@ -151,7 +151,7 @@ Comprobaciones AWS:
 - Uploads: versioning `Enabled`, lifecycle `noncurrent_version_expiration` 30 días, CORS solo origen CloudFront en prod; subir imagen desde web/APK y verificar preflight/PUT/confirmación.
 - Alarmas/SNS/Budget (**solo con `ops_profile="basic"`**): 3 alarmas en estado OK, suscripción email confirmada, probar publicación de prueba SNS (si el dueño lo autoriza) y revisar presupuesto en AWS Budgets. Con el perfil default `free` estos recursos no existen aún y quedan pendientes.
 - Frontend web: login, catálogo, carrito, pedido, POS, subida de imagen y service worker FCM bajo CSP (revisar consola sin violaciones CSP).
-- **Capacitor en dispositivo real (pendiente):** instalar APK release, verificar que el origen del WebView es `https://d1a6rub2w65qdc.cloudfront.net` y que `/api/*` llega a CloudFront sin ser interceptado por el servidor local de Capacitor. Si se intercepta, compilar con `CAPACITOR_HTTP=true` para habilitar `CapacitorHttp` nativo (sin CORS, mismo destino CloudFront) y repetir login/venta/offline/sync.
+- **Capacitor en dispositivo real (pendiente):** instalar APK release, verificar que el origen del WebView es `https://app.donapaty.local` y que `/api/*` llega a CloudFront (allowlist CORS exacta) sin ser interceptado por el servidor local de Capacitor. Validado en emulador Android: `/public/tienda` 200, login inválido 401 con mensaje UI, branding e imágenes, migración SQLite y recarga OTA; falta repetir login/venta/offline/sync en teléfono físico.
 - Tras el apply: avisar re-login general y verificar `npm run deploy:frontend` / `npm run deploy:apk` usando `terraform output` (state remoto; exportar `AWS_PROFILE=terra-profile` o pasar `-Profile`).
 
 ## 5. Reversión

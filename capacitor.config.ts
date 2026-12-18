@@ -3,10 +3,10 @@ import { OTA_PUBLIC_KEY_PKCS1_PEM } from './src/environments/ota-public-key';
 
 // Seguro por defecto (producción). Solo con CAPACITOR_DEV=true se habilita HTTP local/debug.
 const esDesarrollo = process.env['CAPACITOR_DEV'] === 'true';
-// Mismo origen que CloudFront en release para que /api sea same-origin; validar en dispositivo.
-const CLOUDFRONT_HOST_RELEASE = process.env['CAPACITOR_SERVER_HOSTNAME'] || 'd1a6rub2w65qdc.cloudfront.net';
-// Fallback solo si el WebView intercepta /api/* en la validación real con dispositivo.
-const usarCapacitorHttp = process.env['CAPACITOR_HTTP'] === 'true';
+// Hostname exclusivo del WebView Capacitor (no usar el dominio CloudFront: Capacitor
+// intercepta ese host para servir assets locales y rompería /api e imágenes remotas).
+// Debe coincidir con native_app_hostname de Terraform (allowlist CORS/S3).
+const NATIVE_APP_HOSTNAME = process.env['CAPACITOR_SERVER_HOSTNAME'] || 'app.donapaty.local';
 
 const config: CapacitorConfig = {
   appId: 'com.donapaty.tienda',
@@ -16,7 +16,7 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
     cleartext: esDesarrollo,
-    ...(esDesarrollo ? {} : { hostname: CLOUDFRONT_HOST_RELEASE }),
+    ...(esDesarrollo ? {} : { hostname: NATIVE_APP_HOSTNAME }),
   },
 
   android: {
@@ -24,7 +24,6 @@ const config: CapacitorConfig = {
     webContentsDebuggingEnabled: esDesarrollo,
   },
   plugins: {
-    ...(usarCapacitorHttp ? { CapacitorHttp: { enabled: true } } : {}),
     CapacitorSQLite: {
       androidIsEncryption: true,
       iosIsEncryption: true,

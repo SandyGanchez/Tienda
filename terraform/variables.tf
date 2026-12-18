@@ -101,6 +101,17 @@ variable "frontend_domain_name" {
   }
 }
 
+variable "native_app_hostname" {
+  description = "Hostname HTTPS del WebView Capacitor (app.donapaty.local) incluido en allowlist CORS/S3; debe coincidir con capacitor.config.ts"
+  type        = string
+  default     = "app.donapaty.local"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]*[a-z0-9]$", var.native_app_hostname)) && !startswith(var.native_app_hostname, "http")
+    error_message = "native_app_hostname debe ser un dominio sin esquema ni ruta."
+  }
+}
+
 variable "ops_profile" {
   description = "Perfil de operación: free (default; sin SNS, alarmas ni AWS Budget) o basic (activa SNS + alarmas + Budget)"
   type        = string

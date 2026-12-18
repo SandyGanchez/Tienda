@@ -61,6 +61,8 @@ export class SqliteDatabaseService {
   }
 
   private async inicializarDB(): Promise<void> {
+    // Limpia conexiones nativas huérfanas si el WebView se recargó (p. ej. tras aplicar OTA).
+    await this.sqlite.checkConnectionsConsistency();
     const modo = await this.prepararCifradoYModo();
     this.db = await this.sqlite.createConnection(SQLITE_DB_NAME, true, modo, 1, false);
     await this.db.open();
@@ -148,7 +150,7 @@ export class SqliteDatabaseService {
 
     await db.execute(`
       CREATE TABLE IF NOT EXISTS ventas (
-        idVenta TEXT PRIMARY KEY AUTOINCREMENT,
+        idVenta TEXT PRIMARY KEY,
         fechaVenta TEXT,
         horaVenta TEXT,
         total REAL,

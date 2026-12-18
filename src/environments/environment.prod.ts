@@ -3,8 +3,9 @@ import { Capacitor } from '@capacitor/core';
 /**
  * En producción:
  * - Web: base relativa `/api` en el mismo origen de CloudFront (sin CORS).
- * - Capacitor: URL absoluta a CloudFront `/api` (mismo destino, WebView origin
- *   configurado con el dominio CloudFront en capacitor.config.ts).
+ * - Capacitor: URL absoluta a CloudFront `/api`; el WebView usa un origen
+ *   nativo propio (`app.donapaty.local`, configurado en capacitor.config.ts)
+ *   incluido en la allowlist CORS de API Gateway/Lambda y S3.
  * En desarrollo se mantiene el backend local de la red.
  */
 const API_BASE_URL = Capacitor.isNativePlatform() ? 'https://d1a6rub2w65qdc.cloudfront.net/api' : '/api';

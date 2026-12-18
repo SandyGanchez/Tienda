@@ -51,7 +51,7 @@ El script (`scripts/deploy-apk.ps1`):
 4. Resuelve bucket, distribución y dominio con `terraform output` sobre el state remoto (sin IDs hardcodeados; exportar `AWS_PROFILE` o pasar `-Profile`).
 5. Sube `downloads/tienda-donapaty.apk` y una copia versionada `downloads/releases/tienda-donapaty-<versionName>-<versionCode>.apk`, guarda copia local en `backups/releases/` e invalida `/downloads/*`.
 
-> Fase 6: el APK release usa `API_BASE_URL` hacia CloudFront `/api` y `server.hostname = d1a6rub2w65qdc.cloudfront.net` + `androidScheme: https` para same-origin. Validar en dispositivo real el spike `/api/*`; si el WebView lo intercepta, compilar con `CAPACITOR_HTTP=true` para habilitar `CapacitorHttp` nativo (ver `docs/runbook-verificacion-fase6.md`).
+> Fase 6/7 (corregido): el APK release usa `API_BASE_URL` hacia CloudFront `/api` y un origen local propio `https://app.donapaty.local` (`server.hostname = app.donapaty.local`, `androidScheme: https`). **No usar el dominio CloudFront como `server.hostname`**: Capacitor intercepta ese host para servir assets locales y rompe `/api` e imágenes remotas. `native_app_hostname` está en la allowlist CORS de API Gateway/Lambda y S3; no se requiere `CapacitorHttp`. Ver `docs/adr/0009-apk-origen-nativo-cors-sqlite.md`.
 
 Para validar un APK ya compilado sin subirlo a AWS:
 

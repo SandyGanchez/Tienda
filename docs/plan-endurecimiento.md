@@ -25,7 +25,7 @@
 - **Sucursal:** una sola sucursal por ahora. `DEFAULT_SUCURSAL_ID=1` en `.env`/Terraform/frontend; eliminar todos los `|| 1` dispersos.
 - **Pedidos expirados:** sin EventBridge. Limpieza local acotada e idempotente dentro de los flujos de pedidos.
 - **Frontend:** sin dominio propio; seguir con dominio `*.cloudfront.net`. Sin ACM/Route53.
-- **API same-origin:** peticiones vía CloudFront `/api/*` → API Gateway (mismo origen que destino). Capacitor sigue sirviendo el front local desde `www/`; validar `server.hostname` = host CloudFront en dispositivo y usar fallback `CapacitorHttp` nativo si el WebView intercepta `/api`.
+- **API web y app nativa:** web usa `/api` relativo a CloudFront; Android usa `API_BASE_URL` a CloudFront `/api` con origen propio `https://app.donapaty.local` incluido en la allowlist CORS/S3 (sin `CapacitorHttp`).
 - **WAF:** excluido (coste $5/mes). Usar throttling nativo de API Gateway HTTP API (gratis).
 - **Lambda:** Node 24 LTS (`nodejs24.x`, o 26 si AWS ya lo soporta al implementar). Sin X-Ray.
 - **CloudWatch/SNS:** solo dentro de free tier (≤10 alarmas, retención corta de logs, SNS email con owner configurable).
@@ -156,13 +156,13 @@ Objetivo: copia verificada y portable de DynamoDB, de uploads y de configuració
 - **6.2 Buckets/CloudFront $0:**
   - Frontend bucket: **sin versionado** (quitar configuración/`Suspended`), sin dominio propio (seguir `*.cloudfront.net`), sin ACM/Route53.
   - Uploads bucket: versionado activado + lifecycle noncurrent 30 días (bajo coste, protege imágenes), SSE-S3, OAC en distribución existente.
-  - CloudFront: TLS mínimo 1.2, response headers policy con CSP/HSTS/seguridad, cacheo correcto (`index.html`/`version.json` sin caché; assets con hash sí).
+  - CloudFront: TLS del certificado por defecto (AWS fuerza TLSv1; TLSv1.2+ requiere dominio propio + ACM), response headers policy con CSP/HSTS/seguridad, cacheo correcto (`index.html` sin caché; assets con hash sí).
   - Sin WAF, sin Secrets Manager, sin KMS CMK, sin EventBridge, sin X-Ray, sin AWS Backup de pago.
 - **6.3 IAM mínimo:** DynamoDB sin `Scan`/`PartiQL*`/acciones no usadas solo tabla+índices; S3 acotado a prefijos del bucket uploads; FCM local sin SSM por ahora (si el dueño decide migrar, `ssm:GetParameter`/`kms:Decrypt` al parámetro exacto); logs solo su grupo.
 - **6.4 Same-origin CloudFront para API (web y Capacitor):**
   - Nueva behavior `/api/*` en la distribución existente apuntando a API Gateway HTTP API. Express normaliza el prefijo `/api` (compatibilidad dual con rutas antiguas durante transición) → cero coste y sin CloudFront Function.
   - Frontend web usa base `https://<cloudfront>/api` (relativa en runtime); dev mantiene `http://192.168.1.4:3000`.
-  - Capacitor: front sigue servido local desde `www/`; `API_BASE_URL` apunta a CloudFront `/api`. Para mismo origen: probar spike con `server.hostname = <dominio CloudFront>` + `androidScheme: https` (origen del WebView = CloudFront) verificando en dispositivo que `/api/*` no es interceptado localmente. Si Capacitor lo intercepta: fallback con `CapacitorHttp` nativo (sin CORS) manteniendo destino CloudFront, o allowlist CORS exacta para lo que haga falta. Decisión validada en dispositivo antes de cerrar la fase.
+  - Capacitor: front servido local desde `www/`; `API_BASE_URL` apunta a CloudFront `/api` y el WebView usa origen nativo propio `https://app.donapaty.local` (`server.hostname = app.donapaty.local`, `androidScheme: https`) incluido en la allowlist CORS exacta de API Gateway/Lambda y S3. No usar el dominio CloudFront como `server.hostname` (Capacitor intercepta ese host y rompe `/api` e imágenes); sin `CapacitorHttp` (ver ADR 0009).
   - Express CORS: sin wildcard `*.cloudfront.net` ni `192.168.*` en producción (solo dev); API Gateway sin `localhost` en prod, allowlist exacta.
   - Sin WAF: throttling nativo de API Gateway HTTP API (stage/route) y `express.json({limit})` reducido; rate-limit app queda como apoyo dev.
 - **6.5 Lambda/ops $0:**
