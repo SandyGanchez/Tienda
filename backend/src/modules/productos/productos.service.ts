@@ -69,6 +69,15 @@ export function validarProducto(producto: Record<string, unknown>): string | nul
 export const CATALOGO_PUBLICO_LIMITE_DEFECTO = 16;
 export const CATALOGO_PUBLICO_LIMITE_MAX = 50;
 
+export function normalizarTextoBusqueda(valor: string): string {
+  return valor
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es-MX')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export interface OpcionesCatalogoPublico {
   limit?: number;
   cursor?: string | null;
@@ -196,9 +205,10 @@ export class ProductosService implements IProductosService {
       throw errorFuncional(`El límite de productos debe ser un entero entre 1 y ${CATALOGO_PUBLICO_LIMITE_MAX}`, 400);
     }
 
-    const termino = (opciones.q || '').trim().toLocaleLowerCase('es-MX');
+    const termino = normalizarTextoBusqueda(opciones.q || '');
     const idCat = opciones.idCat && opciones.idCat > 0 ? opciones.idCat : null;
     const idMarca = opciones.idMarca && opciones.idMarca > 0 ? opciones.idMarca : null;
+    const esPrimeraPagina = !opciones.cursor?.trim();
 
     const [marcas, categorias] = await Promise.all([
       this.catalogos.listMarcas(SUCURSAL_POR_DEFECTO, { soloActivas: true }),
@@ -259,19 +269,24 @@ export class ProductosService implements IProductosService {
       items: items.map((producto) => toProductoListDto(producto)),
       nextCursor: hasMore ? nextCursor : null,
       hasMore: Boolean(hasMore && nextCursor),
-      categorias: categorias.map((categoria) => toCategoriaDto(categoria)),
+      // Las categorías solo viajan en la primera página; el cliente las conserva al paginar.
+      categorias: esPrimeraPagina ? categorias.map((categoria) => toCategoriaDto(categoria)) : [],
     };
   }
 
   private coincideBusquedaCatalogo(producto: ProductoCatalogoEnriquecido, termino: string): boolean {
-    const valores = [
+    if (!termino) return true;
+    const texto = [
       producto.nombrePro,
       producto.nombreMarca,
       producto.nombreCat,
       producto.marcaNombre,
       producto.categoriaNombre,
-    ];
-    return valores.some((valor) => typeof valor === 'string' && valor.toLocaleLowerCase('es-MX').includes(termino));
+    ]
+      .filter((valor): valor is string => typeof valor === 'string' && valor.length > 0)
+      .map((valor) => normalizarTextoBusqueda(valor))
+      .join(' ');
+    return termino.split(' ').every((token) => texto.includes(token));
   }
 
   async buscarPorQR(codigoQR: string): Promise<ProductoDto | null> {

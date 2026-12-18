@@ -101,33 +101,29 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
   }
 
   async listProductosPage(idSuc: number, options: ProductoPageOptions = {}): Promise<PaginaResultado<ProductoEntity>> {
-    const values: ValoresExpresion = {};
+    // La tabla principal (SK = PROD#<id>) define un orden estable para "Todos" y
+    // para cualquier filtro; los filtros se aplican en DynamoDB con lectura consistente.
+    const values: ValoresExpresion = {
+      ':pk': `SUC#${idSuc}`,
+      ':skPrefix': 'PROD#',
+    };
     const filtros: string[] = [];
-    let keyCondition: string;
-    let indexName: string | undefined;
-
-    if (options.idCat) {
-      keyCondition = 'GSI1PK = :catKey';
-      values[':catKey'] = `CAT#${options.idCat}#PRODS`;
-      indexName = 'GSI1';
-    } else {
-      keyCondition = 'PK = :pk AND begins_with(SK, :skPrefix)';
-      values[':pk'] = `SUC#${idSuc}`;
-      values[':skPrefix'] = 'PROD#';
-    }
 
     if (options.soloActivos) {
       filtros.push('(attribute_not_exists(activoPro) OR activoPro <> :inactivo)');
       values[':inactivo'] = false;
+    }
+    if (options.idCat) {
+      filtros.push('idCat = :idCat');
+      values[':idCat'] = options.idCat;
     }
     if (options.idMarca) {
       filtros.push('idMarca = :idMarca');
       values[':idMarca'] = options.idMarca;
     }
 
-    return this.queryPage(keyCondition, values, {
-      indexName,
-      consistentRead: !indexName,
+    return this.queryPage('PK = :pk AND begins_with(SK, :skPrefix)', values, {
+      consistentRead: true,
       limit: options.limit,
       cursor: options.cursor ?? null,
       filterExpression: filtros.length > 0 ? filtros.join(' AND ') : undefined,

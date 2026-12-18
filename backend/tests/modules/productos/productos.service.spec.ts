@@ -274,6 +274,64 @@ describe('ProductosService', () => {
       expect(pagina.hasMore).toBe(false);
     });
 
+    it('listarPublicoPaginado busca sin distinguir acentos ni orden de palabras', async () => {
+      const pageSpy = jest.spyOn(productoRepository, 'listProductosPage').mockResolvedValueOnce({
+        items: [
+          {
+            idPro: 7,
+            idSuc: 1,
+            nombrePro: 'Café Molido Clásico',
+            precioVentaPro: 55,
+            costoPro: 40,
+            existenciaPro: 4,
+            stockMinimoPro: 1,
+            idMarca: 3,
+            idCat: 2,
+            activoPro: true,
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+      });
+      jest.spyOn(catalogoRepository, 'listMarcas').mockResolvedValue([{ idMarca: 3, nombreMarca: 'Nestlé' } as any]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 2, nombreCat: 'Desayuno' } as any]);
+
+      const pagina = await productosService.listarPublicoPaginado({ limit: 5, q: '  MOLIDO   cafe  nestle ' });
+
+      expect(pageSpy).toHaveBeenCalledWith(1, expect.objectContaining({ limit: 5, cursor: null }));
+      expect(pagina.items).toHaveLength(1);
+      expect(pagina.items[0]?.nombre).toBe('Café Molido Clásico');
+    });
+
+    it('listarPublicoPaginado devuelve categorías solo en la primera página', async () => {
+      jest.spyOn(productoRepository, 'listProductosPage').mockResolvedValueOnce({
+        items: [
+          {
+            idPro: 2,
+            idSuc: 1,
+            nombrePro: 'Agua Natural',
+            precioVentaPro: 12,
+            costoPro: 5,
+            existenciaPro: 5,
+            stockMinimoPro: 1,
+            idMarca: 1,
+            idCat: 2,
+            activoPro: true,
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+      });
+      jest.spyOn(catalogoRepository, 'listMarcas').mockResolvedValue([{ idMarca: 1, nombreMarca: 'Bonafont' } as any]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 2, nombreCat: 'Bebidas' } as any]);
+
+      const pagina = await productosService.listarPublicoPaginado({ limit: 4, cursor: 'cursor-pagina-2' });
+
+      expect(pagina.categorias).toEqual([]);
+      expect(pagina.items[0]?.marca?.nombre).toBe('Bonafont');
+      expect(pagina.items[0]?.categoria?.nombre).toBe('Bebidas');
+    });
+
     it('listarPublicoPaginado valida el límite máximo', async () => {
       await expect(productosService.listarPublicoPaginado({ limit: 51 })).rejects.toMatchObject({ status: 400 });
       await expect(productosService.listarPublicoPaginado({ limit: 0 })).rejects.toMatchObject({ status: 400 });

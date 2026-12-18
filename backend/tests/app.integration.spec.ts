@@ -11,6 +11,7 @@ import { ventaRepository } from '../src/db/repositories/venta.repository';
 import { empleadoRepository } from '../src/db/repositories/empleado.repository';
 import { configuracionRepository } from '../src/db/repositories/configuracion.repository';
 import { pedidoRepository } from '../src/db/repositories/pedido.repository';
+import { codificarCursor } from '../src/db/base.repository';
 
 describe('App End-to-End Integration Tests', () => {
   const tokenAdmin = emitirSesionEmpleado({ idEmp: 1 });
@@ -124,6 +125,38 @@ describe('App End-to-End Integration Tests', () => {
       expect(res.body.hasMore).toBe(true);
       expect(res.body.nextCursor).toBe('cursor-siguiente');
       expect(res.body.categorias[0].nombre).toBe('Bebidas');
+    });
+
+    it('GET /public/productos paginado con cursor omite categorías y conserva enriquecimiento', async () => {
+      const cursor = codificarCursor({ PK: 'SUC#1', SK: 'PROD#1' });
+      jest.spyOn(productoRepository, 'listProductosPage').mockResolvedValue({
+        items: [
+          {
+            idPro: 2,
+            idSuc: 1,
+            nombrePro: 'Agua Natural',
+            precioVentaPro: 12,
+            costoPro: 5,
+            existenciaPro: 5,
+            stockMinimoPro: 1,
+            idMarca: 1,
+            idCat: 2,
+            activoPro: true,
+          } as any,
+        ],
+        nextCursor: null,
+        hasMore: false,
+      });
+      jest.spyOn(catalogoRepository, 'listMarcas').mockResolvedValue([{ idMarca: 1, nombreMarca: 'Bonafont' } as any]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 2, nombreCat: 'Bebidas' } as any]);
+
+      const res = await request(app).get(`/public/productos?limit=4&cursor=${cursor}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0].marca?.nombre).toBe('Bonafont');
+      expect(res.body.items[0].categoria?.nombre).toBe('Bebidas');
+      expect(res.body.categorias).toEqual([]);
     });
 
     it('GET /public/productos paginado valida límite, filtros y cursor', async () => {
