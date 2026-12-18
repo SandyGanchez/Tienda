@@ -14,8 +14,12 @@ export function encodeId(id: number | null | undefined): string | null {
 
 export function idValido(id: unknown): number | null {
   if (typeof id === 'string' && isNaN(Number(id))) {
-    const decoded = hashids.decode(id);
-    if (decoded.length > 0) return Number(decoded[0]);
+    try {
+      const decoded = hashids.decode(id);
+      if (decoded.length > 0) return Number(decoded[0]);
+    } catch {
+      return null;
+    }
   }
   const n = Number(id);
   return Number.isInteger(n) && n > 0 ? n : null;

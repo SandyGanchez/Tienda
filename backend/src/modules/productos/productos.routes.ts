@@ -1,8 +1,12 @@
 import { Router } from 'express';
 import { productosController } from './productos.controller';
 import { autenticar, autorizarRoles, rolesPos } from '../../middlewares/auth.middleware';
-import { validarBody, validarParams } from '../../middlewares/validate.middleware';
-import { crearProductoSchema, actualizarProductoSchema } from '../../schemas/producto.schema';
+import { validarBody, validarParams, validarQuery } from '../../middlewares/validate.middleware';
+import {
+  crearProductoSchema,
+  actualizarProductoSchema,
+  productosPublicosQuerySchema,
+} from '../../schemas/producto.schema';
 import {
   idParamSchema,
   codigoParamSchema,
@@ -15,7 +19,11 @@ const router = Router();
 const soloAdmin = autorizarRoles(ROL_ADMINISTRADOR);
 
 // Públicos
-router.get('/public/productos', productosController.listarPublico.bind(productosController));
+router.get(
+  '/public/productos',
+  validarQuery(productosPublicosQuerySchema),
+  productosController.listarPublico.bind(productosController),
+);
 
 // POS
 router.get('/pos/productos', autenticar, rolesPos, productosController.listarPos.bind(productosController));

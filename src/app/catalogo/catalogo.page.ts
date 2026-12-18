@@ -4,23 +4,24 @@ import { RouterModule } from '@angular/router';
 import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
 import { ClienteShellComponent } from '../cliente-shared/cliente-shell/cliente-shell.component';
 import { ProductCardComponent } from '../shared/product-card/product-card.component';
-import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, ElementRef, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { environment } from '../../environments/environment';
-import { ProductoParaCarrito } from '../models/carrito';
+import { Subscription } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { CarritoService } from '../services/carrito.service';
+import {
+  CatalogoPublicoService,
+  CategoriaPublica,
+  PaginaCatalogoPublico,
+  ProductoCatalogoPublico,
+} from '../services/catalogo-publico.service';
 import { ClienteAuthService } from '../services/cliente-auth.service';
 import { ImagenesService } from '../services/imagenes.service';
 import { ToastService } from '../shared/ui/toast.service';
 
-export interface ProductoPublico extends ProductoParaCarrito {
-  uuid?: string | null;
-  tipo?: string | null;
-  marca?: string | { id?: string | null; nombre?: string | null } | null;
-  categoria?: string | { id?: string | null; nombre?: string | null } | null;
-  stockMinimo?: number | null;
-}
+export type ProductoPublico = ProductoCatalogoPublico;
+
+const TAMANO_LOTE = 16;
+const DEBOUNCE_BUSQUEDA_MS = 300;
 
 @Component({
   selector: 'app-catalogo',
@@ -30,18 +31,20 @@ export interface ProductoPublico extends ProductoParaCarrito {
   imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, ClienteShellComponent, ProductCardComponent],
 })
 export class CatalogoPage implements OnInit, OnDestroy {
-  productos: ProductoPublico[] = [];
-  productosFiltrados: ProductoPublico[] = [];
-  productosVisibles: ProductoPublico[] = [];
+  productos: ProductoCatalogoPublico[] = [];
+  categorias: CategoriaPublica[] = [];
   busqueda = '';
-  categoria = 'todas';
-  marca = 'todas';
+  categoriaSeleccionadaId: string | null = null;
   cargando = true;
+  cargandoMas = false;
   errorCarga = false;
+  errorCargaMas = false;
+  hayMas = false;
+  nextCursor: string | null = null;
 
-  readonly TAMANO_LOTE = 16;
-  limiteLote = 16;
   private observer?: IntersectionObserver;
+  private solicitud?: Subscription;
+  private busquedaTimer: ReturnType<typeof setTimeout> | null = null;
 
   @ViewChild('sentinela') set sentinelaElement(element: ElementRef<HTMLDivElement> | undefined) {
     if (element?.nativeElement) {
@@ -54,7 +57,7 @@ export class CatalogoPage implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly clienteAuth = inject(ClienteAuthService);
   private readonly carrito = inject(CarritoService);
-  private readonly http = inject(HttpClient);
+  private readonly catalogoApi = inject(CatalogoPublicoService);
   private readonly imagenes = inject(ImagenesService);
   private readonly toastController = inject(ToastService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -74,69 +77,124 @@ export class CatalogoPage implements OnInit, OnDestroy {
     return this.clienteAuth.sesion?.cliente.nombre?.split(' ')[0] || null;
   }
 
-  get categorias(): string[] {
-    return this.valoresUnicos(this.productos.map((producto) => this.obtenerNombreCategoria(producto)));
+  get hayFiltrosActivos(): boolean {
+    return Boolean(this.busqueda.trim() || this.categoriaSeleccionadaId);
   }
 
-  get marcas(): string[] {
-    return this.valoresUnicos(this.productos.map((producto) => this.obtenerNombreMarca(producto)));
-  }
-
-  trackByProducto(index: number, producto: ProductoPublico): string | number {
-    return producto.uuid || (producto as any).id || index;
+  trackByProducto(index: number, producto: ProductoCatalogoPublico): string | number {
+    return producto.uuid || producto.id || index;
   }
 
   ngOnInit(): void {
-    this.cargarProductos();
+    this.recargarCatalogo();
   }
 
   ngOnDestroy(): void {
     this.destruirObservador();
+    this.cancelarBusquedaProgramada();
+    this.solicitud?.unsubscribe();
   }
 
-  cargarProductos(): void {
-    this.cargando = true;
-    this.errorCarga = false;
-    this.http.get<ProductoPublico[]>(`${environment.API_BASE_URL}/public/productos`).subscribe({
-      next: (productos) => {
-        this.productos = Array.isArray(productos) ? productos : [];
-        this.actualizarFiltros();
-        this.cargando = false;
-      },
-      error: () => {
-        this.productos = [];
-        this.actualizarFiltros();
-        this.errorCarga = true;
-        this.cargando = false;
-      },
-    });
+  recargarCatalogo(): void {
+    this.cargarPagina(null, false);
   }
 
-  actualizarFiltros(): void {
-    const termino = this.busqueda.trim().toLocaleLowerCase('es-MX');
-    this.productosFiltrados = this.productos.filter((producto) => {
-      const catNombre = this.obtenerNombreCategoria(producto);
-      const marcaNombre = this.obtenerNombreMarca(producto);
+  private cargarPagina(cursor: string | null, append: boolean): void {
+    if (append && (this.cargando || this.cargandoMas || !this.hayMas || !this.nextCursor)) return;
 
-      const coincideTexto =
-        !termino ||
-        [producto.nombre, marcaNombre, catNombre].some((valor) =>
-          valor ? valor.toLocaleLowerCase('es-MX').includes(termino) : false,
-        );
-      const coincideCategoria = this.categoria === 'todas' || catNombre === this.categoria;
-      const coincideMarca = this.marca === 'todas' || marcaNombre === this.marca;
-      return coincideTexto && coincideCategoria && coincideMarca;
-    });
-
-    this.limiteLote = this.TAMANO_LOTE;
-    this.productosVisibles = this.productosFiltrados.slice(0, this.limiteLote);
-  }
-
-  cargarMasProductos(): void {
-    if (this.productosVisibles.length >= this.productosFiltrados.length) return;
-    this.limiteLote += this.TAMANO_LOTE;
-    this.productosVisibles = this.productosFiltrados.slice(0, this.limiteLote);
+    this.solicitud?.unsubscribe();
+    if (append) {
+      this.cargandoMas = true;
+      this.errorCargaMas = false;
+    } else {
+      this.cargando = true;
+      this.cargandoMas = false;
+      this.errorCarga = false;
+      this.errorCargaMas = false;
+      this.hayMas = false;
+      this.nextCursor = null;
+      this.productos = [];
+    }
     this.cdr.markForCheck();
+
+    this.solicitud = this.catalogoApi
+      .obtenerPagina({
+        limit: TAMANO_LOTE,
+        cursor,
+        q: this.busqueda,
+        idCat: this.categoriaSeleccionadaId,
+      })
+      .subscribe({
+        next: (pagina) => {
+          this.aplicarPagina(pagina, append);
+          this.cargando = false;
+          this.cargandoMas = false;
+          this.errorCarga = false;
+          this.errorCargaMas = false;
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          if (append) {
+            this.cargandoMas = false;
+            this.errorCargaMas = true;
+          } else {
+            this.cargando = false;
+            this.cargandoMas = false;
+            this.errorCarga = true;
+            this.productos = [];
+            this.nextCursor = null;
+            this.hayMas = false;
+          }
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  private aplicarPagina(pagina: PaginaCatalogoPublico, append: boolean): void {
+    const nuevos = Array.isArray(pagina?.items) ? pagina.items : [];
+    if (append) {
+      const existentes = new Set(this.productos.map((producto) => String(producto.id)));
+      this.productos = [...this.productos, ...nuevos.filter((producto) => !existentes.has(String(producto.id)))];
+    } else {
+      const porId = new Map<string, ProductoCatalogoPublico>();
+      for (const producto of nuevos) porId.set(String(producto.id), producto);
+      this.productos = [...porId.values()];
+    }
+
+    this.nextCursor = pagina?.nextCursor || null;
+    this.hayMas = Boolean(pagina?.hasMore && this.nextCursor);
+    this.aplicarCategorias(pagina?.categorias);
+  }
+
+  private aplicarCategorias(categoriasRespuesta: PaginaCatalogoPublico['categorias']): void {
+    const validas = (categoriasRespuesta || [])
+      .map((categoria) => {
+        if (!categoria?.id || !categoria?.nombre) return null;
+        return { id: categoria.id, nombre: categoria.nombre.trim() } satisfies CategoriaPublica;
+      })
+      .filter((categoria): categoria is CategoriaPublica => Boolean(categoria?.nombre))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+
+    if (validas.length > 0) {
+      this.categorias = validas;
+      return;
+    }
+    if (this.categorias.length > 0) return;
+
+    const derivadas = new Map<string, CategoriaPublica>();
+    for (const producto of this.productos) {
+      const categoria = producto.categoria;
+      if (!categoria) continue;
+      if (typeof categoria === 'string') {
+        const nombre = categoria.trim();
+        if (nombre) derivadas.set(nombre, { id: nombre, nombre });
+        continue;
+      }
+      const id = categoria.id ? String(categoria.id) : '';
+      const nombre = categoria.nombre?.trim() || '';
+      if (id && nombre) derivadas.set(id, { id, nombre });
+    }
+    this.categorias = [...derivadas.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   }
 
   private iniciarObservador(el: HTMLElement): void {
@@ -160,36 +218,68 @@ export class CatalogoPage implements OnInit, OnDestroy {
     }
   }
 
+  cargarMasProductos(): void {
+    if (this.cargando || this.cargandoMas || this.errorCargaMas || !this.hayMas || !this.nextCursor) return;
+    this.cargarPagina(this.nextCursor, true);
+  }
+
+  reintentarCargaMas(): void {
+    if (!this.nextCursor || this.cargandoMas) return;
+    this.cargarPagina(this.nextCursor, true);
+  }
+
   onBusquedaChange(): void {
-    this.actualizarFiltros();
+    this.cancelarBusquedaProgramada();
+    this.busquedaTimer = setTimeout(() => {
+      this.busquedaTimer = null;
+      this.recargarCatalogo();
+    }, DEBOUNCE_BUSQUEDA_MS);
+  }
+
+  private cancelarBusquedaProgramada(): void {
+    if (this.busquedaTimer !== null) {
+      clearTimeout(this.busquedaTimer);
+      this.busquedaTimer = null;
+    }
   }
 
   imagen(ruta: string | null): string | null {
     return this.imagenes.resolver(ruta);
   }
 
-  disponible(producto: ProductoPublico): boolean {
+  disponible(producto: ProductoCatalogoPublico): boolean {
     return Number(producto.existencia ?? 0) > 0;
   }
 
-  seleccionarCategoria(categoria: string): void {
-    if (categoria === 'todas') {
-      this.categoria = 'todas';
-    } else {
-      const encontrada = this.categorias.find((c) => c.toLowerCase().includes(categoria.toLowerCase()));
-      this.categoria = encontrada || categoria;
+  seleccionarCategoria(categoria: CategoriaPublica | null): void {
+    this.categoriaSeleccionadaId = categoria?.id ?? null;
+    this.cancelarBusquedaProgramada();
+    this.recargarCatalogo();
+  }
+
+  seleccionarCategoriaPorNombre(nombre: string): void {
+    const buscado = nombre.trim().toLocaleLowerCase('es-MX');
+    const encontrada = this.categorias.find((categoria) =>
+      categoria.nombre.toLocaleLowerCase('es-MX').includes(buscado),
+    );
+    if (encontrada) {
+      this.seleccionarCategoria(encontrada);
+      return;
     }
-    this.actualizarFiltros();
+    this.categoriaSeleccionadaId = null;
+    this.busqueda = nombre;
+    this.cancelarBusquedaProgramada();
+    this.recargarCatalogo();
   }
 
   limpiarFiltros(): void {
     this.busqueda = '';
-    this.categoria = 'todas';
-    this.marca = 'todas';
-    this.actualizarFiltros();
+    this.categoriaSeleccionadaId = null;
+    this.cancelarBusquedaProgramada();
+    this.recargarCatalogo();
   }
 
-  async agregar(producto: ProductoPublico): Promise<void> {
+  async agregar(producto: ProductoCatalogoPublico): Promise<void> {
     const agregado = this.carrito.agregar(producto);
     const toast = await this.toastController.create({
       message: agregado ? `${producto.nombre} se agregó al carrito.` : 'No hay más existencia disponible para agregar.',
@@ -198,23 +288,5 @@ export class CatalogoPage implements OnInit, OnDestroy {
       color: agregado ? 'success' : 'warning',
     });
     await toast.present();
-  }
-
-  private obtenerNombreCategoria(producto: ProductoPublico): string | null {
-    if (!producto.categoria) return null;
-    if (typeof producto.categoria === 'string') return producto.categoria.trim() || null;
-    return producto.categoria.nombre?.trim() || null;
-  }
-
-  private obtenerNombreMarca(producto: ProductoPublico): string | null {
-    if (!producto.marca) return null;
-    if (typeof producto.marca === 'string') return producto.marca.trim() || null;
-    return producto.marca.nombre?.trim() || null;
-  }
-
-  private valoresUnicos(valores: Array<string | null | undefined>): string[] {
-    return [...new Set(valores.filter((valor): valor is string => Boolean(valor)))].sort((a, b) =>
-      a.localeCompare(b, 'es'),
-    );
   }
 }

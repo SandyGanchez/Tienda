@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { productosController } from '../../../src/modules/productos/productos.controller';
 import { productosService } from '../../../src/modules/productos/productos.service';
+import { codificarCursor } from '../../../src/db/base.repository';
 
 describe('ProductosController', () => {
   let mockReq: Partial<Request>;
@@ -30,6 +31,37 @@ describe('ProductosController', () => {
     jest.spyOn(productosService, 'listarPublico').mockResolvedValue([{ idPro: 3 } as any]);
     await productosController.listarPublico(mockReq as Request, mockRes as Response);
     expect(mockRes.json).toHaveBeenCalledWith([{ idPro: 3 }]);
+  });
+
+  it('listarPublico paginado valida y transforma query params hacia el servicio', async () => {
+    const cursor = codificarCursor({ PK: 'SUC#1', SK: 'PROD#2' });
+    mockReq.query = { limit: '2', cursor, q: ' jugo ', idCat: '1', idMarca: '2' };
+    const pagina = { items: [{ id: 'p1' }], nextCursor: 'cursor-2', hasMore: true, categorias: [] };
+    const spy = jest.spyOn(productosService, 'listarPublicoPaginado').mockResolvedValue(pagina as any);
+
+    await productosController.listarPublico(mockReq as Request, mockRes as Response);
+
+    expect(spy).toHaveBeenCalledWith({ limit: 2, cursor, q: 'jugo', idCat: 1, idMarca: 2 });
+    expect(mockRes.json).toHaveBeenCalledWith(pagina);
+  });
+
+  it('listarPublico paginado rechaza cursor inválido antes de consultar', async () => {
+    mockReq.query = { cursor: 'cursor-invalido' };
+    await expect(productosController.listarPublico(mockReq as Request, mockRes as Response)).rejects.toMatchObject({
+      status: 400,
+    });
+  });
+
+  it('listarPublico rechaza límites e identificadores inválidos', async () => {
+    mockReq.query = { limit: '0' };
+    await expect(productosController.listarPublico(mockReq as Request, mockRes as Response)).rejects.toMatchObject({
+      status: 400,
+    });
+
+    mockReq.query = { idCat: 'no-es-id' };
+    await expect(productosController.listarPublico(mockReq as Request, mockRes as Response)).rejects.toMatchObject({
+      status: 400,
+    });
   });
 
   it('buscarPorQR y consultarExterno', async () => {

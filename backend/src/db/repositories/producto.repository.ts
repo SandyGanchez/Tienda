@@ -1,7 +1,13 @@
 import { BatchGetCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { BaseDynamoRepository, sinAtributosTecnicos, type ItemTransaccion } from '../base.repository';
+import {
+  BaseDynamoRepository,
+  sinAtributosTecnicos,
+  type ItemTransaccion,
+  type PaginaResultado,
+  type ValoresExpresion,
+} from '../base.repository';
 import { errorFuncional } from '../../errors/app-error';
 
 export interface ProductoEntity {
@@ -38,8 +44,17 @@ const MAX_REINTENTOS_BATCH_GET = 3;
  * - IProductoCatalogReader: Clientes que solo necesitan consultar el catálogo
  * - IProductoCatalogWriter: Módulos administrativos encargados de mutaciones
  */
+export interface ProductoPageOptions {
+  limit?: number;
+  cursor?: string | null;
+  soloActivos?: boolean;
+  idCat?: number;
+  idMarca?: number;
+}
+
 export interface IProductoCatalogReader {
   listProductos(idSuc: number, options?: { idCat?: number; soloActivos?: boolean }): Promise<ProductoEntity[]>;
+  listProductosPage(idSuc: number, options?: ProductoPageOptions): Promise<PaginaResultado<ProductoEntity>>;
   getProductoById(idPro: number, idSuc: number): Promise<ProductoEntity | null>;
   getProductosByIds(ids: readonly number[], idSuc: number): Promise<ProductoEntity[]>;
   findByCodigoQR(codigoQR: string): Promise<ProductoEntity | null>;
@@ -83,6 +98,40 @@ export class ProductoRepository extends BaseDynamoRepository<ProductoEntity> imp
     }
 
     return items.sort((a, b) => (a.nombrePro || '').localeCompare(b.nombrePro || ''));
+  }
+
+  async listProductosPage(idSuc: number, options: ProductoPageOptions = {}): Promise<PaginaResultado<ProductoEntity>> {
+    const values: ValoresExpresion = {};
+    const filtros: string[] = [];
+    let keyCondition: string;
+    let indexName: string | undefined;
+
+    if (options.idCat) {
+      keyCondition = 'GSI1PK = :catKey';
+      values[':catKey'] = `CAT#${options.idCat}#PRODS`;
+      indexName = 'GSI1';
+    } else {
+      keyCondition = 'PK = :pk AND begins_with(SK, :skPrefix)';
+      values[':pk'] = `SUC#${idSuc}`;
+      values[':skPrefix'] = 'PROD#';
+    }
+
+    if (options.soloActivos) {
+      filtros.push('(attribute_not_exists(activoPro) OR activoPro <> :inactivo)');
+      values[':inactivo'] = false;
+    }
+    if (options.idMarca) {
+      filtros.push('idMarca = :idMarca');
+      values[':idMarca'] = options.idMarca;
+    }
+
+    return this.queryPage(keyCondition, values, {
+      indexName,
+      consistentRead: !indexName,
+      limit: options.limit,
+      cursor: options.cursor ?? null,
+      filterExpression: filtros.length > 0 ? filtros.join(' AND ') : undefined,
+    });
   }
 
   async getProductoById(idPro: number, idSuc: number): Promise<ProductoEntity | null> {
