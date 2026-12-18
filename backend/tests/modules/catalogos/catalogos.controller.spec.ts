@@ -130,46 +130,27 @@ describe('CatalogosController', () => {
       expect(mockRes.json).toHaveBeenCalledWith({ idSuc: 1 });
     });
 
-    it('subirLogoLocal (validaciones, sucursal no existe, exito)', async () => {
-      mockReq.params = { id: 'invalido' };
-      mockReq.file = { path: 'temp/path', filename: 'logo.png' } as any;
-      await catalogosController.subirLogoLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.status).toHaveBeenCalledWith(400);
-
-      mockReq.params = { id: '1' };
-      mockReq.file = undefined;
-      await catalogosController.subirLogoLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.status).toHaveBeenCalledWith(400);
-
-      mockReq.file = { path: 'temp/path', filename: 'logo.png' } as any;
-      jest.spyOn(catalogosService, 'obtenerSucursal').mockResolvedValueOnce(null);
-      await catalogosController.subirLogoLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.status).toHaveBeenCalledWith(404);
-
-      jest
-        .spyOn(catalogosService, 'obtenerSucursal')
-        .mockResolvedValueOnce({ idSuc: 1, logoSuc: null } as any)
-        .mockResolvedValueOnce({ idSuc: 1, logoSuc: '/uploads/tienda/logo.png' } as any);
-      jest.spyOn(sucursalRepository, 'updateLogo').mockResolvedValue({ idSuc: 1 } as any);
-
-      await catalogosController.subirLogoLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.json).toHaveBeenCalled();
-    });
-
-    it('presignLogo (invalido, mimeType no permitido, exito)', async () => {
+    it('presignLogo (invalido, mimeType no permitido, tamaño faltante, exito)', async () => {
       mockReq.params = { id: 'invalido' };
       await catalogosController.presignLogo(mockReq as Request, mockRes as Response);
       expect(mockRes.status).toHaveBeenCalledWith(400);
 
       mockReq.params = { id: '1' };
-      mockReq.body = { mimeType: 'application/pdf' };
+      mockReq.body = { mimeType: 'application/pdf', size: 100 };
       await catalogosController.presignLogo(mockReq as Request, mockRes as Response);
       expect(mockRes.status).toHaveBeenCalledWith(400);
 
       mockReq.body = { mimeType: 'image/png', filename: 'logo.png' };
-      jest.spyOn(catalogosService, 'presignLogo').mockResolvedValue({ uploadUrl: 'http://upload' } as any);
+      await catalogosController.presignLogo(mockReq as Request, mockRes as Response);
+      expect(mockRes.status).toHaveBeenCalledWith(400);
+
+      mockReq.body = { mimeType: 'image/png', filename: 'logo.png', size: 1234 };
+      const presignSpy = jest
+        .spyOn(catalogosService, 'presignLogo')
+        .mockResolvedValue({ uploadUrl: 'http://upload' } as any);
       await catalogosController.presignLogo(mockReq as Request, mockRes as Response);
       expect(mockRes.json).toHaveBeenCalledWith({ uploadUrl: 'http://upload' });
+      expect(presignSpy).toHaveBeenCalledWith(1, 'image/png', 1234, 'logo.png');
     });
 
     it('confirmarLogo y eliminarLogo', async () => {

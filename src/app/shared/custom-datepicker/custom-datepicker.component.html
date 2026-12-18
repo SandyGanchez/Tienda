@@ -39,103 +39,104 @@
     </div>
   </button>
 
-  <!-- Centered Ionic Modal -->
-  <ion-modal
-    #modal
-    [isOpen]="isModalOpen"
-    (didDismiss)="onModalDismiss()"
-    class="centered-datepicker-modal"
-    [backdropDismiss]="true"
+  <!-- Centered Date Picker Modal -->
+  <div
+    *ngIf="isModalOpen"
+    class="fixed inset-0 z-[9990] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+    role="presentation"
+    (click)="onBackdropClick($event)"
   >
-    <ng-template>
-      <div
-        class="bg-surface-container-lowest rounded-[28px] shadow-2xl border border-surface-variant/30 overflow-hidden flex flex-col font-sans p-4 sm:p-5"
-      >
-        <!-- Header -->
-        <div class="flex items-center justify-between pb-3 mb-2 border-b border-surface-variant/20">
-          <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-              <span class="material-symbols-outlined text-xl">event</span>
-            </div>
-            <div>
-              <h3 class="font-heading font-bold text-base text-on-surface leading-tight">
-                {{ title || label || 'Seleccionar fecha' }}
-              </h3>
-              <p *ngIf="selectedLabel" class="text-xs text-primary font-medium font-sans">
-                {{ selectedLabel }}
-              </p>
-            </div>
+    <div
+      class="bg-surface-container-lowest rounded-[28px] shadow-2xl border border-surface-variant/30 overflow-hidden flex flex-col font-sans p-4 sm:p-5 w-[92%] max-w-[370px]"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="title || label || 'Seleccionar fecha'"
+      (click)="$event.stopPropagation()"
+    >
+      <!-- Header -->
+      <div class="flex items-center justify-between pb-3 mb-2 border-b border-surface-variant/20">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+            <span class="material-symbols-outlined text-xl">event</span>
           </div>
-          <button
-            type="button"
-            (click)="closeModal()"
-            class="w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-variant/40 transition-colors cursor-pointer"
-          >
-            <span class="material-symbols-outlined text-lg">close</span>
-          </button>
+          <div>
+            <h3 class="font-heading font-bold text-base text-on-surface leading-tight">
+              {{ title || label || 'Seleccionar fecha' }}
+            </h3>
+            <p *ngIf="selectedLabel" class="text-xs text-primary font-medium font-sans">
+              {{ selectedLabel }}
+            </p>
+          </div>
         </div>
-
-        <!-- Quick Shortcuts -->
-        <div
-          *ngIf="showShortcuts"
-          class="flex items-center justify-between gap-1.5 p-1 mb-2 bg-surface-container/60 rounded-xl border border-surface-variant/20"
+        <button
+          type="button"
+          (click)="closeModal()"
+          class="w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-variant/40 transition-colors cursor-pointer"
+          aria-label="Cerrar selector de fecha"
         >
-          <button
-            type="button"
-            (click)="setToday($event)"
-            class="flex-1 py-1.5 px-2 text-xs font-sans font-semibold text-primary hover:bg-primary/10 rounded-lg transition-colors text-center cursor-pointer active:scale-95"
-          >
-            Hoy
-          </button>
-          <button
-            type="button"
-            (click)="setYesterday($event)"
-            class="flex-1 py-1.5 px-2 text-xs font-sans font-semibold text-on-surface-variant hover:bg-surface-variant/40 rounded-lg transition-colors text-center cursor-pointer active:scale-95"
-          >
-            Ayer
-          </button>
-          <button
-            *ngIf="clearable"
-            type="button"
-            (click)="clearSelection($event)"
-            class="flex-1 py-1.5 px-2 text-xs font-sans font-semibold text-error hover:bg-error/10 rounded-lg transition-colors text-center cursor-pointer active:scale-95"
-          >
-            Todas
-          </button>
-        </div>
-
-        <!-- Ion-datetime centered -->
-        <div class="flex justify-center items-center py-1">
-          <ion-datetime
-            #datetime
-            presentation="date"
-            locale="es-MX"
-            [value]="internalIso"
-            (ionChange)="onDatePicked($event)"
-            [min]="min"
-            [max]="max"
-            class="custom-centered-datetime"
-          ></ion-datetime>
-        </div>
-
-        <!-- Footer Actions -->
-        <div class="flex gap-2.5 pt-3 mt-2 border-t border-surface-variant/20 w-full">
-          <button
-            type="button"
-            (click)="closeModal()"
-            class="flex-1 py-2.5 px-4 rounded-xl border border-outline-variant/30 font-sans font-medium text-xs text-on-surface-variant hover:bg-surface transition-colors active:scale-95 cursor-pointer"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            (click)="confirmSelection()"
-            class="flex-1 py-2.5 px-4 rounded-xl bg-primary hover:bg-primary-container text-on-primary font-sans font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
-          >
-            Aceptar
-          </button>
-        </div>
+          <span class="material-symbols-outlined text-lg">close</span>
+        </button>
       </div>
-    </ng-template>
-  </ion-modal>
+
+      <!-- Quick Shortcuts -->
+      <div
+        *ngIf="showShortcuts"
+        class="flex items-center justify-between gap-1.5 p-1 mb-2 bg-surface-container/60 rounded-xl border border-surface-variant/20"
+      >
+        <button
+          type="button"
+          (click)="setToday($event)"
+          class="flex-1 py-1.5 px-2 text-xs font-sans font-semibold text-primary hover:bg-primary/10 rounded-lg transition-colors text-center cursor-pointer active:scale-95"
+        >
+          Hoy
+        </button>
+        <button
+          type="button"
+          (click)="setYesterday($event)"
+          class="flex-1 py-1.5 px-2 text-xs font-sans font-semibold text-on-surface-variant hover:bg-surface-variant/40 rounded-lg transition-colors text-center cursor-pointer active:scale-95"
+        >
+          Ayer
+        </button>
+        <button
+          *ngIf="clearable"
+          type="button"
+          (click)="clearSelection($event)"
+          class="flex-1 py-1.5 px-2 text-xs font-sans font-semibold text-error hover:bg-error/10 rounded-lg transition-colors text-center cursor-pointer active:scale-95"
+        >
+          Todas
+        </button>
+      </div>
+
+      <!-- Native date input -->
+      <div class="py-1">
+        <input
+          type="date"
+          [value]="tempSelectedValue || ''"
+          [min]="normalizeBound(min)"
+          [max]="normalizeBound(max)"
+          (input)="onDateInput($event)"
+          class="w-full rounded-2xl border border-outline-variant/40 bg-surface-container px-4 py-3 font-sans text-base text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          aria-label="Seleccionar fecha"
+        />
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="flex gap-2.5 pt-3 mt-2 border-t border-surface-variant/20 w-full">
+        <button
+          type="button"
+          (click)="closeModal()"
+          class="flex-1 py-2.5 px-4 rounded-xl border border-outline-variant/30 font-sans font-medium text-xs text-on-surface-variant hover:bg-surface transition-colors active:scale-95 cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmSelection()"
+          class="flex-1 py-2.5 px-4 rounded-xl bg-primary hover:bg-primary-container text-on-primary font-sans font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+        >
+          Aceptar
+        </button>
+      </div>
+    </div>
+  </div>
 </div>

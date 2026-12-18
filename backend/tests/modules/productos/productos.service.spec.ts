@@ -1,10 +1,9 @@
-import {
-  productosService,
-  validarProducto,
-  eliminarUploadControlado,
-} from '../../../src/modules/productos/productos.service';
+import { productosService, validarProducto } from '../../../src/modules/productos/productos.service';
 import { productoRepository } from '../../../src/db/repositories/producto.repository';
 import { catalogoRepository } from '../../../src/db/repositories/catalogo.repository';
+import { pedidoRepository } from '../../../src/db/repositories/pedido.repository';
+import { mermaRepository } from '../../../src/db/repositories/merma.repository';
+import { ventaRepository } from '../../../src/db/repositories/venta.repository';
 import { storageService } from '../../../src/services/storage.service';
 
 describe('ProductosService', () => {
@@ -12,14 +11,7 @@ describe('ProductosService', () => {
     jest.restoreAllMocks();
   });
 
-  describe('validarProducto y eliminarUploadControlado', () => {
-    it('eliminarUploadControlado maneja null, s3 y rutas locales', () => {
-      expect(() => eliminarUploadControlado(null)).not.toThrow();
-      expect(() => eliminarUploadControlado('https://bucket.s3.amazonaws.com/test.jpg')).not.toThrow();
-      expect(() => eliminarUploadControlado('/otra/ruta/foto.jpg')).not.toThrow();
-      expect(() => eliminarUploadControlado('/uploads/productos/foto.jpg')).not.toThrow();
-    });
-
+  describe('validarProducto', () => {
     it('debe validar un producto completo correctamente', () => {
       const error = validarProducto({
         nombre: 'Galletas de Chocolate',
@@ -165,6 +157,128 @@ describe('ProductosService', () => {
       expect(pub.length).toBe(1);
     });
 
+    it('listarPublicoPaginado pagina en backend, resuelve catálogos y filtra búsqueda', async () => {
+      const pageSpy = jest.spyOn(productoRepository, 'listProductosPage').mockResolvedValueOnce({
+        items: [
+          {
+            idPro: 1,
+            idSuc: 1,
+            nombrePro: 'Jugo de Naranja',
+            precioVentaPro: 25,
+            costoPro: 10,
+            existenciaPro: 8,
+            stockMinimoPro: 2,
+            idMarca: 1,
+            idCat: 1,
+            activoPro: true,
+          },
+          {
+            idPro: 2,
+            idSuc: 1,
+            nombrePro: 'Jugo Inactivo',
+            precioVentaPro: 25,
+            costoPro: 10,
+            existenciaPro: 0,
+            stockMinimoPro: 2,
+            idMarca: 1,
+            idCat: 1,
+            activoPro: false,
+          },
+        ],
+        nextCursor: 'cursor-2',
+        hasMore: true,
+      });
+      jest.spyOn(catalogoRepository, 'listMarcas').mockResolvedValue([{ idMarca: 1, nombreMarca: 'Del Valle' } as any]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 1, nombreCat: 'Bebidas' } as any]);
+
+      const pagina = await productosService.listarPublicoPaginado({ limit: 1, q: '  NARANJA ' });
+
+      expect(pageSpy).toHaveBeenCalledWith(1, expect.objectContaining({ limit: 1, cursor: null, soloActivos: true }));
+      expect(pagina.items).toHaveLength(1);
+      expect(pagina.items[0]?.nombre).toBe('Jugo de Naranja');
+      expect(pagina.items[0]?.marca?.nombre).toBe('Del Valle');
+      expect(pagina.items[0]?.categoria?.nombre).toBe('Bebidas');
+      expect(pagina.nextCursor).toBe('cursor-2');
+      expect(pagina.hasMore).toBe(true);
+      expect(pagina.categorias?.[0]?.nombre).toBe('Bebidas');
+    });
+
+    it('listarPublicoPaginado continúa con el cursor hasta completar la página y respeta filtros', async () => {
+      const pageSpy = jest
+        .spyOn(productoRepository, 'listProductosPage')
+        .mockResolvedValueOnce({
+          items: [
+            {
+              idPro: 1,
+              idSuc: 1,
+              nombrePro: 'Sin coincidencia',
+              precioVentaPro: 10,
+              costoPro: 5,
+              existenciaPro: 2,
+              stockMinimoPro: 1,
+              idMarca: 2,
+              idCat: 1,
+              activoPro: true,
+            },
+          ],
+          nextCursor: 'cursor-2',
+          hasMore: true,
+        })
+        .mockResolvedValueOnce({
+          items: [
+            {
+              idPro: 2,
+              idSuc: 1,
+              nombrePro: 'Agua Natural',
+              precioVentaPro: 12,
+              costoPro: 5,
+              existenciaPro: 5,
+              stockMinimoPro: 1,
+              idMarca: 1,
+              idCat: 2,
+              activoPro: true,
+            },
+          ],
+          nextCursor: null,
+          hasMore: false,
+        });
+      jest
+        .spyOn(catalogoRepository, 'listMarcas')
+        .mockResolvedValue([
+          { idMarca: 1, nombreMarca: 'Bonafont' } as any,
+          { idMarca: 2, nombreMarca: 'Otra' } as any,
+        ]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 2, nombreCat: 'Bebidas' } as any]);
+
+      const pagina = await productosService.listarPublicoPaginado({
+        limit: 1,
+        cursor: null,
+        q: 'agua',
+        idCat: 2,
+        idMarca: 1,
+      });
+
+      expect(pageSpy).toHaveBeenNthCalledWith(
+        1,
+        1,
+        expect.objectContaining({ limit: 1, cursor: null, idCat: 2, idMarca: 1 }),
+      );
+      expect(pageSpy).toHaveBeenNthCalledWith(
+        2,
+        1,
+        expect.objectContaining({ limit: 1, cursor: 'cursor-2', idCat: 2, idMarca: 1 }),
+      );
+      expect(pagina.items).toHaveLength(1);
+      expect(pagina.items[0]?.nombre).toBe('Agua Natural');
+      expect(pagina.nextCursor).toBeNull();
+      expect(pagina.hasMore).toBe(false);
+    });
+
+    it('listarPublicoPaginado valida el límite máximo', async () => {
+      await expect(productosService.listarPublicoPaginado({ limit: 51 })).rejects.toMatchObject({ status: 400 });
+      await expect(productosService.listarPublicoPaginado({ limit: 0 })).rejects.toMatchObject({ status: 400 });
+    });
+
     it('buscarPorQR debe retornar el producto si existe', async () => {
       jest.spyOn(productoRepository, 'findByCodigoQR').mockResolvedValue({
         idPro: 2,
@@ -257,43 +371,119 @@ describe('ProductosService', () => {
       expect(act?.id).toBeDefined();
     });
 
-    it('presignImagen debe generar url o rechazar si producto no existe', async () => {
+    it('presignImagen valida existencia/MIME/tamaño y genera key bajo el producto', async () => {
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce(null);
-      await expect(productosService.presignImagen(1, 'image/png')).rejects.toMatchObject({ status: 404 });
+      await expect(productosService.presignImagen(1, 'image/png', 100)).rejects.toMatchObject({ status: 404 });
 
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 1, nombre: 'Galleta' } as any);
-      jest.spyOn(storageService, 'generarPresignedUpload').mockResolvedValue({ uploadUrl: 'http://presigned' } as any);
-      const presign = await productosService.presignImagen(1, 'image/png', 'png');
+      await expect(productosService.presignImagen(1, 'application/pdf', 100)).rejects.toMatchObject({ status: 400 });
+
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 1, nombre: 'Galleta' } as any);
+      await expect(productosService.presignImagen(1, 'image/png', 0)).rejects.toMatchObject({ status: 400 });
+
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 1, nombre: 'Galleta' } as any);
+      const storageSpy = jest.spyOn(storageService, 'generarPresignedUpload').mockResolvedValue({
+        uploadUrl: 'http://presigned',
+        key: 'uploads/productos/1/foto.png',
+        publicUrl: 'https://cdn.test.example.com/uploads/productos/1/foto.png',
+        fileName: 'foto.png',
+        expiresIn: 900,
+        maxBytes: 10 * 1024 * 1024,
+      });
+      const presign = await productosService.presignImagen(1, 'image/png', 100);
       expect(presign.uploadUrl).toBeDefined();
+      expect(storageSpy).toHaveBeenCalledWith({
+        folder: 'productos',
+        mimeType: 'image/png',
+        contentLength: 100,
+        ownerSegments: [1],
+        nombreArchivoOriginal: 'Galleta',
+      });
     });
 
-    it('confirmarImagen debe actualizar la URL y eliminar imagen anterior', async () => {
+    it('confirmarImagen valida propiedad/HeadObject, actualiza URL CDN y elimina imagen anterior', async () => {
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce(null);
-      await expect(productosService.confirmarImagen(1, 'key')).rejects.toMatchObject({ status: 404 });
+      await expect(productosService.confirmarImagen(1, 'uploads/productos/1/a.png')).rejects.toMatchObject({
+        status: 404,
+      });
 
       jest
         .spyOn(productosService, 'obtenerProducto')
         .mockResolvedValueOnce({ id: 'enc10', idPro: 10, imagen: '/uploads/productos/antigua.jpg' } as any)
-        .mockResolvedValueOnce({ id: 'enc10', idPro: 10, imagen: 'https://s3/productos/nueva.jpg' } as any);
-      jest.spyOn(productoRepository, 'updateProducto').mockResolvedValue({ idPro: 10 } as any);
-      jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue();
+        .mockResolvedValueOnce({
+          id: 'enc10',
+          idPro: 10,
+          imagen: 'https://cdn.test.example.com/uploads/productos/10/nueva.jpg',
+        } as any);
+      const updateSpy = jest.spyOn(productoRepository, 'updateProducto').mockResolvedValue({ idPro: 10 } as any);
+      jest.spyOn(storageService, 'verificarSubida').mockResolvedValue({
+        key: 'uploads/productos/10/nueva.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 100,
+      });
+      const deleteSpy = jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue();
 
-      const res = await productosService.confirmarImagen(10, 'https://s3/productos/nueva.jpg');
-      expect(res?.imagen).toBe('https://s3/productos/nueva.jpg');
+      const res = await productosService.confirmarImagen(10, 'uploads/productos/10/nueva.jpg');
+      expect(res?.imagen).toContain('/uploads/productos/10/nueva.jpg');
+      expect(updateSpy).toHaveBeenCalledWith(
+        10,
+        {
+          imagenPro: 'https://cdn.test.example.com/uploads/productos/10/nueva.jpg',
+        },
+        1,
+      );
+      expect(deleteSpy).toHaveBeenCalledWith('/uploads/productos/antigua.jpg');
+
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({ idPro: 10 } as any);
+      await expect(productosService.confirmarImagen(10, 'uploads/productos/11/nueva.jpg')).rejects.toMatchObject({
+        status: 400,
+      });
     });
 
-    it('eliminar debe rechazar no encontrado o eliminar con éxito', async () => {
+    it('eliminar debe rechazar no encontrado o con existencias/ventas/mermas', async () => {
       jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce(null);
       await expect(productosService.eliminar(5)).rejects.toMatchObject({ status: 404 });
 
-      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValue({
+      // Rechazar si tiene existencias > 0
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({
         idPro: 5,
-        nombre: 'Producto Con Ventas',
+        nombre: 'Producto con stock',
+        existencia: 10,
+      } as any);
+      await expect(productosService.eliminar(5)).rejects.toMatchObject({ status: 409 });
+
+      // Rechazar si tiene mermas asociadas
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({
+        idPro: 5,
+        nombre: 'Producto con merma',
+        existencia: 0,
+      } as any);
+      jest.spyOn(mermaRepository, 'listMermas').mockResolvedValueOnce([{ idPro: 5 } as any]);
+      await expect(productosService.eliminar(5)).rejects.toMatchObject({ status: 409 });
+
+      // Rechazar si tiene ventas asociadas
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({
+        idPro: 5,
+        nombre: 'Producto con venta',
+        existencia: 0,
+      } as any);
+      jest.spyOn(mermaRepository, 'listMermas').mockResolvedValueOnce([]);
+      jest.spyOn(ventaRepository, 'listVentas').mockResolvedValueOnce([{ detalles: [{ idPro: 5 }] } as any]);
+      await expect(productosService.eliminar(5)).rejects.toMatchObject({ status: 409 });
+
+      // Eliminar con éxito si no tiene existencias ni movimientos
+      jest.spyOn(productosService, 'obtenerProducto').mockResolvedValueOnce({
+        idPro: 5,
+        nombre: 'Producto sin movimientos',
+        existencia: 0,
         imagen: '/uploads/productos/foto.jpg',
       } as any);
-
+      jest.spyOn(mermaRepository, 'listMermas').mockResolvedValueOnce([]);
+      jest.spyOn(ventaRepository, 'listVentas').mockResolvedValueOnce([]);
+      jest.spyOn(pedidoRepository, 'listPedidosAdmin').mockResolvedValueOnce([]);
       jest.spyOn(storageService, 'eliminarArchivo').mockResolvedValue(undefined as any);
-      jest.spyOn(productoRepository, 'deleteProducto').mockResolvedValue(undefined as any);
+      jest.spyOn(productoRepository, 'deleteProducto').mockResolvedValue(true as any);
+
       const res = await productosService.eliminar(5);
       expect(res.message).toBe('Producto eliminado correctamente');
     });

@@ -3,7 +3,7 @@ import {
   IPresignedUploadService,
   IPresignedDownloadService,
   IFileDeletionService,
-  IComprobanteInspectorService,
+  IUploadConfirmationService,
 } from '../../src/services/storage.service';
 import { IReadOnlyRepository, IWriteOnlyRepository, ITransactionalRepository } from '../../src/db/base.repository';
 import {
@@ -32,13 +32,15 @@ describe('Interface Segregation Principle (ISP)', () => {
         return uploader.generarPresignedUpload({
           folder: 'comprobantes',
           mimeType: 'image/jpeg',
+          contentLength: 1024,
+          ownerSegments: [1, 10],
           nombreArchivoOriginal: 'recibo.jpg',
         });
       }
 
       const res = await procesarSubidaComprobante(storageService);
       expect(res.uploadUrl).toBeDefined();
-      expect(res.key).toContain('comprobantes/');
+      expect(res.key).toContain('comprobantes/1/10/');
     });
 
     it('un consumidor de limpieza depende únicamente de IFileDeletionService', async () => {
@@ -49,12 +51,18 @@ describe('Interface Segregation Principle (ISP)', () => {
       await expect(limpiarArchivoHuerfano(storageService, null)).resolves.not.toThrow();
     });
 
-    it('un validador de comprobantes depende únicamente de IComprobanteInspectorService', () => {
-      function validarSeguridadComprobante(inspector: IComprobanteInspectorService, nombreFisico: string) {
-        return inspector.resolverComprobantePrivado(nombreFisico);
+    it('un confirmador de subidas depende únicamente de IUploadConfirmationService', () => {
+      function validarSubida(confirmation: IUploadConfirmationService, key: string) {
+        return confirmation.validarKeyEnPrefijo('productos', [1], key);
       }
 
-      expect(validarSeguridadComprobante(storageService, '../etc/passwd')).toBeNull();
+      expect(validarSubida(storageService, 'uploads/productos/1/foto.jpg')).toBe('uploads/productos/1/foto.jpg');
+      expect(() => validarSubida(storageService, 'uploads/productos/2/foto.jpg')).toThrow();
+    });
+
+    it('un consumidor de descargas privadas depende de IPresignedDownloadService', () => {
+      const downloader: IPresignedDownloadService = storageService;
+      expect(typeof downloader.generarPresignedDownload).toBe('function');
     });
   });
 

@@ -1,82 +1,96 @@
 # scripts/deploy-frontend.ps1
 param (
-    [string]$Profile = "terra-profile",
+    [string]$Profile = "",
     [string]$Region = "us-east-1"
 )
 
 $ErrorActionPreference = "Stop"
 
+if (-not [string]::IsNullOrWhiteSpace($Profile)) {
+    $env:AWS_PROFILE = $Profile
+}
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$TerraformDir = Join-Path $RepoRoot "terraform"
+$BucketName = ""
+$DistributionId = ""
+$DomainName = ""
+
+function Get-TerraformOutput([string]$Name) {
+    $Value = & terraform "-chdir=$TerraformDir" output -raw $Name
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($Value -join ""))) {
+        throw "No se pudo resolver el output de Terraform '$Name'. Ejecuta 'terraform init' con el backend remoto y verifica credenciales AWS."
+    }
+    return (($Value -join "").Trim())
+}
+
 Write-Host "========================================="
 Write-Host "Despliegue de Frontend (S3 + CloudFront)"
 Write-Host "========================================="
 
-$TerraformState = Join-Path $PSScriptRoot "..\terraform\terraform.tfstate"
-$BucketName = "tienda-donapaty-frontend"
-$DistributionId = ""
+$BucketName = Get-TerraformOutput "s3_bucket_name"
+$DistributionId = Get-TerraformOutput "cloudfront_distribution_id"
+$DomainName = Get-TerraformOutput "cloudfront_domain_name"
 
-if (Test-Path $TerraformState) {
-    Write-Host "Obteniendo configuracion desde terraform.tfstate..."
-    try {
-        $State = Get-Content $TerraformState -Raw | ConvertFrom-Json
-        if ($State.outputs.s3_bucket_name.value) {
-            $BucketName = $State.outputs.s3_bucket_name.value
-        }
-        if ($State.outputs.cloudfront_distribution_id.value) {
-            $DistributionId = $State.outputs.cloudfront_distribution_id.value
-        }
-    } catch {
-        Write-Host "No se pudieron leer los outputs de terraform. Usando valores por defecto."
+$DomainLimpio = $DomainName.Trim().TrimEnd('/')
+if ($DomainLimpio -match '^https?://') {
+    $DomainLimpio = $DomainLimpio -replace '^http://', 'https://'
+} else {
+    $DomainLimpio = "https://$DomainLimpio"
+}
+$env:CLOUDFRONT_URL = $DomainLimpio
+
+$OtaPrivateKey = if ($env:OTA_PRIVATE_KEY_PATH) {
+    $env:OTA_PRIVATE_KEY_PATH
+} else {
+    Join-Path $RepoRoot "backups\keys\ota-private.pem"
+}
+if (-not (Test-Path $OtaPrivateKey)) {
+    throw "No existe la llave privada OTA en '$OtaPrivateKey'. Genera el par con 'node scripts/generate-ota-keys.js' o define OTA_PRIVATE_KEY_PATH; no se puede firmar el manifiesto OTA."
+}
+
+Write-Host "Bucket destino:    $BucketName"
+Write-Host "CloudFront ID:     $DistributionId"
+Write-Host "URL publica:       $DomainLimpio"
+
+Push-Location $RepoRoot
+try {
+    Write-Host "`nCompilando Frontend Angular para produccion..."
+    npm run build
+    if ($LASTEXITCODE -ne 0) {
+        throw "Fallo la compilacion de Angular."
     }
-}
 
-Write-Host "Bucket destino: $BucketName"
-if ($DistributionId) {
-    Write-Host "CloudFront ID:  $DistributionId"
-}
+    Write-Host "`nGenerando y firmando paquete de actualizacion en vivo (OTA)..."
+    node (Join-Path $PSScriptRoot "package-ota.js")
+    if ($LASTEXITCODE -ne 0) {
+        throw "Fallo la generacion del paquete OTA."
+    }
 
-Write-Host "`nCompilando Frontend Angular para produccion..."
-npm run build
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Fallo la compilacion de Angular."
-    exit 1
-}
+    $ManifestPath = Join-Path $RepoRoot "www\updates\version.json"
+    if (-not (Test-Path $ManifestPath)) {
+        throw "No se genero www\updates\version.json."
+    }
+    $Manifest = Get-Content $ManifestPath -Raw | ConvertFrom-Json
+    if (-not $Manifest.sha256 -or -not $Manifest.signature -or $Manifest.signatureAlgorithm -ne "RSA-PSS-SHA256") {
+        throw "El manifiesto OTA generado no contiene sha256/firma RSA-PSS-SHA256 validos."
+    }
 
-Write-Host "`nGenerando paquete de actualizacion en vivo (OTA) para la app movil..."
-$Version = (Get-Date -Format "yyyyMMdd.HHmm")
-$WwwDir = (Resolve-Path (Join-Path $PSScriptRoot "..\www")).Path
-$UpdatesDir = Join-Path $WwwDir "updates"
-if (-not (Test-Path $UpdatesDir)) {
-    New-Item -ItemType Directory -Path $UpdatesDir -Force | Out-Null
-}
+    Write-Host "`nSincronizando carpeta www/ con S3..."
+    aws s3 sync www/ "s3://$BucketName" --region $Region --delete --exclude "downloads/*"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Fallo la sincronizacion a S3."
+    }
+    Write-Host "Archivos sincronizados en S3 con exito."
 
-$ZipPath = Join-Path $UpdatesDir "bundle-$Version.zip"
-$ItemsToZip = Get-ChildItem -Path $WwwDir | Where-Object { $_.Name -ne "updates" }
-Compress-Archive -Path $ItemsToZip.FullName -DestinationPath $ZipPath -Force
-
-$CloudFrontUrl = "https://d1a6rub2w65qdc.cloudfront.net"
-$Manifest = [ordered]@{
-    version   = $Version
-    url       = "$CloudFrontUrl/updates/bundle-$Version.zip"
-    mandatory = $false
-    updatedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-}
-$ManifestJson = $Manifest | ConvertTo-Json
-$ManifestPath = Join-Path $UpdatesDir "version.json"
-[System.IO.File]::WriteAllText($ManifestPath, $ManifestJson, [System.Text.Encoding]::UTF8)
-Write-Host "Paquete OTA v$Version generado exitosamente."
-
-Write-Host "`nSincronizando carpeta www/ con S3..."
-aws s3 sync www/ "s3://$BucketName" --profile $Profile --region $Region --delete --exclude "downloads/*"
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Fallo la sincronizacion a S3."
-    exit 1
-}
-Write-Host "Archivos sincronizados en S3 con exito."
-
-if ($DistributionId) {
     Write-Host "`nInvalidando cache de CloudFront (/*)..."
-    aws cloudfront create-invalidation --distribution-id $DistributionId --paths "/*" --profile $Profile
+    aws cloudfront create-invalidation --distribution-id $DistributionId --paths "/*"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Fallo la invalidacion de CloudFront."
+    }
     Write-Host "Invalidacion solicitada exitosamente."
-}
 
-Write-Host "`nDespliegue del Frontend completado exitosamente!"
+    Write-Host "`nDespliegue del Frontend completado exitosamente!"
+} finally {
+    Pop-Location
+}

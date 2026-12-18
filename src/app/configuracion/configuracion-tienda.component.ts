@@ -1,18 +1,27 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { CustomSelectComponent } from '../shared/custom-select/custom-select.component';
+import { UiSpinnerComponent } from '../shared/ui/spinner.component';
+import { UiToggleComponent } from '../shared/ui/toggle.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, inject, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { ToastController } from '@ionic/angular';
+import { Capacitor } from '@capacitor/core';
 import { firstValueFrom } from 'rxjs';
 import { Sucursal, SucursalDto } from '../models/sucursal';
 import { ConfiguracionTransferenciaAdmin, ConfiguracionTransferenciaDto } from '../models/pedido-cliente';
 import { ConfiguracionTransferenciaService } from '../services/configuracion-transferencia.service';
 import { SucursalService } from '../services/sucursal.service';
+import { ToastService } from '../shared/ui/toast.service';
+import { ZonelessRefreshService } from '../services/zoneless-refresh.service';
 
 @Component({
   selector: 'app-configuracion-tienda',
   templateUrl: './configuracion-tienda.component.html',
   styleUrls: ['./configuracion-tienda.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, CustomSelectComponent, UiSpinnerComponent, UiToggleComponent],
 })
 export class ConfiguracionTiendaComponent implements OnChanges, OnInit {
   @Input() sucursales: Sucursal[] = [];
@@ -33,7 +42,8 @@ export class ConfiguracionTiendaComponent implements OnChanges, OnInit {
 
   private readonly api = inject(SucursalService);
   private readonly transferenciaApi = inject(ConfiguracionTransferenciaService);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
+  private readonly refresh = inject(ZonelessRefreshService);
 
   ngOnInit(): void {
     this.cargarTransferencia();
@@ -250,7 +260,7 @@ export class ConfiguracionTiendaComponent implements OnChanges, OnInit {
         quality: 85,
         resultType: CameraResultType.Uri,
         source,
-        webUseInput: false,
+        webUseInput: !Capacitor.isNativePlatform(),
       });
       const preview = foto.webPath || foto.path;
       if (!preview) throw new Error('No se recibió una imagen');
@@ -267,10 +277,12 @@ export class ConfiguracionTiendaComponent implements OnChanges, OnInit {
       this.previewLogo = preview;
       this.nombreLogo = `logo.${blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
     } catch (error: unknown) {
-      const mensaje = error instanceof Error ? error.message.toLowerCase() : '';
+      const mensaje = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
       if (!mensaje.includes('cancel')) {
         this.abrirInputWebLogo(source);
       }
+    } finally {
+      this.refresh.refresh();
     }
   }
 
@@ -295,6 +307,7 @@ export class ConfiguracionTiendaComponent implements OnChanges, OnInit {
       this.logoPendiente = file;
       this.previewLogo = URL.createObjectURL(file);
       this.nombreLogo = `logo.${file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'}`;
+      this.refresh.refresh();
     };
     input.click();
   }

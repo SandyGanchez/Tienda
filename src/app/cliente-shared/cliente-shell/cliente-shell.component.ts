@@ -1,6 +1,7 @@
+import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../services/auth.service';
 import { CarritoService } from '../../services/carrito.service';
@@ -8,15 +9,16 @@ import { ClienteAuthService } from '../../services/cliente-auth.service';
 import { ImagenesService } from '../../services/imagenes.service';
 
 interface TiendaPublica {
-  nombreSuc: string | null;
-  logoSuc: string | null;
+  nombre: string | null;
+  logo: string | null;
 }
 
 @Component({
   selector: 'app-cliente-shell',
   templateUrl: './cliente-shell.component.html',
   styleUrls: ['./cliente-shell.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, RouterModule],
 })
 export class ClienteShellComponent implements OnInit {
   readonly clienteAuth = inject(ClienteAuthService);
@@ -61,11 +63,11 @@ export class ClienteShellComponent implements OnInit {
   }
 
   get nombreTienda(): string {
-    return this.tienda?.nombreSuc?.trim() || this.auth.sesion?.empleado?.nombreSuc?.trim() || 'Mi tienda';
+    return this.tienda?.nombre?.trim() || this.auth.sesion?.empleado?.nombreSuc?.trim() || 'Mi tienda';
   }
 
   logo(): string | null {
-    return this.imagenes.resolver(this.tienda?.logoSuc);
+    return this.imagenes.resolver(this.tienda?.logo);
   }
 
   avatar(): string | null {

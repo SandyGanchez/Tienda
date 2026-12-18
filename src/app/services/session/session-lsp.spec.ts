@@ -69,7 +69,7 @@ describe('Liskov Substitution Principle (LSP) - Storage & Session Stores', () =>
 
     it('AuthSessionStore debe heredar y ser sustituible como BaseSessionStore', () => {
       TestBed.configureTestingModule({
-        providers: [AuthSessionStore, SessionStorageDriver],
+        providers: [AuthSessionStore, LocalStorageDriver],
       });
       const store: BaseSessionStore<AuthSession> = TestBed.inject(AuthSessionStore);
 
@@ -78,6 +78,7 @@ describe('Liskov Substitution Principle (LSP) - Storage & Session Stores', () =>
       expect(store.token).toBeNull();
 
       const testSession: AuthSession = {
+        modo: 'online',
         token: 'jwt-token-123',
         empleado: {
           id: '1',

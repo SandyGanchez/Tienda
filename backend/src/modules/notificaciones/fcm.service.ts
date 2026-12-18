@@ -1,5 +1,7 @@
+import { env } from '../../config/env';
 import { getMessaging } from '../../config/firebase';
 import { FcmRepository } from '../../db/repositories/fcm.repository';
+import { logInfo, logWarn } from '../../utils/logger';
 
 export interface PushNotificationPayload {
   titulo: string;
@@ -34,7 +36,7 @@ export class FcmService implements IFcmService {
     try {
       await this.fcmRepo.guardarToken(data);
     } catch (err) {
-      console.warn('[FCM] Error guardando token:', err);
+      logWarn('fcm_guardar_token_error', { error: err });
     }
   }
 
@@ -43,7 +45,7 @@ export class FcmService implements IFcmService {
     try {
       await this.fcmRepo.eliminarToken(usuarioId, tipoUsuario, token);
     } catch (err) {
-      console.warn('[FCM] Error eliminando token:', err);
+      logWarn('fcm_eliminar_token_error', { error: err });
     }
   }
 
@@ -61,7 +63,7 @@ export class FcmService implements IFcmService {
         payload,
       );
     } catch (err) {
-      console.warn(`[FCM] No se pudieron enviar notificaciones al cliente ${idCliente}:`, err);
+      logWarn('fcm_enviar_cliente_error', { idCliente, error: err });
       return { exitosos: 0, fallidos: 0 };
     }
   }
@@ -77,7 +79,7 @@ export class FcmService implements IFcmService {
         payload,
       );
     } catch (err) {
-      console.warn('[FCM] No se pudieron enviar notificaciones a empleados:', err);
+      logWarn('fcm_enviar_empleados_error', { error: err });
       return { exitosos: 0, fallidos: 0 };
     }
   }
@@ -92,7 +94,7 @@ export class FcmService implements IFcmService {
 
     const messaging = getMessaging();
     if (!messaging) {
-      console.warn('[FCM] Firebase messaging no está inicializado. Omitiendo envío de push.');
+      logWarn('fcm_messaging_no_inicializado');
       return { exitosos: 0, fallidos: tokens.length };
     }
 
@@ -101,19 +103,36 @@ export class FcmService implements IFcmService {
 
     const envios = tokens.map(async (token) => {
       try {
+        const urlDestino = payload.data?.url || '/mis-pedidos';
+        let linkWeb: string | undefined = undefined;
+        if (urlDestino.startsWith('http://') || urlDestino.startsWith('https://')) {
+          linkWeb = urlDestino;
+        } else {
+          const clientBase = process.env.CLIENT_URL || env.CLIENT_URL || 'http://localhost:4200';
+          if (clientBase && clientBase.startsWith('http')) {
+            const baseUrl = clientBase.replace(/\/+$/, '');
+            linkWeb = `${baseUrl}${urlDestino.startsWith('/') ? '' : '/'}${urlDestino}`;
+          }
+        }
+
+        const dataPayload: Record<string, string> = {
+          url: urlDestino,
+          ...(linkWeb ? { link: linkWeb } : {}),
+          ...(payload.data || {}),
+        };
+
         await messaging.send({
           token,
           notification: {
             title: payload.titulo,
             body: payload.cuerpo,
           },
-          data: payload.data || {},
+          data: dataPayload,
           android: {
             priority: 'high',
             notification: {
               channelId: 'pedidos_channel',
               sound: 'default',
-              clickAction: payload.data?.url || '/mis-pedidos',
             },
           },
           webpush: {
@@ -122,24 +141,33 @@ export class FcmService implements IFcmService {
               body: payload.cuerpo,
               icon: '/assets/icon/favicon.png',
               badge: '/assets/icon/favicon.png',
+              data: {
+                url: urlDestino,
+                link: linkWeb || urlDestino,
+                ...(payload.data || {}),
+              },
             },
-            fcmOptions: {
-              link: payload.data?.url || '/mis-pedidos',
-            },
+            ...(linkWeb ? { fcmOptions: { link: linkWeb } } : {}),
           },
         });
         exitosos++;
-      } catch (err: any) {
+      } catch (err: unknown) {
         fallidos++;
-        const errCode = err?.code || err?.errorInfo?.code;
+        const detalle = typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : {};
+        const errorInfo =
+          typeof detalle.errorInfo === 'object' && detalle.errorInfo !== null
+            ? (detalle.errorInfo as Record<string, unknown>)
+            : {};
+        const errCode = detalle.code || errorInfo.code;
         if (
           errCode === 'messaging/registration-token-not-registered' ||
           errCode === 'messaging/invalid-registration-token'
         ) {
-          console.log(`[FCM] Token obsoleto detectado, eliminando: ${token}`);
+          logInfo('fcm_token_obsoleto_eliminado');
           await this.fcmRepo.eliminarTokenInvalido(token);
         } else {
-          console.warn(`[FCM] Error enviando notificación al token ${token}:`, err?.message || err);
+          // No registrar el mensaje crudo de FCM: podría incluir el token del dispositivo.
+          logWarn('fcm_envio_error', { codigo: typeof errCode === 'string' ? errCode : 'desconocido' });
         }
       }
     });

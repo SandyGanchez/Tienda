@@ -1,23 +1,24 @@
 import { Component, inject, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SqliteService } from './services/sqlite.service';
-import { AuthService } from './services/auth.service';
 import { SyncService } from './services/sync.service';
-import { ClienteAuthService } from './services/cliente-auth.service';
 import { LiveUpdateService } from './services/live-update.service';
 import { PushNotificationService } from './services/push-notification.service';
+import { ConfirmDialogComponent } from './shared/confirm-dialog/confirm-dialog.component';
+import { ToastOutletComponent } from './shared/ui/toast-outlet.component';
 
 @Component({
   selector: 'app-root',
   templateUrl: 'app.component.html',
   styleUrls: ['app.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, RouterModule, ConfirmDialogComponent, ToastOutletComponent],
 })
 export class AppComponent implements OnInit {
   private readonly sqliteService = inject(SqliteService);
-  private readonly authService = inject(AuthService);
-  private readonly clienteAuthService = inject(ClienteAuthService);
   private readonly syncService = inject(SyncService);
   readonly liveUpdate = inject(LiveUpdateService);
   private readonly pushService = inject(PushNotificationService);
@@ -34,7 +35,8 @@ export class AppComponent implements OnInit {
       }
     }
 
-    await Promise.all([this.authService.restaurarSesion(), this.clienteAuthService.restaurarSesion()]);
+    // La restauración/hidratación de sesiones vive en StartupComponent/LoginPage
+    // para respetar el bloqueo biométrico antes de leer tokens.
     void this.pushService.inicializar();
     void this.syncService.reintentar();
     try {

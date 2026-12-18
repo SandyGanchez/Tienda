@@ -1,9 +1,15 @@
-import { TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { TABLE_NAME, docClient } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { BaseDynamoRepository } from '../base.repository';
+import {
+  BaseDynamoRepository,
+  queryAllDynamo,
+  validarLimiteTransaccion,
+  type ItemTransaccion,
+} from '../base.repository';
 import { idempotencyRepository } from './idempotency.repository';
 import { errorFuncional } from '../../utils/formatters';
+import { aCentavos, deCentavos } from '../../utils/money';
 
 export interface MovimientoCuentaEntity {
   idMov: number;
@@ -27,9 +33,26 @@ export interface MovimientoCuentaEntity {
   createdAt: string;
 }
 
+export interface ClienteCuentaEntity {
+  idCliente: number;
+  nombreCliente: string;
+  apellidoPatCliente?: string | null;
+  apellidoMatCliente?: string | null;
+  telefono?: string | null;
+  correoCliente?: string | null;
+  direccion?: string | null;
+  notas?: string | null;
+  saldoDeudor?: number;
+  limiteCredito?: number | null;
+  ultimoCargo?: string | null;
+  ultimoAbono?: string | null;
+  estadoCliente?: boolean;
+  createdAt?: string;
+}
+
 export interface IFiadoRepository {
-  listClientesDeudores(idSuc?: number): Promise<any[]>;
-  getClienteById(idCliente: number): Promise<any | null>;
+  listClientesDeudores(idSuc: number): Promise<ClienteCuentaEntity[]>;
+  getClienteById(idCliente: number): Promise<ClienteCuentaEntity | null>;
   getHistorialCuenta(idCliente: number): Promise<MovimientoCuentaEntity[]>;
   registrarAbono(data: {
     uuidAbono?: string | null;
@@ -37,7 +60,7 @@ export interface IFiadoRepository {
     idSuc: number;
     idEmp: number;
     empleadoNombre: string;
-    monto: number;
+    monto: number | string;
     metodoPago: 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA';
     concepto?: string | null;
     idSesionCaja?: number | null;
@@ -47,7 +70,7 @@ export interface IFiadoRepository {
     idSuc: number;
     idEmp: number;
     empleadoNombre: string;
-    monto: number;
+    monto: number | string;
     idVenta?: number | null;
     concepto?: string | null;
   }): Promise<MovimientoCuentaEntity>;
@@ -61,14 +84,21 @@ export interface IFiadoRepository {
     deudaInicial?: number | null;
     direccion?: string;
     notas?: string;
-  }): Promise<any>;
+    idSuc: number;
+    idEmp: number;
+    empleadoNombre?: string;
+  }): Promise<ClienteCuentaEntity>;
 }
 
-export class FiadoRepository extends BaseDynamoRepository<any> implements IFiadoRepository {
-  async listClientesDeudores(_idSuc = 1): Promise<any[]> {
-    const clientes = await this.queryItems('GSI1PK = :pk', { ':pk': 'CLIENTES' }, { indexName: 'GSI1' });
+function esCancelacionTransaccion(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TransactionCanceledException';
+}
 
-    return (clientes || []).sort((a, b) => {
+export class FiadoRepository extends BaseDynamoRepository<ClienteCuentaEntity> implements IFiadoRepository {
+  async listClientesDeudores(_idSuc: number): Promise<ClienteCuentaEntity[]> {
+    const clientes = await this.queryAll('GSI1PK = :pk', { ':pk': 'CLIENTES' }, { indexName: 'GSI1' });
+
+    return clientes.sort((a, b) => {
       const saldoA = Number(a.saldoDeudor || 0);
       const saldoB = Number(b.saldoDeudor || 0);
       if (saldoB !== saldoA) {
@@ -80,19 +110,21 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
     });
   }
 
-  async getClienteById(idCliente: number): Promise<any | null> {
+  async getClienteById(idCliente: number): Promise<ClienteCuentaEntity | null> {
     return this.getByKey(Keys.cliente(idCliente), true);
   }
 
   async getHistorialCuenta(idCliente: number): Promise<MovimientoCuentaEntity[]> {
-    return this.queryItems(
-      'PK = :pk AND begins_with(SK, :skPrefix)',
-      {
+    return queryAllDynamo<MovimientoCuentaEntity>({
+      tableName: TABLE_NAME,
+      keyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+      expressionAttributeValues: {
         ':pk': `CLI#${idCliente}`,
         ':skPrefix': 'MOV_CUENTA#',
       },
-      { scanIndexForward: false, consistentRead: true },
-    );
+      scanIndexForward: false,
+      consistentRead: true,
+    });
   }
 
   async registrarAbono(data: {
@@ -101,7 +133,7 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
     idSuc: number;
     idEmp: number;
     empleadoNombre: string;
-    monto: number;
+    monto: number | string;
     metodoPago: 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA';
     concepto?: string | null;
     idSesionCaja?: number | null;
@@ -109,7 +141,9 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
     if (data.uuidAbono) {
       const record = await idempotencyRepository.getRecord(data.uuidAbono, 'ABONO');
       if (record) {
-        const item = await this.getByKey(Keys.movimientoCuenta(data.idCliente, record.targetId));
+        const item = (await this.getByKey(
+          Keys.movimientoCuenta(data.idCliente, record.targetId),
+        )) as unknown as MovimientoCuentaEntity | null;
         if (item) return item;
       }
     }
@@ -119,9 +153,15 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       throw errorFuncional('Cliente no encontrado', 404);
     }
 
-    const saldoAnterior = Number(cliente.saldoDeudor || 0);
-    const monto = Number(data.monto);
-    const saldoNuevo = Math.max(0, Math.round((saldoAnterior - monto) * 100) / 100);
+    const montoCentavos = aCentavos(data.monto);
+    if (montoCentavos === null || montoCentavos <= 0) {
+      throw errorFuncional('El monto del abono debe ser mayor a cero', 400);
+    }
+    const saldoAnteriorCentavos = aCentavos(cliente.saldoDeudor ?? 0) ?? 0;
+    const saldoNuevoCentavos = Math.max(0, saldoAnteriorCentavos - montoCentavos);
+    const saldoAnterior = deCentavos(saldoAnteriorCentavos);
+    const saldoNuevo = deCentavos(saldoNuevoCentavos);
+    const monto = deCentavos(montoCentavos);
 
     const idMov = await getNextSequence('movimientoCuenta', 1);
     const now = new Date().toISOString();
@@ -150,15 +190,19 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       createdAt: now,
     };
 
-    const transactItems: any[] = [
-      // 1. Actualizar saldo del cliente
+    const transactItems: ItemTransaccion[] = [
+      // 1. Actualizar saldo del cliente con control optimista del saldo leído
       {
         Update: {
           TableName: TABLE_NAME,
           Key: Keys.cliente(data.idCliente),
           UpdateExpression: 'SET saldoDeudor = :nuevo, ultimoAbono = :ahora',
+          ConditionExpression:
+            'attribute_exists(PK) AND (saldoDeudor = :saldoAnterior OR (attribute_not_exists(saldoDeudor) AND :saldoAnterior = :cero))',
           ExpressionAttributeValues: {
             ':nuevo': saldoNuevo,
+            ':saldoAnterior': saldoAnterior,
+            ':cero': 0,
             ':ahora': now,
           },
         },
@@ -193,27 +237,31 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
               idSuc: data.idSuc,
               idEmp: data.idEmp,
               idSesionCaja: data.idSesionCaja,
+              uuidMovimientoCaja: `abono-${data.uuidAbono || idMov}`,
               tipoMovimiento: 'INGRESO',
               monto,
               concepto: `Abono de fiado - ${nombreCliente}`,
               fechaHora: now,
             },
+            ConditionExpression: 'attribute_not_exists(PK)',
           },
         },
         {
           Update: {
             TableName: TABLE_NAME,
             Key: Keys.sesionCaja(data.idSuc, data.idSesionCaja),
-            UpdateExpression: 'ADD totalIngresos :monto, totalEfectivo :monto',
+            UpdateExpression: 'ADD totalIngresos :monto',
+            ConditionExpression: 'attribute_exists(PK) AND estado = :abierta',
             ExpressionAttributeValues: {
               ':monto': monto,
+              ':abierta': 'ABIERTA',
             },
           },
         },
       );
     }
 
-    // 4. Idempotencia
+    // 4. Idempotencia atómica
     if (data.uuidAbono) {
       transactItems.push(
         idempotencyRepository.buildTransactItem(data.uuidAbono, 'ABONO', idMov, {
@@ -224,7 +272,23 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       );
     }
 
-    await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
+    validarLimiteTransaccion(transactItems);
+
+    try {
+      await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
+    } catch (error: unknown) {
+      if (esCancelacionTransaccion(error)) {
+        if (data.uuidAbono) {
+          const record = await idempotencyRepository.getRecord(data.uuidAbono, 'ABONO');
+          if (record) {
+            const existente = await this.getByKey(Keys.movimientoCuenta(data.idCliente, record.targetId));
+            if (existente) return existente as unknown as MovimientoCuentaEntity;
+          }
+        }
+        throw errorFuncional('La cuenta del cliente fue actualizada por otra operación. Intenta nuevamente.', 409);
+      }
+      throw error;
+    }
     return movItem;
   }
 
@@ -233,7 +297,7 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
     idSuc: number;
     idEmp: number;
     empleadoNombre: string;
-    monto: number;
+    monto: number | string;
     idVenta?: number | null;
     concepto?: string | null;
   }): Promise<MovimientoCuentaEntity> {
@@ -242,9 +306,15 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       throw errorFuncional('Cliente para cargo no encontrado', 404);
     }
 
-    const saldoAnterior = Number(cliente.saldoDeudor || 0);
-    const monto = Number(data.monto);
-    const saldoNuevo = Math.round((saldoAnterior + monto) * 100) / 100;
+    const montoCentavos = aCentavos(data.monto);
+    if (montoCentavos === null || montoCentavos <= 0) {
+      throw errorFuncional('El monto del cargo debe ser mayor a cero', 400);
+    }
+    const saldoAnteriorCentavos = aCentavos(cliente.saldoDeudor ?? 0) ?? 0;
+    const saldoNuevoCentavos = saldoAnteriorCentavos + montoCentavos;
+    const saldoAnterior = deCentavos(saldoAnteriorCentavos);
+    const saldoNuevo = deCentavos(saldoNuevoCentavos);
+    const monto = deCentavos(montoCentavos);
 
     const idMov = await getNextSequence('movimientoCuenta', 1);
     const now = new Date().toISOString();
@@ -274,14 +344,18 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       createdAt: now,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Update: {
           TableName: TABLE_NAME,
           Key: Keys.cliente(data.idCliente),
           UpdateExpression: 'SET saldoDeudor = :nuevo, ultimoCargo = :ahora',
+          ConditionExpression:
+            'attribute_exists(PK) AND (saldoDeudor = :saldoAnterior OR (attribute_not_exists(saldoDeudor) AND :saldoAnterior = :cero))',
           ExpressionAttributeValues: {
             ':nuevo': saldoNuevo,
+            ':saldoAnterior': saldoAnterior,
+            ':cero': 0,
             ':ahora': now,
           },
         },
@@ -300,7 +374,14 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       },
     ];
 
-    await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
+    try {
+      await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
+    } catch (error: unknown) {
+      if (esCancelacionTransaccion(error)) {
+        throw errorFuncional('La cuenta del cliente fue actualizada por otra operación. Intenta nuevamente.', 409);
+      }
+      throw error;
+    }
     return movItem;
   }
 
@@ -314,13 +395,17 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
     deudaInicial?: number | null;
     direccion?: string;
     notas?: string;
-  }): Promise<any> {
+    idSuc: number;
+    idEmp: number;
+    empleadoNombre?: string;
+  }): Promise<ClienteCuentaEntity> {
     const idCliente = await getNextSequence('cliente', 4);
     const now = new Date().toISOString();
     const telLimpio = (data.telefono || '').replace(/[^0-9]/g, '');
-    const deudaIni = Math.max(0, Number(data.deudaInicial || 0));
+    const deudaIniCentavos = Math.max(0, aCentavos(data.deudaInicial ?? 0) ?? 0);
+    const deudaIni = deCentavos(deudaIniCentavos);
 
-    const item: any = {
+    const item: ClienteCuentaEntity = {
       idCliente,
       nombreCliente: data.nombreCliente.trim(),
       apellidoPatCliente: data.apellidoPatCliente?.trim() || '',
@@ -336,7 +421,7 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       createdAt: now,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
@@ -353,7 +438,7 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       },
     ];
 
-    if (deudaIni > 0) {
+    if (deudaIniCentavos > 0) {
       const idMov = await getNextSequence('movimientoCuenta', 1);
       const nombreCompleto = [item.nombreCliente, item.apellidoPatCliente, item.apellidoMatCliente]
         .filter(Boolean)
@@ -363,9 +448,9 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
         idCliente,
         clienteNombre: nombreCompleto,
         clienteTelefono: telLimpio || null,
-        idSuc: 1,
-        idEmp: 1,
-        empleadoNombre: 'Sistema',
+        idSuc: data.idSuc,
+        idEmp: data.idEmp,
+        empleadoNombre: data.empleadoNombre || 'Sistema',
         tipo: 'CARGO',
         monto: deudaIni,
         saldoAnterior: 0,
@@ -382,7 +467,7 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
           TableName: TABLE_NAME,
           Item: {
             ...Keys.movimientoCuenta(idCliente, idMov),
-            GSI1PK: `SUC#1#FIADOS`,
+            GSI1PK: `SUC#${data.idSuc}#FIADOS`,
             GSI1SK: `${now}#MOV#${idMov}`,
             ...movInicial,
           },
@@ -391,6 +476,7 @@ export class FiadoRepository extends BaseDynamoRepository<any> implements IFiado
       });
     }
 
+    validarLimiteTransaccion(transactItems);
     await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
     return item;
   }

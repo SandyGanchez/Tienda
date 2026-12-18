@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { EmpleadoSesion } from '../models/auth';
 import { Productos } from '../models/productos';
 import { ProductoPos } from '../models/venta';
 import {
@@ -50,10 +51,6 @@ export class SqliteService implements SqliteFullOperations {
   // =========================
   initDB(): Promise<void> {
     return this.dbService.initDB();
-  }
-
-  hashTexto(texto: string): Promise<string> {
-    return this.dbService.hashTexto(texto);
   }
 
   // =========================
@@ -121,16 +118,20 @@ export class SqliteService implements SqliteFullOperations {
 
   actualizarCola(
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error: string | null = null,
   ): Promise<void> {
     return this.syncQueueRepo.actualizarCola(uuid, estado, error);
   }
 
+  actualizarPayloadCola(uuid: string, payload: unknown): Promise<void> {
+    return this.syncQueueRepo.actualizarPayloadCola(uuid, payload);
+  }
+
   marcarEntidadSync(
     tipo: string,
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error: string | null = null,
   ): Promise<void> {
     return this.syncQueueRepo.marcarEntidadSync(tipo, uuid, estado, error);
@@ -201,11 +202,11 @@ export class SqliteService implements SqliteFullOperations {
   // =========================
   // USUARIOS OFFLINE
   // =========================
-  guardarUsuarioOffline(empleado: any, password?: string): Promise<void> {
+  guardarUsuarioOffline(empleado: EmpleadoSesion, password: string): Promise<void> {
     return this.authRepo.guardarUsuarioOffline(empleado, password);
   }
 
-  verificarUsuarioOffline(correo: string, password: string): Promise<any | null> {
+  verificarUsuarioOffline(correo: string, password: string): Promise<EmpleadoSesion | null> {
     return this.authRepo.verificarUsuarioOffline(correo, password);
   }
 

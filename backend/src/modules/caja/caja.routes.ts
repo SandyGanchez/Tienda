@@ -1,8 +1,14 @@
 import { Router } from 'express';
 import { cajaController } from './caja.controller';
 import { autenticar, rolesPos } from '../../middlewares/auth.middleware';
-import { validarBody } from '../../middlewares/validate.middleware';
-import { abrirCajaSchema, cerrarCajaSchema, movimientoCajaSchema } from '../../schemas/caja.schema';
+import { validarBody, validarParams, validarQuery } from '../../middlewares/validate.middleware';
+import {
+  abrirCajaSchema,
+  cerrarCajaSchema,
+  movimientoCajaSchema,
+  historialCajaQuerySchema,
+} from '../../schemas/caja.schema';
+import { idParamSchema } from '../../schemas/common.schema';
 
 const router = Router();
 
@@ -18,7 +24,13 @@ router.post(
 );
 router.get('/movimientos', autenticar, rolesPos, cajaController.listarMovimientos.bind(cajaController));
 router.post('/cerrar', autenticar, rolesPos, validarBody(cerrarCajaSchema), cajaController.cerrar.bind(cajaController));
-router.get('/historial', autenticar, rolesPos, cajaController.historial.bind(cajaController));
-router.get('/:id', autenticar, rolesPos, cajaController.detalle.bind(cajaController));
+router.get(
+  '/historial',
+  autenticar,
+  rolesPos,
+  validarQuery(historialCajaQuerySchema),
+  cajaController.historial.bind(cajaController),
+);
+router.get('/:id', autenticar, rolesPos, validarParams(idParamSchema), cajaController.detalle.bind(cajaController));
 
 export const cajaRoutes = router;

@@ -1,64 +1,91 @@
-import { GetCommand, PutCommand, QueryCommand, UpdateCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { getNextSequence, Keys } from '../dynamo.keys';
-import { errorFuncional } from '../../utils/formatters';
+import { errorFuncional } from '../../errors/app-error';
 import { idempotencyRepository } from './idempotency.repository';
+import {
+  queryAllDynamo,
+  queryPageDynamo,
+  sinAtributosTecnicos,
+  validarLimiteTransaccion,
+  type ItemTransaccion,
+  type PaginaResultado,
+} from '../base.repository';
+import type {
+  CrearPedidoInput,
+  DetallePedidoItem,
+  EstadoPedido,
+  PedidoClienteEntity,
+} from '../../modules/pedidos/pedido.types';
 
-export interface DetallePedidoItem {
-  idPro: number;
-  nombrePro: string;
-  cantidad: number;
-  precioUnitario: number;
-  subtotal: number;
-  imagenPro?: string | null;
+export type { DetallePedidoItem, PedidoClienteEntity };
+
+export interface IPedidoRepository {
+  getPedidoByUuid(uuidPedido: string, idCliente?: number): Promise<PedidoClienteEntity | null>;
+  createPedido(data: CrearPedidoInput): Promise<PedidoClienteEntity>;
+  listPedidosCliente(idCliente: number): Promise<PedidoClienteEntity[]>;
+  listPedidosAdmin(idSuc: number, options?: { limit?: number }): Promise<PedidoClienteEntity[]>;
+  listPedidosExpirados(idSuc: number, ahoraIso: string, limite: number): Promise<PedidoClienteEntity[]>;
+  getPedidoById(idCliente: number, idPedido: number): Promise<PedidoClienteEntity | null>;
+  updateEstado(
+    idCliente: number,
+    idPedido: number,
+    nuevoEstado: EstadoPedido,
+    estadoEsperado?: EstadoPedido,
+  ): Promise<PedidoClienteEntity | null>;
+  updateComprobante(
+    idCliente: number,
+    idPedido: number,
+    data: {
+      comprobanteRuta: string;
+      comprobanteUrl?: string;
+      comprobanteMime: string;
+      comprobanteNombre: string;
+      fechaComprobante: string;
+      estado: EstadoPedido;
+    },
+  ): Promise<PedidoClienteEntity | null>;
+  cancelarPedido(
+    idCliente: number,
+    idPedido: number,
+    idEmp?: number,
+    motivo?: string,
+  ): Promise<PedidoClienteEntity | null>;
+  rechazarPedido(
+    idCliente: number,
+    idPedido: number,
+    idEmp: number,
+    motivo: string,
+  ): Promise<PedidoClienteEntity | null>;
+  aprobarPedido(
+    idCliente: number,
+    idPedido: number,
+    idEmp: number,
+    idVentaInput?: number,
+  ): Promise<PedidoClienteEntity | null>;
+  expirarPedido(idCliente: number, idPedido: number): Promise<PedidoClienteEntity | null>;
 }
 
-export interface PedidoClienteEntity {
-  idPedido: number;
-  uuidPedido?: string;
-  idCliente: number;
-  idSuc: number;
-  clienteNombre?: string;
-  clienteCorreo?: string;
-  clienteTelefono?: string;
-  totalPedido: number;
-  estado: string;
-  metodoPago: string;
-  comprobanteUrl?: string | null;
-  comprobanteRuta?: string | null;
-  comprobanteNombre?: string | null;
-  comprobanteMime?: string | null;
-  fechaComprobante?: string | null;
-  fechaLimitePago?: string | null;
-  motivoRechazo?: string | null;
-  fechaCreacion: string;
-  fechaActualizacion?: string;
-  fechaRevision?: string | null;
-  idEmpRevisa?: number | null;
-  idVenta?: number | null;
-  detalles: DetallePedidoItem[];
+const ESTADOS_EXPIRABLES: EstadoPedido[] = ['PENDIENTE_PAGO', 'PENDIENTE', 'RECHAZADO'];
+
+function esCancelacionTransaccion(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TransactionCanceledException';
 }
 
-export class PedidoRepository {
+function esCondicionalFallida(error: unknown): boolean {
+  return error instanceof Error && error.name === 'ConditionalCheckFailedException';
+}
+
+export class PedidoRepository implements IPedidoRepository {
   async getPedidoByUuid(uuidPedido: string, idCliente?: number): Promise<PedidoClienteEntity | null> {
     const record = await idempotencyRepository.getRecord(uuidPedido, 'PEDIDO');
     if (!record) return null;
-    return this.getPedidoById(record.idCliente || idCliente || 0, record.targetId);
+    const cliente = record.idCliente ?? idCliente;
+    if (!cliente) return null;
+    return this.getPedidoById(cliente, record.targetId);
   }
 
-  async createPedido(data: {
-    idCliente: number;
-    idSuc: number;
-    uuidPedido?: string;
-    clienteNombre?: string;
-    clienteCorreo?: string;
-    clienteTelefono?: string;
-    totalPedido: number;
-    metodoPago?: string;
-    fechaLimitePago?: string;
-    comprobanteUrl?: string;
-    items: Array<{ idPro: number; cantidad: number; precioUnitario: number; nombrePro?: string; imagenPro?: string }>;
-  }): Promise<PedidoClienteEntity> {
+  async createPedido(data: CrearPedidoInput): Promise<PedidoClienteEntity> {
     if (data.uuidPedido) {
       const existente = await this.getPedidoByUuid(data.uuidPedido, data.idCliente);
       if (existente) {
@@ -95,7 +122,7 @@ export class PedidoRepository {
       detalles,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
@@ -131,11 +158,13 @@ export class PedidoRepository {
       );
     }
 
+    validarLimiteTransaccion(transactItems);
+
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
       return pedido;
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
+    } catch (error: unknown) {
+      if (esCancelacionTransaccion(error)) {
         if (data.uuidPedido) {
           const existenteConcurrente = await this.getPedidoByUuid(data.uuidPedido, data.idCliente);
           if (existenteConcurrente) {
@@ -144,7 +173,7 @@ export class PedidoRepository {
         }
         throw errorFuncional(
           'No se pudo procesar el pedido. Puede que el stock de algún producto se haya agotado o sea insuficiente.',
-          400,
+          409,
         );
       }
       throw error;
@@ -152,34 +181,76 @@ export class PedidoRepository {
   }
 
   async listPedidosCliente(idCliente: number): Promise<PedidoClienteEntity[]> {
-    const res = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
-        ExpressionAttributeValues: {
-          ':pk': `CLI#${idCliente}`,
-          ':skPrefix': 'PEDIDO#',
-        },
-        ScanIndexForward: false,
-        ConsistentRead: true,
-      }),
-    );
-    return (res.Items || []) as PedidoClienteEntity[];
+    return queryAllDynamo<PedidoClienteEntity>({
+      tableName: TABLE_NAME,
+      keyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+      expressionAttributeValues: {
+        ':pk': `CLI#${idCliente}`,
+        ':skPrefix': 'PEDIDO#',
+      },
+      scanIndexForward: false,
+      consistentRead: true,
+    });
   }
 
-  async listPedidosAdmin(idSuc = 1): Promise<PedidoClienteEntity[]> {
-    const res = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: 'GSI1',
-        KeyConditionExpression: 'GSI1PK = :sucKey',
-        ExpressionAttributeValues: {
+  async listPedidosAdmin(idSuc: number, options?: { limit?: number }): Promise<PedidoClienteEntity[]> {
+    if (options?.limit) {
+      const pagina: PaginaResultado<PedidoClienteEntity> = await queryPageDynamo<PedidoClienteEntity>({
+        tableName: TABLE_NAME,
+        indexName: 'GSI1',
+        keyConditionExpression: 'GSI1PK = :sucKey',
+        expressionAttributeValues: {
           ':sucKey': `SUC#${idSuc}#PEDIDOS`,
         },
-        ScanIndexForward: false,
-      }),
-    );
-    return (res.Items || []) as PedidoClienteEntity[];
+        scanIndexForward: false,
+        limit: options.limit,
+      });
+      return pagina.items;
+    }
+    return queryAllDynamo<PedidoClienteEntity>({
+      tableName: TABLE_NAME,
+      indexName: 'GSI1',
+      keyConditionExpression: 'GSI1PK = :sucKey',
+      expressionAttributeValues: {
+        ':sucKey': `SUC#${idSuc}#PEDIDOS`,
+      },
+      scanIndexForward: false,
+    });
+  }
+
+  /**
+   * Consulta acotada de candidatos vencidos por estado (GSI1: estado#fechaCreacion).
+   * La condición de expiración se filtra por fechaLimitePago <= ahora y luego se
+   * confirma atómicamente en expirarPedido.
+   */
+  async listPedidosExpirados(idSuc: number, ahoraIso: string, limite: number): Promise<PedidoClienteEntity[]> {
+    const limiteSeguro = Math.max(1, Math.min(limite, 100));
+    const candidatos = new Map<string, PedidoClienteEntity>();
+
+    for (const estado of ESTADOS_EXPIRABLES) {
+      const pagina = await queryPageDynamo<PedidoClienteEntity>({
+        tableName: TABLE_NAME,
+        indexName: 'GSI1',
+        keyConditionExpression: 'GSI1PK = :sucKey AND begins_with(GSI1SK, :estadoPrefix)',
+        filterExpression: 'attribute_exists(fechaLimitePago) AND fechaLimitePago <= :ahora',
+        expressionAttributeValues: {
+          ':sucKey': `SUC#${idSuc}#PEDIDOS`,
+          ':estadoPrefix': `${estado}#`,
+          ':ahora': ahoraIso,
+        },
+        scanIndexForward: true,
+        limit: limiteSeguro,
+      });
+      for (const pedido of pagina.items) {
+        if (ESTADOS_EXPIRABLES.includes(pedido.estado)) {
+          candidatos.set(`${pedido.idCliente}#${pedido.idPedido}`, pedido);
+        }
+      }
+    }
+
+    return [...candidatos.values()]
+      .sort((a, b) => (a.fechaLimitePago || '').localeCompare(b.fechaLimitePago || ''))
+      .slice(0, limiteSeguro);
   }
 
   async getPedidoById(idCliente: number, idPedido: number): Promise<PedidoClienteEntity | null> {
@@ -196,7 +267,8 @@ export class PedidoRepository {
   async updateEstado(
     idCliente: number,
     idPedido: number,
-    nuevoEstado: 'PENDIENTE' | 'PAGADO' | 'ENVIADO' | 'ENTREGADO' | 'CANCELADO',
+    nuevoEstado: EstadoPedido,
+    estadoEsperado?: EstadoPedido,
   ): Promise<PedidoClienteEntity | null> {
     const existing = await this.getPedidoById(idCliente, idPedido);
     if (!existing) return null;
@@ -208,17 +280,30 @@ export class PedidoRepository {
       fechaActualizacion: now,
     };
 
-    await docClient.send(
-      new PutCommand({
-        TableName: TABLE_NAME,
-        Item: {
-          ...Keys.pedidoCliente(idCliente, idPedido),
-          GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
-          GSI1SK: `${nuevoEstado}#${existing.fechaCreacion}`,
-          ...updated,
-        },
-      }),
-    );
+    try {
+      await docClient.send(
+        new PutCommand({
+          TableName: TABLE_NAME,
+          Item: {
+            ...sinAtributosTecnicos(updated),
+            ...Keys.pedidoCliente(idCliente, idPedido),
+            GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
+            GSI1SK: `${nuevoEstado}#${existing.fechaCreacion}`,
+          },
+          ...(estadoEsperado
+            ? {
+                ConditionExpression: 'attribute_exists(PK) AND estado = :estadoEsperado',
+                ExpressionAttributeValues: { ':estadoEsperado': estadoEsperado },
+              }
+            : { ConditionExpression: 'attribute_exists(PK)' }),
+        }),
+      );
+    } catch (error: unknown) {
+      if (esCondicionalFallida(error)) {
+        throw errorFuncional('El pedido fue modificado por otra operación. Recarga e intenta nuevamente.', 409);
+      }
+      throw error;
+    }
 
     return updated;
   }
@@ -232,7 +317,7 @@ export class PedidoRepository {
       comprobanteMime: string;
       comprobanteNombre: string;
       fechaComprobante: string;
-      estado: string;
+      estado: EstadoPedido;
     },
   ): Promise<PedidoClienteEntity | null> {
     const existing = await this.getPedidoById(idCliente, idPedido);
@@ -251,22 +336,35 @@ export class PedidoRepository {
       fechaActualizacion: now,
     };
 
-    await docClient.send(
-      new PutCommand({
-        TableName: TABLE_NAME,
-        Item: {
-          ...Keys.pedidoCliente(idCliente, idPedido),
-          GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
-          GSI1SK: `${data.estado}#${existing.fechaCreacion}`,
-          ...updated,
-        },
-      }),
-    );
+    try {
+      await docClient.send(
+        new PutCommand({
+          TableName: TABLE_NAME,
+          Item: {
+            ...sinAtributosTecnicos(updated),
+            ...Keys.pedidoCliente(idCliente, idPedido),
+            GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
+            GSI1SK: `${data.estado}#${existing.fechaCreacion}`,
+          },
+          ConditionExpression: 'attribute_exists(PK)',
+        }),
+      );
+    } catch (error: unknown) {
+      if (esCondicionalFallida(error)) {
+        throw errorFuncional('El pedido fue modificado por otra operación. Recarga e intenta nuevamente.', 409);
+      }
+      throw error;
+    }
 
     return updated;
   }
 
-  async cancelarPedido(idCliente: number, idPedido: number): Promise<PedidoClienteEntity | null> {
+  async cancelarPedido(
+    idCliente: number,
+    idPedido: number,
+    idEmp?: number,
+    motivo?: string,
+  ): Promise<PedidoClienteEntity | null> {
     const existing = await this.getPedidoById(idCliente, idPedido);
     if (!existing) return null;
     if (existing.estado === 'CANCELADO') return existing;
@@ -276,41 +374,53 @@ export class PedidoRepository {
       ...existing,
       estado: 'CANCELADO',
       fechaActualizacion: now,
+      ...(motivo ? { motivoCancelacion: motivo, motivoRechazo: motivo } : {}),
+      ...(idEmp ? { idEmpCancela: idEmp } : {}),
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `CANCELADO#${existing.fechaCreacion}`,
-            ...updated,
           },
-          ConditionExpression: 'attribute_exists(PK) AND (estado = :pendiente OR estado = :revision)',
+          ConditionExpression:
+            'attribute_exists(PK) AND estado IN (:pendientePago, :pendiente, :revision, :revisionAlt, :rechazado, :pagado)',
           ExpressionAttributeValues: {
-            ':pendiente': 'PENDIENTE_PAGO',
-            ':revision': 'REVISION_COMPROBANTE',
+            ':pendientePago': 'PENDIENTE_PAGO',
+            ':pendiente': 'PENDIENTE',
+            ':revision': 'EN_REVISION',
+            ':revisionAlt': 'REVISION_COMPROBANTE',
+            ':rechazado': 'RECHAZADO',
+            ':pagado': 'PAGADO',
           },
         },
       },
-      ...existing.detalles.map((item) => ({
-        Update: {
-          TableName: TABLE_NAME,
-          Key: Keys.producto(existing.idSuc, item.idPro),
-          UpdateExpression: 'ADD existenciaPro :cant',
-          ExpressionAttributeValues: {
-            ':cant': item.cantidad,
+      ...existing.detalles
+        .filter((item) => Number(item.idPro || 0) > 0)
+        .map((item) => ({
+          Update: {
+            TableName: TABLE_NAME,
+            Key: Keys.producto(existing.idSuc, item.idPro),
+            UpdateExpression: 'ADD existenciaPro :cant',
+            ConditionExpression: 'attribute_exists(PK)',
+            ExpressionAttributeValues: {
+              ':cant': item.cantidad,
+            },
           },
-        },
-      })),
+        })),
     ];
+
+    validarLimiteTransaccion(transactItems);
 
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
+    } catch (error: unknown) {
+      if (esCancelacionTransaccion(error)) {
         const refreshed = await this.getPedidoById(idCliente, idPedido);
         if (refreshed && refreshed.estado === 'CANCELADO') {
           return refreshed;
@@ -352,20 +462,23 @@ export class PedidoRepository {
         new PutCommand({
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `RECHAZADO#${existing.fechaCreacion}`,
-            ...updated,
           },
-          ConditionExpression: 'attribute_exists(PK) AND (estado = :revision OR estado = :pendiente)',
+          ConditionExpression:
+            'attribute_exists(PK) AND estado IN (:revision, :revisionAlt, :pendientePago, :pendiente)',
           ExpressionAttributeValues: {
-            ':revision': 'REVISION_COMPROBANTE',
-            ':pendiente': 'PENDIENTE_PAGO',
+            ':revision': 'EN_REVISION',
+            ':revisionAlt': 'REVISION_COMPROBANTE',
+            ':pendientePago': 'PENDIENTE_PAGO',
+            ':pendiente': 'PENDIENTE',
           },
         }),
       );
-    } catch (error: any) {
-      if (error.name === 'ConditionalCheckFailedException') {
+    } catch (error: unknown) {
+      if (esCondicionalFallida(error)) {
         const refreshed = await this.getPedidoById(idCliente, idPedido);
         if (refreshed && refreshed.estado === 'RECHAZADO') {
           return refreshed;
@@ -400,20 +513,23 @@ export class PedidoRepository {
       fechaActualizacion: now,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `PAGADO#${existing.fechaCreacion}`,
-            ...updated,
           },
-          ConditionExpression: 'attribute_exists(PK) AND (estado = :revision OR estado = :pendiente)',
+          ConditionExpression:
+            'attribute_exists(PK) AND estado IN (:enRevision, :revision, :pendientePago, :pendiente)',
           ExpressionAttributeValues: {
+            ':enRevision': 'EN_REVISION',
             ':revision': 'REVISION_COMPROBANTE',
-            ':pendiente': 'PENDIENTE_PAGO',
+            ':pendientePago': 'PENDIENTE_PAGO',
+            ':pendiente': 'PENDIENTE',
           },
         },
       },
@@ -425,7 +541,7 @@ export class PedidoRepository {
           TableName: TABLE_NAME,
           Item: {
             ...Keys.venta(existing.idSuc, idVenta),
-            GSI1PK: `SESION#0#VENTAS`,
+            GSI1PK: 'SESION#0#VENTAS',
             GSI1SK: now,
             idVenta,
             idSuc: existing.idSuc,
@@ -452,10 +568,12 @@ export class PedidoRepository {
       });
     }
 
+    validarLimiteTransaccion(transactItems);
+
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
+    } catch (error: unknown) {
+      if (esCancelacionTransaccion(error)) {
         const refreshed = await this.getPedidoById(idCliente, idPedido);
         if (refreshed && refreshed.estado === 'PAGADO') {
           return refreshed;
@@ -471,7 +589,8 @@ export class PedidoRepository {
   async expirarPedido(idCliente: number, idPedido: number): Promise<PedidoClienteEntity | null> {
     const existing = await this.getPedidoById(idCliente, idPedido);
     if (!existing) return null;
-    if (existing.estado !== 'PENDIENTE_PAGO') return existing;
+    if (existing.estado === 'EXPIRADO') return existing;
+    if (!ESTADOS_EXPIRABLES.includes(existing.estado)) return existing;
 
     const now = new Date().toISOString();
     const updated: PedidoClienteEntity = {
@@ -480,38 +599,47 @@ export class PedidoRepository {
       fechaActualizacion: now,
     };
 
-    const transactItems: any[] = [
+    const transactItems: ItemTransaccion[] = [
       {
         Put: {
           TableName: TABLE_NAME,
           Item: {
+            ...sinAtributosTecnicos(updated),
             ...Keys.pedidoCliente(idCliente, idPedido),
             GSI1PK: `SUC#${existing.idSuc}#PEDIDOS`,
             GSI1SK: `EXPIRADO#${existing.fechaCreacion}`,
-            ...updated,
           },
-          ConditionExpression: 'attribute_exists(PK) AND estado = :pendiente',
+          ConditionExpression:
+            'attribute_exists(PK) AND estado IN (:pendientePago, :pendiente, :rechazado) AND fechaLimitePago <= :ahora',
           ExpressionAttributeValues: {
-            ':pendiente': 'PENDIENTE_PAGO',
+            ':pendientePago': 'PENDIENTE_PAGO',
+            ':pendiente': 'PENDIENTE',
+            ':rechazado': 'RECHAZADO',
+            ':ahora': now,
           },
         },
       },
-      ...existing.detalles.map((item) => ({
-        Update: {
-          TableName: TABLE_NAME,
-          Key: Keys.producto(existing.idSuc, item.idPro),
-          UpdateExpression: 'ADD existenciaPro :cant',
-          ExpressionAttributeValues: {
-            ':cant': item.cantidad,
+      ...existing.detalles
+        .filter((item) => Number(item.idPro || 0) > 0)
+        .map((item) => ({
+          Update: {
+            TableName: TABLE_NAME,
+            Key: Keys.producto(existing.idSuc, item.idPro),
+            UpdateExpression: 'ADD existenciaPro :cant',
+            ConditionExpression: 'attribute_exists(PK)',
+            ExpressionAttributeValues: {
+              ':cant': item.cantidad,
+            },
           },
-        },
-      })),
+        })),
     ];
+
+    validarLimiteTransaccion(transactItems);
 
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error: any) {
-      if (error.name === 'TransactionCanceledException') {
+    } catch (error: unknown) {
+      if (esCancelacionTransaccion(error)) {
         return await this.getPedidoById(idCliente, idPedido);
       }
       throw error;

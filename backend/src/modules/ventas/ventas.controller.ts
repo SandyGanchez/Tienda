@@ -3,18 +3,17 @@ import { ventasService, IVentasService } from './ventas.service';
 import { idValido } from '../../utils/formatters';
 
 /**
- * VentasController: Controlador desacoplado mediante el Principio de Inversión
- * de Dependencias (DIP). Acepta IVentasService inyectado.
+ * VentasController: Controlador HTTP delgado con inyección explícita de IVentasService.
  */
 export class VentasController {
-  constructor(private service: any = ventasService) {}
+  constructor(private service: IVentasService = ventasService) {}
 
   async crear(req: Request, res: Response): Promise<void> {
     if (!req.empleado) {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const venta = await this.service.crearVenta(req.empleado, req.body);
+    const venta = await this.service.crearVenta(req.empleado, req.body as Record<string, unknown>);
     res.status(201).json(venta);
   }
 
@@ -32,7 +31,7 @@ export class VentasController {
       idVenta,
       req.empleado.idEmp,
       req.empleado.idSuc,
-      req.body?.motivo,
+      typeof req.body?.motivo === 'string' ? req.body.motivo : undefined,
     );
     res.json({ message: 'Venta cancelada correctamente.', venta: resultado });
   }
@@ -45,7 +44,7 @@ export class VentasController {
     const ventas = await this.service.listarVentas({
       idEmp: req.empleado.idEmp,
       idSuc: req.empleado.idSuc,
-      cargo: req.empleado.cargo || 'CAJERO',
+      cargo: req.empleado.cargo,
     });
     res.json(ventas);
   }
@@ -63,7 +62,7 @@ export class VentasController {
     const venta = await this.service.detalleVenta(idVenta, {
       idEmp: req.empleado.idEmp,
       idSuc: req.empleado.idSuc,
-      cargo: req.empleado.cargo || 'CAJERO',
+      cargo: req.empleado.cargo,
     });
     if (!venta) {
       res.status(404).json({ message: 'Venta no encontrada' });

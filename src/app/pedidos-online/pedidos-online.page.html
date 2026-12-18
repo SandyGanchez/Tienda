@@ -1,290 +1,334 @@
 <app-admin-shell menuId="admin-online-orders-menu" contentId="online-orders-main" [activeSection]="'pedidos-online'">
   <div class="max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6 pb-24">
-      
-      <!-- Header de la sección -->
-      <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest block mb-1">Operación</span>
-          <h1 class="font-heading font-bold text-2xl md:text-3xl text-primary">Pedidos online</h1>
-          <p class="font-sans text-sm text-on-surface-variant">Revisa las compras realizadas por clientes y valida sus transferencias bancarias.</p>
-        </div>
-        <button
-          type="button"
-          (click)="cargar()"
-          [disabled]="cargando"
-          class="flex items-center gap-2 border border-outline-variant/40 bg-surface-container-lowest hover:bg-surface-container text-on-surface font-sans font-semibold text-sm px-4 py-2.5 rounded-full shadow-xs transition-all active:scale-95 self-start sm:self-auto disabled:opacity-50"
+    <!-- Header de la sección -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest block mb-1"
+          >Operación</span
         >
-          <span class="material-symbols-outlined text-lg" [class.animate-spin]="cargando">refresh</span>
-          Actualizar
-        </button>
-      </header>
-
-      <!-- Tarjetas de Resumen por Estado: Skeletons durante carga inicial -->
-      <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" *ngIf="cargando && !pedidos.length">
-        <article *ngFor="let i of [1,2,3,4,5,6]" class="bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 flex flex-col justify-between min-h-[85px]">
-          <div class="flex items-center justify-between">
-            <ion-skeleton-text animated style="width: 50%; height: 12px; border-radius: 4px;"></ion-skeleton-text>
-            <ion-skeleton-text animated style="width: 28px; height: 28px; border-radius: 10px;"></ion-skeleton-text>
-          </div>
-          <ion-skeleton-text animated style="width: 40%; height: 24px; border-radius: 4px; margin-top: 8px;"></ion-skeleton-text>
-        </article>
-      </section>
-
-      <!-- Tarjetas de Resumen por Estado -->
-      <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" *ngIf="!cargando || pedidos.length">
-        
-        <!-- Todos -->
-        <article
-          (click)="estado = ''"
-          class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-primary/40 flex flex-col justify-between min-h-[85px]"
-          [class.ring-2]="estado === ''"
-          [class.ring-primary]="estado === ''"
-        >
-          <div class="flex items-center justify-between">
-            <span class="font-sans text-xs text-on-surface-variant font-medium">Todos</span>
-            <div class="w-7 h-7 rounded-xl bg-primary-container/20 text-primary flex items-center justify-center">
-              <span class="material-symbols-outlined text-[17px]">shopping_bag</span>
-            </div>
-          </div>
-          <strong class="font-heading font-bold text-xl md:text-2xl text-on-surface mt-2">{{ contar() }}</strong>
-        </article>
-
-        <!-- En revisión -->
-        <article
-          (click)="estado = 'EN_REVISION'"
-          class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-amber-400 flex flex-col justify-between min-h-[85px]"
-          [class.ring-2]="estado === 'EN_REVISION'"
-          [class.ring-amber-500]="estado === 'EN_REVISION'"
-        >
-          <div class="flex items-center justify-between">
-            <span class="font-sans text-xs text-amber-800 font-medium">En revisión</span>
-            <div class="w-7 h-7 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
-              <span class="material-symbols-outlined text-[17px]">pending_actions</span>
-            </div>
-          </div>
-          <strong class="font-heading font-bold text-xl md:text-2xl text-amber-900 mt-2">{{ contar('EN_REVISION') }}</strong>
-        </article>
-
-        <!-- Pagados -->
-        <article
-          (click)="estado = 'PAGADO'"
-          class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-blue-400 flex flex-col justify-between min-h-[85px]"
-          [class.ring-2]="estado === 'PAGADO'"
-          [class.ring-blue-500]="estado === 'PAGADO'"
-        >
-          <div class="flex items-center justify-between">
-            <span class="font-sans text-xs text-blue-800 font-medium">Aprobados</span>
-            <div class="w-7 h-7 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center">
-              <span class="material-symbols-outlined text-[17px]">verified</span>
-            </div>
-          </div>
-          <strong class="font-heading font-bold text-xl md:text-2xl text-blue-900 mt-2">{{ contar('PAGADO') }}</strong>
-        </article>
-
-        <!-- Listos -->
-        <article
-          (click)="estado = 'LISTO'"
-          class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-purple-400 flex flex-col justify-between min-h-[85px]"
-          [class.ring-2]="estado === 'LISTO'"
-          [class.ring-purple-500]="estado === 'LISTO'"
-        >
-          <div class="flex items-center justify-between">
-            <span class="font-sans text-xs text-purple-800 font-medium">Listos</span>
-            <div class="w-7 h-7 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center">
-              <span class="material-symbols-outlined text-[17px]">inventory_2</span>
-            </div>
-          </div>
-          <strong class="font-heading font-bold text-xl md:text-2xl text-purple-900 mt-2">{{ contar('LISTO') }}</strong>
-        </article>
-
-        <!-- Entregados -->
-        <article
-          (click)="estado = 'ENTREGADO'"
-          class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-tertiary flex flex-col justify-between min-h-[85px]"
-          [class.ring-2]="estado === 'ENTREGADO'"
-          [class.ring-tertiary]="estado === 'ENTREGADO'"
-        >
-          <div class="flex items-center justify-between">
-            <span class="font-sans text-xs text-tertiary font-medium">Entregados</span>
-            <div class="w-7 h-7 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center">
-              <span class="material-symbols-outlined text-[17px]">task_alt</span>
-            </div>
-          </div>
-          <strong class="font-heading font-bold text-xl md:text-2xl text-tertiary mt-2">{{ contar('ENTREGADO') }}</strong>
-        </article>
-
-        <!-- Rechazados -->
-        <article
-          (click)="estado = 'RECHAZADO'"
-          class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-error flex flex-col justify-between min-h-[85px]"
-          [class.ring-2]="estado === 'RECHAZADO'"
-          [class.ring-error]="estado === 'RECHAZADO'"
-        >
-          <div class="flex items-center justify-between">
-            <span class="font-sans text-xs text-error font-medium">Rechazados</span>
-            <div class="w-7 h-7 rounded-xl bg-error-container text-error flex items-center justify-center">
-              <span class="material-symbols-outlined text-[17px]">cancel</span>
-            </div>
-          </div>
-          <strong class="font-heading font-bold text-xl md:text-2xl text-error mt-2">{{ contar('RECHAZADO') }}</strong>
-        </article>
-
-      </section>
-
-      <!-- Buscador y Filtro de Estado -->
-      <section class="bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 flex flex-col md:flex-row gap-3 items-center">
-        <div class="relative flex-1 w-full">
-          <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-outline-variant text-[20px]">search</span>
-          <input
-            type="text"
-            [(ngModel)]="busqueda"
-            placeholder="Buscar por folio, cliente o correo..."
-            class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-2.5 pl-10 pr-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-outline-variant/70"
-          />
-        </div>
-        <div class="w-full md:w-64">
-          <app-custom-select
-            [(ngModel)]="estado"
-            [options]="opcionesEstado"
-            placeholder="Todos los estados"
-          ></app-custom-select>
-        </div>
-      </section>
-
-      <!-- Skeletons durante carga -->
-      <div class="space-y-3" *ngIf="cargando">
-        <div *ngFor="let i of [1,2,3,4]" class="bg-surface-container-lowest rounded-[22px] p-4 md:p-5 shadow-sm border border-surface-variant/30 space-y-3">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-variant/20">
-            <div class="flex items-center gap-3">
-              <ion-skeleton-text animated style="width: 40px; height: 40px; border-radius: 16px;"></ion-skeleton-text>
-              <div class="space-y-1.5">
-                <ion-skeleton-text animated style="width: 120px; height: 16px; border-radius: 6px;"></ion-skeleton-text>
-                <ion-skeleton-text animated style="width: 160px; height: 12px; border-radius: 4px;"></ion-skeleton-text>
-              </div>
-            </div>
-            <div class="sm:text-right">
-              <ion-skeleton-text animated style="width: 80px; height: 22px; border-radius: 6px;"></ion-skeleton-text>
-            </div>
-          </div>
-          <div class="pt-1 flex items-center justify-between">
-            <div class="flex items-center gap-3">
-              <ion-skeleton-text animated style="width: 32px; height: 32px; border-radius: 50%;"></ion-skeleton-text>
-              <div class="space-y-1.5">
-                <ion-skeleton-text animated style="width: 130px; height: 14px; border-radius: 4px;"></ion-skeleton-text>
-                <ion-skeleton-text animated style="width: 100px; height: 11px; border-radius: 4px;"></ion-skeleton-text>
-              </div>
-            </div>
-            <ion-skeleton-text animated style="width: 90px; height: 22px; border-radius: 12px;"></ion-skeleton-text>
-          </div>
-        </div>
+        <h1 class="font-heading font-bold text-2xl md:text-3xl text-primary">Pedidos online</h1>
+        <p class="font-sans text-sm text-on-surface-variant">
+          Revisa las compras realizadas por clientes y valida sus transferencias bancarias.
+        </p>
       </div>
+      <button
+        type="button"
+        (click)="cargar()"
+        [disabled]="cargando"
+        class="flex items-center gap-2 border border-outline-variant/40 bg-surface-container-lowest hover:bg-surface-container text-on-surface font-sans font-semibold text-sm px-4 py-2.5 rounded-full shadow-xs transition-all active:scale-95 self-start sm:self-auto disabled:opacity-50"
+      >
+        <span class="material-symbols-outlined text-lg" [class.animate-spin]="cargando">refresh</span>
+        Actualizar
+      </button>
+    </header>
 
-      <!-- Estado Vacío -->
-      <div *ngIf="!cargando && !filtrados.length" class="flex flex-col items-center justify-center py-16 text-on-surface-variant bg-surface-container-lowest rounded-2xl border border-outline-variant/30 text-center shadow-sm p-6">
-        <div class="w-14 h-14 rounded-2xl bg-primary-container/20 text-primary flex items-center justify-center mb-3">
-          <span class="material-symbols-outlined text-3xl">shopping_bag</span>
-        </div>
-        <h3 class="font-heading text-lg font-bold text-on-surface">No hay pedidos para mostrar</h3>
-        <p class="font-sans text-sm mt-1 text-on-surface-variant max-w-sm">Ajusta los filtros de búsqueda o vuelve a consultar más tarde.</p>
-      </div>
-
-      <!-- Lista de Pedidos -->
-      <section class="space-y-4" *ngIf="!cargando && filtrados.length">
-        
+    <!-- Tarjetas de Resumen por Estado: Skeletons durante carga inicial -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" *ngIf="cargando && !pedidos.length">
+      <article
+        *ngFor="let i of [1,2,3,4,5,6]"
+        class="bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 flex flex-col justify-between min-h-[85px]"
+      >
         <div class="flex items-center justify-between">
-          <span class="font-sans font-semibold text-xs text-outline uppercase tracking-wider">Pedidos encontrados</span>
-          <span class="font-sans text-xs text-on-surface-variant">{{ filtrados.length }} {{ filtrados.length === 1 ? 'pedido' : 'pedidos' }}</span>
+          <app-ui-skeleton animated style="width: 50%; height: 12px; border-radius: 4px"></app-ui-skeleton>
+          <app-ui-skeleton animated style="width: 28px; height: 28px; border-radius: 10px"></app-ui-skeleton>
         </div>
+        <app-ui-skeleton
+          animated
+          style="width: 40%; height: 24px; border-radius: 4px; margin-top: 8px"
+        ></app-ui-skeleton>
+      </article>
+    </section>
 
-        <div class="space-y-3">
-          <a *ngFor="let p of filtrados"
-             [routerLink]="['/pedidos-online', p.id]"
-             class="bg-surface-container-lowest rounded-[22px] p-4 md:p-5 shadow-sm border border-surface-variant/30 hover:shadow-md hover:border-primary/30 transition-all duration-200 block group active:scale-[0.99]">
-            
-            <!-- Fila superior: Folio + Comprobante chip + Fecha + Total -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-variant/20">
-              
-              <div class="flex items-center gap-3 min-w-0">
-                <!-- Icono del estado -->
-                <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
-                     [ngClass]="p.estado === 'EN_REVISION' ? 'bg-amber-100 text-amber-800' : (p.estado === 'PAGADO' ? 'bg-blue-100 text-blue-800' : (p.estado === 'LISTO' ? 'bg-purple-100 text-purple-800' : (p.estado === 'ENTREGADO' ? 'bg-tertiary-fixed text-tertiary' : (p.estado === 'RECHAZADO' || p.estado === 'CANCELADO' || p.estado === 'EXPIRADO' ? 'bg-error-container text-error' : 'bg-primary-container/20 text-primary'))))">
-                  <span class="material-symbols-outlined text-[20px]">{{ iconoEstado(p.estado) }}</span>
-                </div>
+    <!-- Tarjetas de Resumen por Estado -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" *ngIf="!cargando || pedidos.length">
+      <!-- Todos -->
+      <article
+        (click)="estado = ''"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-primary/40 flex flex-col justify-between min-h-[85px]"
+        [class.ring-2]="estado === ''"
+        [class.ring-primary]="estado === ''"
+      >
+        <div class="flex items-center justify-between">
+          <span class="font-sans text-xs text-on-surface-variant font-medium">Todos</span>
+          <div class="w-7 h-7 rounded-xl bg-primary-container/20 text-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[17px]">shopping_bag</span>
+          </div>
+        </div>
+        <strong class="font-heading font-bold text-xl md:text-2xl text-on-surface mt-2">{{ contar() }}</strong>
+      </article>
 
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-mono font-bold text-xs text-primary bg-primary-container/20 px-2.5 py-1 rounded-lg border border-primary/15 tracking-wider">
-                      #{{ p.folio }}
-                    </span>
-                    <span *ngIf="p.fechaComprobante" class="text-[10px] font-sans font-bold uppercase px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container flex items-center gap-1">
-                      <span class="material-symbols-outlined text-[12px]">receipt_long</span>
-                      Comprobante adjunto
-                    </span>
-                  </div>
+      <!-- En revisión -->
+      <article
+        (click)="estado = 'EN_REVISION'"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-amber-400 flex flex-col justify-between min-h-[85px]"
+        [class.ring-2]="estado === 'EN_REVISION'"
+        [class.ring-amber-500]="estado === 'EN_REVISION'"
+      >
+        <div class="flex items-center justify-between">
+          <span class="font-sans text-xs text-amber-800 font-medium">En revisión</span>
+          <div class="w-7 h-7 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+            <span class="material-symbols-outlined text-[17px]">pending_actions</span>
+          </div>
+        </div>
+        <strong class="font-heading font-bold text-xl md:text-2xl text-amber-900 mt-2"
+          >{{ contar('EN_REVISION') }}</strong
+        >
+      </article>
 
-                  <div class="flex items-center gap-2 text-xs font-sans text-on-surface-variant mt-1.5 flex-wrap">
-                    <span class="flex items-center gap-1">
-                      <span class="material-symbols-outlined text-[14px] text-outline">calendar_today</span>
-                      {{ p.fechaPedido | date:'mediumDate' }}
-                    </span>
-                    <span class="text-outline-variant">•</span>
-                    <span class="flex items-center gap-1">
-                      <span class="material-symbols-outlined text-[14px] text-outline">schedule</span>
-                      {{ p.fechaPedido | date:'shortTime' }}
-                    </span>
-                  </div>
-                </div>
+      <!-- Pagados -->
+      <article
+        (click)="estado = 'PAGADO'"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-blue-400 flex flex-col justify-between min-h-[85px]"
+        [class.ring-2]="estado === 'PAGADO'"
+        [class.ring-blue-500]="estado === 'PAGADO'"
+      >
+        <div class="flex items-center justify-between">
+          <span class="font-sans text-xs text-blue-800 font-medium">Aprobados</span>
+          <div class="w-7 h-7 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center">
+            <span class="material-symbols-outlined text-[17px]">verified</span>
+          </div>
+        </div>
+        <strong class="font-heading font-bold text-xl md:text-2xl text-blue-900 mt-2">{{ contar('PAGADO') }}</strong>
+      </article>
+
+      <!-- Listos -->
+      <article
+        (click)="estado = 'LISTO'"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-purple-400 flex flex-col justify-between min-h-[85px]"
+        [class.ring-2]="estado === 'LISTO'"
+        [class.ring-purple-500]="estado === 'LISTO'"
+      >
+        <div class="flex items-center justify-between">
+          <span class="font-sans text-xs text-purple-800 font-medium">Listos</span>
+          <div class="w-7 h-7 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center">
+            <span class="material-symbols-outlined text-[17px]">inventory_2</span>
+          </div>
+        </div>
+        <strong class="font-heading font-bold text-xl md:text-2xl text-purple-900 mt-2">{{ contar('LISTO') }}</strong>
+      </article>
+
+      <!-- Entregados -->
+      <article
+        (click)="estado = 'ENTREGADO'"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-tertiary flex flex-col justify-between min-h-[85px]"
+        [class.ring-2]="estado === 'ENTREGADO'"
+        [class.ring-tertiary]="estado === 'ENTREGADO'"
+      >
+        <div class="flex items-center justify-between">
+          <span class="font-sans text-xs text-tertiary font-medium">Entregados</span>
+          <div class="w-7 h-7 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[17px]">task_alt</span>
+          </div>
+        </div>
+        <strong class="font-heading font-bold text-xl md:text-2xl text-tertiary mt-2">{{ contar('ENTREGADO') }}</strong>
+      </article>
+
+      <!-- Rechazados -->
+      <article
+        (click)="estado = 'RECHAZADO'"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 hover:border-error flex flex-col justify-between min-h-[85px]"
+        [class.ring-2]="estado === 'RECHAZADO'"
+        [class.ring-error]="estado === 'RECHAZADO'"
+      >
+        <div class="flex items-center justify-between">
+          <span class="font-sans text-xs text-error font-medium">Rechazados</span>
+          <div class="w-7 h-7 rounded-xl bg-error-container text-error flex items-center justify-center">
+            <span class="material-symbols-outlined text-[17px]">cancel</span>
+          </div>
+        </div>
+        <strong class="font-heading font-bold text-xl md:text-2xl text-error mt-2">{{ contar('RECHAZADO') }}</strong>
+      </article>
+    </section>
+
+    <!-- Buscador y Filtro de Estado -->
+    <section
+      class="bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 flex flex-col md:flex-row gap-3 items-center"
+    >
+      <div class="relative flex-1 w-full">
+        <span
+          class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-outline-variant text-[20px]"
+          >search</span
+        >
+        <input
+          type="text"
+          [(ngModel)]="busqueda"
+          placeholder="Buscar por folio, cliente o correo..."
+          class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-2.5 pl-10 pr-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-outline-variant/70"
+        />
+      </div>
+      <div class="w-full md:w-64">
+        <app-custom-select
+          [(ngModel)]="estado"
+          [options]="opcionesEstado"
+          placeholder="Todos los estados"
+        ></app-custom-select>
+      </div>
+    </section>
+
+    <!-- Skeletons durante carga -->
+    <div class="space-y-3" *ngIf="cargando">
+      <div
+        *ngFor="let i of [1,2,3,4]"
+        class="bg-surface-container-lowest rounded-[22px] p-4 md:p-5 shadow-sm border border-surface-variant/30 space-y-3"
+      >
+        <div
+          class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-variant/20"
+        >
+          <div class="flex items-center gap-3">
+            <app-ui-skeleton animated style="width: 40px; height: 40px; border-radius: 16px"></app-ui-skeleton>
+            <div class="space-y-1.5">
+              <app-ui-skeleton animated style="width: 120px; height: 16px; border-radius: 6px"></app-ui-skeleton>
+              <app-ui-skeleton animated style="width: 160px; height: 12px; border-radius: 4px"></app-ui-skeleton>
+            </div>
+          </div>
+          <div class="sm:text-right">
+            <app-ui-skeleton animated style="width: 80px; height: 22px; border-radius: 6px"></app-ui-skeleton>
+          </div>
+        </div>
+        <div class="pt-1 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <app-ui-skeleton animated style="width: 32px; height: 32px; border-radius: 50%"></app-ui-skeleton>
+            <div class="space-y-1.5">
+              <app-ui-skeleton animated style="width: 130px; height: 14px; border-radius: 4px"></app-ui-skeleton>
+              <app-ui-skeleton animated style="width: 100px; height: 11px; border-radius: 4px"></app-ui-skeleton>
+            </div>
+          </div>
+          <app-ui-skeleton animated style="width: 90px; height: 22px; border-radius: 12px"></app-ui-skeleton>
+        </div>
+      </div>
+    </div>
+
+    <!-- Estado Vacío -->
+    <div
+      *ngIf="!cargando && !filtrados.length"
+      class="flex flex-col items-center justify-center py-16 text-on-surface-variant bg-surface-container-lowest rounded-2xl border border-outline-variant/30 text-center shadow-sm p-6"
+    >
+      <div class="w-14 h-14 rounded-2xl bg-primary-container/20 text-primary flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-3xl">shopping_bag</span>
+      </div>
+      <h3 class="font-heading text-lg font-bold text-on-surface">No hay pedidos para mostrar</h3>
+      <p class="font-sans text-sm mt-1 text-on-surface-variant max-w-sm">
+        Ajusta los filtros de búsqueda o vuelve a consultar más tarde.
+      </p>
+    </div>
+
+    <!-- Lista de Pedidos -->
+    <section class="space-y-4" *ngIf="!cargando && filtrados.length">
+      <div class="flex items-center justify-between">
+        <span class="font-sans font-semibold text-xs text-outline uppercase tracking-wider">Pedidos encontrados</span>
+        <span class="font-sans text-xs text-on-surface-variant"
+          >{{ filtrados.length }} {{ filtrados.length === 1 ? 'pedido' : 'pedidos' }}</span
+        >
+      </div>
+
+      <div class="space-y-3">
+        <a
+          *ngFor="let p of filtrados"
+          [routerLink]="['/pedidos-online', p.id]"
+          class="bg-surface-container-lowest rounded-[22px] p-4 md:p-5 shadow-sm border border-surface-variant/30 hover:shadow-md hover:border-primary/30 transition-all duration-200 block group active:scale-[0.99]"
+        >
+          <!-- Fila superior: Folio + Comprobante chip + Fecha + Total -->
+          <div
+            class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-variant/20"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <!-- Icono del estado -->
+              <div
+                class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
+                [ngClass]="p.estado === 'EN_REVISION' ? 'bg-amber-100 text-amber-800' : (p.estado === 'PAGADO' ? 'bg-blue-100 text-blue-800' : (p.estado === 'LISTO' ? 'bg-purple-100 text-purple-800' : (p.estado === 'ENTREGADO' ? 'bg-tertiary-fixed text-tertiary' : (p.estado === 'RECHAZADO' || p.estado === 'CANCELADO' || p.estado === 'EXPIRADO' ? 'bg-error-container text-error' : 'bg-primary-container/20 text-primary'))))"
+              >
+                <span class="material-symbols-outlined text-[20px]">{{ iconoEstado(p.estado) }}</span>
               </div>
 
-              <!-- Total -->
-              <div class="text-left sm:text-right flex sm:flex-col justify-between sm:justify-center items-center sm:items-end pt-1 sm:pt-0 border-t sm:border-t-0 border-surface-variant/20">
-                <span class="font-sans text-[11px] text-outline sm:block hidden">Total</span>
-                <span class="font-heading font-bold text-lg md:text-xl text-primary leading-tight">
-                  {{ p.total | currency:'MXN':'symbol-narrow':'1.2-2' }}
-                </span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span
+                    class="font-mono font-bold text-xs text-primary bg-primary-container/20 px-2.5 py-1 rounded-lg border border-primary/15 tracking-wider"
+                  >
+                    #{{ p.folio }}
+                  </span>
+                  <span
+                    *ngIf="p.fechaComprobante"
+                    class="text-[10px] font-sans font-bold uppercase px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container flex items-center gap-1"
+                  >
+                    <span class="material-symbols-outlined text-[12px]">receipt_long</span>
+                    Comprobante adjunto
+                  </span>
+                </div>
+
+                <div class="flex items-center gap-2 text-xs font-sans text-on-surface-variant mt-1.5 flex-wrap">
+                  <span class="flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[14px] text-outline">calendar_today</span>
+                    {{ p.fechaPedido | date:'mediumDate' }}
+                  </span>
+                  <span class="text-outline-variant">•</span>
+                  <span class="flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[14px] text-outline">schedule</span>
+                    {{ p.fechaPedido | date:'shortTime' }}
+                  </span>
+                </div>
               </div>
             </div>
 
-            <!-- Fila inferior: Cliente + Estado + Acción -->
-            <div class="pt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-sans">
-              <!-- Info cliente -->
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-8 h-8 rounded-full bg-surface-container border border-surface-variant/40 overflow-hidden flex items-center justify-center text-on-surface-variant shrink-0 font-bold text-xs uppercase">
-                  <img
-                    *ngIf="imagen(p.cliente.foto) as foto; else avatarLetra"
-                    [src]="foto"
-                    (error)="onFotoError(p.cliente.foto)"
-                    referrerpolicy="no-referrer"
-                    [alt]="p.cliente.nombre"
-                    class="w-full h-full object-cover"
-                  />
-                  <ng-template #avatarLetra>
-                    <span>{{ p.cliente.nombre.charAt(0) || 'C' }}</span>
-                  </ng-template>
-                </div>
-                <div class="min-w-0">
-                  <strong class="font-sans font-semibold text-on-surface block truncate max-w-[200px] sm:max-w-xs">{{ p.cliente.nombre }}</strong>
-                  <span class="text-on-surface-variant text-[11px] block truncate max-w-[200px] sm:max-w-xs">{{ p.cliente.correo }}</span>
-                </div>
-              </div>
+            <!-- Total -->
+            <div
+              class="text-left sm:text-right flex sm:flex-col justify-between sm:justify-center items-center sm:items-end pt-1 sm:pt-0 border-t sm:border-t-0 border-surface-variant/20"
+            >
+              <span class="font-sans text-[11px] text-outline sm:block hidden">Total</span>
+              <span class="font-heading font-bold text-lg md:text-xl text-primary leading-tight">
+                {{ p.total | currency:'MXN':'symbol-narrow':'1.2-2' }}
+              </span>
+            </div>
+          </div>
 
-              <!-- Estado badge + flecha -->
-              <div class="flex items-center gap-3">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold"
-                      [ngClass]="claseEstado(p.estado)">
-                  <span class="w-1.5 h-1.5 rounded-full" [ngClass]="puntoEstado(p.estado)"></span>
-                  <span>{{ etiqueta(p.estado) }}</span>
-                </span>
-                
-                <span class="material-symbols-outlined text-outline-variant group-hover:text-primary group-hover:translate-x-0.5 transition-all text-[18px]">
-                  arrow_forward
-                </span>
+          <!-- Fila inferior: Cliente + Estado + Acción -->
+          <div class="pt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-sans">
+            <!-- Info cliente -->
+            <div class="flex items-center gap-3 min-w-0">
+              <div
+                class="w-8 h-8 rounded-full bg-surface-container border border-surface-variant/40 overflow-hidden flex items-center justify-center text-on-surface-variant shrink-0 font-bold text-xs uppercase"
+              >
+                <img
+                  *ngIf="imagen(p.cliente.foto) as foto; else avatarLetra"
+                  [src]="foto"
+                  (error)="onFotoError(p.cliente.foto)"
+                  referrerpolicy="no-referrer"
+                  [alt]="p.cliente.nombre"
+                  class="w-full h-full object-cover"
+                />
+                <ng-template #avatarLetra>
+                  <span>{{ p.cliente.nombre.charAt(0) || 'C' }}</span>
+                </ng-template>
+              </div>
+              <div class="min-w-0">
+                <strong class="font-sans font-semibold text-on-surface block truncate max-w-[200px] sm:max-w-xs"
+                  >{{ p.cliente.nombre }}</strong
+                >
+                <span class="text-on-surface-variant text-[11px] block truncate max-w-[200px] sm:max-w-xs"
+                  >{{ p.cliente.correo }}</span
+                >
               </div>
             </div>
 
-          </a>
-        </div>
+            <!-- Estado badge + flecha -->
+            <div class="flex items-center gap-3">
+              <span
+                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold"
+                [ngClass]="claseEstado(p.estado)"
+              >
+                <span class="w-1.5 h-1.5 rounded-full" [ngClass]="puntoEstado(p.estado)"></span>
+                <span>{{ etiqueta(p.estado) }}</span>
+              </span>
 
-      </section>
+              <span
+                class="material-symbols-outlined text-outline-variant group-hover:text-primary group-hover:translate-x-0.5 transition-all text-[18px]"
+              >
+                arrow_forward
+              </span>
+            </div>
+          </div>
+        </a>
+      </div>
+    </section>
   </div>
 </app-admin-shell>

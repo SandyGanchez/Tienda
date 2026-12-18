@@ -226,7 +226,11 @@ export class SqliteProductoRepository {
         [
           idPro,
           item.nombre,
-          item.precioVenta !== undefined && item.precioVenta !== null ? Number(item.precioVenta) : (item.precio ? Number(item.precio) : 0),
+          item.precioVenta !== undefined && item.precioVenta !== null
+            ? Number(item.precioVenta)
+            : item.precio
+              ? Number(item.precio)
+              : 0,
           item.costo !== undefined && item.costo !== null ? Number(item.costo) : null,
           item.existencia !== undefined && item.existencia !== null ? Number(item.existencia) : 0,
           item.stockMinimo !== undefined && item.stockMinimo !== null ? Number(item.stockMinimo) : null,
@@ -236,8 +240,8 @@ export class SqliteProductoRepository {
           qr,
           item.sku || null,
           item.imagen || null,
-          item.marca?.id ? String(item.marca.id) : (item.idMarca ? String(item.idMarca) : null),
-          item.categoria?.id ? String(item.categoria.id) : (item.idCat ? String(item.idCat) : null),
+          item.marca?.id ? String(item.marca.id) : item.idMarca ? String(item.idMarca) : null,
+          item.categoria?.id ? String(item.categoria.id) : item.idCat ? String(item.idCat) : null,
         ],
       );
     }
@@ -335,7 +339,8 @@ export class SqliteProductoRepository {
           precio: Number(producto.precio ?? producto.precioVenta ?? 0),
           costo: producto.costo !== null && producto.costo !== undefined ? Number(producto.costo) : null,
           existencia: Number(producto.existencia ?? 0),
-          stockMinimo: producto.stockMinimo !== null && producto.stockMinimo !== undefined ? Number(producto.stockMinimo) : null,
+          stockMinimo:
+            producto.stockMinimo !== null && producto.stockMinimo !== undefined ? Number(producto.stockMinimo) : null,
           tamano: producto.tamano || null,
           presentacion: producto.presentacion || null,
           tipo: producto.tipo || null,
@@ -384,7 +389,9 @@ export class SqliteProductoRepository {
         Number(productoReal.precioVenta || 0),
         productoReal.costo !== null && productoReal.costo !== undefined ? Number(productoReal.costo) : null,
         Number(productoReal.existencia || 0),
-        productoReal.stockMinimo !== null && productoReal.stockMinimo !== undefined ? Number(productoReal.stockMinimo) : null,
+        productoReal.stockMinimo !== null && productoReal.stockMinimo !== undefined
+          ? Number(productoReal.stockMinimo)
+          : null,
         productoReal.tamano || null,
         productoReal.presentacion || null,
         productoReal.tipo || null,

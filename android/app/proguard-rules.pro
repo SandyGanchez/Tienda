@@ -1,21 +1,31 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Reglas R8/ProGuard para Tienda Doña Paty (Capacitor 8 + plugins + SQLCipher + MLKit)
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Capacitor core y plugins (invocados por reflexión desde JS)
+-keep class com.getcapacitor.** { *; }
+-keep class com.capacitorjs.plugins.** { *; }
+-keep class com.getcapacitor.community.database.sqlite.** { *; }
+-keep class com.aparajita.** { *; }
+-keep class ee.forgr.capacitor_updater.** { *; }
+-keep class ee.forgr.capacitor.social.login.** { *; }
+-keep class io.capawesome.capacitorjs.plugins.mlkit.barcodescanning.** { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.firebase.** { *; }
+-keep class com.google.android.gms.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# SQLCipher (métodos nativos JNI / reflexión)
+-keep class net.zetetic.** { *; }
+-keep class net.sqlcipher.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+
+# Modelos serializados/JSON usados por plugins
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keep class * implements java.io.Serializable { *; }
+
+# Firebase Installations incluye clases KTX opcionales que no se empaquetan en la app.
+-dontwarn com.google.firebase.ktx.**

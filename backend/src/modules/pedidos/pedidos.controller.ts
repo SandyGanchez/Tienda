@@ -1,25 +1,15 @@
-import fs from 'fs';
 import path from 'path';
 import { Request, Response } from 'express';
-import {
-  mimeRealComprobante,
-  normalizarPedido,
-  normalizarPedidoAdmin,
-  pedidosService,
-  IPedidosService,
-  resolverComprobantePrivado,
-} from './pedidos.service';
+import { pedidosService, IPedidosService } from './pedidos.service';
 import { idValido, texto } from '../../utils/formatters';
-import {
-  esUrlS3,
-  extraerKeyS3,
-  extensionesComprobante,
-  generarPresignedDownload,
-  limpiarNombreArchivo,
-} from '../../config/s3';
+import { extensionesComprobante } from '../../config/s3';
 
 export class PedidosController {
   constructor(private service: IPedidosService = pedidosService) {}
+
+  private cuerpo(req: Request): Record<string, unknown> {
+    return (req.body || {}) as Record<string, unknown>;
+  }
 
   // CLIENTE
   async crearPedido(req: Request, res: Response): Promise<void> {
@@ -27,7 +17,7 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const pedido = await this.service.crearPedidoCliente(req.cliente.idCliente, req.body);
+    const pedido = await this.service.crearPedidoCliente(req.cliente.idCliente, this.cuerpo(req));
     res.status(201).json(pedido);
   }
 
@@ -36,7 +26,8 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    await this.service.liberarPedidosExpirados(req.cliente.idCliente);
+    // GET es de solo lectura: la limpieza de expirados es best-effort y no bloquea la respuesta.
+    void Promise.resolve(this.service.liberarPedidosExpirados(req.cliente.idCliente)).catch(() => undefined);
     const pedidos = await this.service.listarPedidosCliente(req.cliente.idCliente);
     res.json(pedidos);
   }
@@ -51,7 +42,7 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    await this.service.liberarPedidosExpirados(req.cliente.idCliente);
+    void Promise.resolve(this.service.liberarPedidosExpirados(req.cliente.idCliente)).catch(() => undefined);
     const pedido = await this.service.obtenerPedidoSeguro(idPedido, req.cliente.idCliente);
     if (!pedido) {
       res.status(404).json({ message: 'Pedido no encontrado.' });
@@ -74,49 +65,6 @@ export class PedidosController {
     res.json(pedido);
   }
 
-  async subirComprobanteLocal(req: Request, res: Response): Promise<void> {
-    const idPedido = idValido(req.params.id);
-    if (!idPedido) {
-      if (req.file) fs.unlink(req.file.path, () => undefined);
-      res.status(400).json({ message: 'El pedido no es válido.' });
-      return;
-    }
-    if (!req.cliente) {
-      if (req.file) fs.unlink(req.file.path, () => undefined);
-      res.status(401).json({ message: 'Sesión no válida' });
-      return;
-    }
-    if (!req.file) {
-      res.status(400).json({ message: 'Selecciona un archivo para el comprobante.' });
-      return;
-    }
-
-    const mime = mimeRealComprobante(req.file.path);
-    if (!mime || !extensionesComprobante.has(mime)) {
-      fs.unlink(req.file.path, () => undefined);
-      res.status(400).json({ message: 'El archivo no tiene un formato permitido.' });
-      return;
-    }
-
-    try {
-      const pedido = await this.service.confirmarComprobante(
-        idPedido,
-        req.cliente.idCliente,
-        req.file.filename,
-        req.file.originalname,
-        mime,
-      );
-      res.json(pedido);
-    } catch (error: any) {
-      fs.unlink(req.file.path, () => undefined);
-      if (error.status) {
-        res.status(error.status).json({ message: error.message });
-        return;
-      }
-      throw error;
-    }
-  }
-
   async presignComprobante(req: Request, res: Response): Promise<void> {
     const idPedido = idValido(req.params.id);
     if (!idPedido) {
@@ -127,12 +75,12 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    let mimeType = texto(req.body?.mimeType).toLowerCase();
-    const extension = texto(req.body?.extension).toLowerCase();
-    const filename = texto(req.body?.filename || req.body?.nombreOriginal);
+    const body = this.cuerpo(req);
+    let mimeType = texto(body.mimeType).toLowerCase();
+    const filename = texto(body.filename || body.nombreOriginal);
 
     if (!extensionesComprobante.has(mimeType)) {
-      const ext = (extension || (filename ? path.extname(filename) : '')).toLowerCase();
+      const ext = (filename ? path.extname(filename) : '').toLowerCase();
       if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
       else if (ext === '.png') mimeType = 'image/png';
       else if (ext === '.webp') mimeType = 'image/webp';
@@ -143,15 +91,20 @@ export class PedidosController {
       res.status(400).json({ message: 'Solo se permiten imágenes JPEG, PNG, WEBP o documentos PDF.' });
       return;
     }
+    const contentLength = Number(body.contentLength ?? body.size);
+    if (!Number.isInteger(contentLength) || contentLength < 1) {
+      res.status(400).json({ message: 'El tamaño del archivo (size) es obligatorio.' });
+      return;
+    }
 
     const presigned = await this.service.presignComprobante(
       idPedido,
       req.cliente.idCliente,
       mimeType,
-      extension,
-      filename,
+      contentLength,
+      filename || undefined,
     );
-    res.json({ ...presigned, idPedido, expiresIn: 900 });
+    res.json({ ...presigned, idPedido });
   }
 
   async confirmarComprobante(req: Request, res: Response): Promise<void> {
@@ -164,16 +117,16 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const key = texto(req.body?.key || req.body?.comprobanteUrl || req.body?.publicUrl);
-    const filename = texto(req.body?.filename || req.body?.nombreOriginal);
-    const mimeType = texto(req.body?.mimeType || req.body?.mime);
+    const body = this.cuerpo(req);
+    const key = texto(body.key || body.comprobanteUrl || body.publicUrl);
+    const filename = texto(body.filename || body.nombreOriginal);
 
     if (!key) {
-      res.status(400).json({ message: 'La clave o URL del comprobante es obligatoria.' });
+      res.status(400).json({ message: 'La clave del comprobante es obligatoria.' });
       return;
     }
 
-    const pedido = await this.service.confirmarComprobante(idPedido, req.cliente.idCliente, key, filename, mimeType);
+    const pedido = await this.service.confirmarComprobante(idPedido, req.cliente.idCliente, key, filename || undefined);
     res.json(pedido);
   }
 
@@ -188,12 +141,13 @@ export class PedidosController {
       return;
     }
     const pedido = await this.service.obtenerPedidoSeguro(idPedido, req.cliente.idCliente);
-    if (!pedido || !pedido.tieneComprobante) {
+    if (!pedido) {
       res.status(404).json({ message: 'Comprobante no encontrado.' });
       return;
     }
     if (pedido.comprobanteUrl) {
-      if (req.query.json === 'true') {
+      const query = (req.query || {}) as Record<string, unknown>;
+      if (query.json === 'true') {
         res.json({
           downloadUrl: pedido.comprobanteUrl,
           key: pedido.comprobante?.url,
@@ -205,17 +159,7 @@ export class PedidosController {
       res.redirect(pedido.comprobanteUrl);
       return;
     }
-    const rutaFisica = resolverComprobantePrivado(pedido.comprobante?.nombre);
-    if (!rutaFisica) {
-      res.status(404).json({ message: 'Comprobante no encontrado.' });
-      return;
-    }
-    res.type(pedido.comprobante?.mime || 'application/octet-stream');
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename*=UTF-8''${encodeURIComponent(pedido.comprobante?.nombre || 'comprobante')}`,
-    );
-    res.sendFile(rutaFisica);
+    res.status(404).json({ message: 'Comprobante no encontrado.' });
   }
 
   // ADMIN
@@ -225,7 +169,7 @@ export class PedidosController {
       res.status(409).json({ message: 'El administrador no tiene una sucursal asignada.' });
       return;
     }
-    await this.service.liberarPedidosExpirados();
+    void Promise.resolve(this.service.liberarPedidosExpirados(undefined, idSuc)).catch(() => undefined);
     const pedidos = await this.service.listarPedidosAdmin(idSuc);
     res.json(pedidos);
   }
@@ -261,12 +205,13 @@ export class PedidosController {
       return;
     }
     const pedido = await this.service.obtenerPedidoAdmin(idPedido, idSuc);
-    if (!pedido || !pedido.tieneComprobante) {
+    if (!pedido) {
       res.status(404).json({ message: 'Comprobante no encontrado.' });
       return;
     }
     if (pedido.comprobanteUrl) {
-      if (req.query.json === 'true') {
+      const query = (req.query || {}) as Record<string, unknown>;
+      if (query.json === 'true') {
         res.json({
           downloadUrl: pedido.comprobanteUrl,
           key: pedido.comprobante?.url,
@@ -278,17 +223,7 @@ export class PedidosController {
       res.redirect(pedido.comprobanteUrl);
       return;
     }
-    const rutaFisica = resolverComprobantePrivado(pedido.comprobante?.nombre);
-    if (!rutaFisica) {
-      res.status(404).json({ message: 'Comprobante no encontrado.' });
-      return;
-    }
-    res.type(pedido.comprobante?.mime || 'application/octet-stream');
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename*=UTF-8''${encodeURIComponent(pedido.comprobante?.nombre || 'comprobante')}`,
-    );
-    res.sendFile(rutaFisica);
+    res.status(404).json({ message: 'Comprobante no encontrado.' });
   }
 
   async rechazarPedidoAdmin(req: Request, res: Response): Promise<void> {
@@ -302,7 +237,29 @@ export class PedidosController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const pedido = await this.service.rechazarPedidoAdmin(idPedido, idSuc, req.empleado.idEmp, req.body?.motivo);
+    const body = this.cuerpo(req);
+    const pedido = await this.service.rechazarPedidoAdmin(idPedido, idSuc, req.empleado.idEmp, texto(body.motivo));
+    res.json(pedido);
+  }
+
+  async cancelarPedidoAdmin(req: Request, res: Response): Promise<void> {
+    const idPedido = idValido(req.params.id);
+    if (!idPedido) {
+      res.status(400).json({ message: 'El pedido no es válido.' });
+      return;
+    }
+    const idSuc = idValido(req.empleado?.idSuc);
+    if (!idSuc || !req.empleado) {
+      res.status(401).json({ message: 'Sesión no válida' });
+      return;
+    }
+    const body = this.cuerpo(req);
+    const pedido = await this.service.cancelarPedidoAdmin(
+      idPedido,
+      idSuc,
+      req.empleado.idEmp,
+      typeof body.motivo === 'string' ? body.motivo : undefined,
+    );
     res.json(pedido);
   }
 

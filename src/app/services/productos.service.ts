@@ -1,14 +1,11 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { catchError, Observable, switchMap } from 'rxjs';
+import { Observable, switchMap } from 'rxjs';
 import { CrearProductoDto, Producto, ProductoResponse } from '../models/productos';
 import { environment } from '../../environments/environment';
 import { ImagenesService } from './imagenes.service';
 
-import {
-  ProductoPublico,
-  ProductosOperations,
-} from './productos.interface';
+import { ProductoPublico, ProductosOperations } from './productos.interface';
 export { ProductoPublico };
 
 /**
@@ -59,9 +56,10 @@ export class ProductosService implements ProductosOperations {
       .post<{ uploadUrl: string; key: string; publicUrl: string }>(`${this.apiUrl}/${idPro}/presign-imagen`, {
         mimeType,
         filename: nombreArchivo,
+        size: imagen.size,
       })
       .pipe(
-        switchMap(({ uploadUrl, publicUrl, key }) =>
+        switchMap(({ uploadUrl, key }) =>
           this.http
             .put(uploadUrl, imagen, {
               headers: { 'Content-Type': mimeType },
@@ -69,17 +67,11 @@ export class ProductosService implements ProductosOperations {
             .pipe(
               switchMap(() =>
                 this.http.post<ProductoResponse>(`${this.apiUrl}/${idPro}/confirmar-imagen`, {
-                  imagenUrl: publicUrl,
                   key,
                 }),
               ),
             ),
         ),
-        catchError(() => {
-          const formData = new FormData();
-          formData.append('imagen', imagen, nombreArchivo || 'producto.jpg');
-          return this.http.post<ProductoResponse>(`${this.apiUrl}/${idPro}/imagen`, formData);
-        }),
       );
   }
 

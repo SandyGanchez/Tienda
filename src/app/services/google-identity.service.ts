@@ -5,15 +5,21 @@ import { environment } from '../../environments/environment';
 @Injectable({ providedIn: 'root' })
 export class GoogleIdentityService {
   private inicializado = false;
+  private inicializacion?: Promise<void>;
+  private loginEnCurso: Promise<string> | null = null;
 
   async obtenerIdToken(): Promise<string> {
     if (!environment.GOOGLE_WEB_CLIENT_ID) throw new Error('GOOGLE_NOT_CONFIGURED');
-    if (!this.inicializado) {
-      await SocialLogin.initialize({
-        google: { webClientId: environment.GOOGLE_WEB_CLIENT_ID, mode: 'online' },
+    if (!this.loginEnCurso) {
+      this.loginEnCurso = this.ejecutarLogin().finally(() => {
+        this.loginEnCurso = null;
       });
-      this.inicializado = true;
     }
+    return this.loginEnCurso;
+  }
+
+  private async ejecutarLogin(): Promise<string> {
+    await this.asegurarInicializacion();
     const resultado = await SocialLogin.login({
       provider: 'google',
       options: {},
@@ -21,6 +27,27 @@ export class GoogleIdentityService {
     const idToken = 'idToken' in resultado.result ? resultado.result.idToken : null;
     if (!idToken) throw new Error('GOOGLE_ID_TOKEN_MISSING');
     return idToken;
+  }
+
+  private async asegurarInicializacion(): Promise<void> {
+    if (this.inicializado) return;
+    if (!this.inicializacion) {
+      this.inicializacion = SocialLogin.initialize({
+        google: {
+          webClientId: environment.GOOGLE_WEB_CLIENT_ID,
+          mode: 'online',
+          // Solo necesitamos el idToken: evita la segunda UI de AuthorizationClient.
+          skipAuthOnlyAuthorizationAfterSignIn: true,
+        },
+      })
+        .then(() => {
+          this.inicializado = true;
+        })
+        .finally(() => {
+          this.inicializacion = undefined;
+        });
+    }
+    await this.inicializacion;
   }
 
   async logout(): Promise<void> {
@@ -36,6 +63,3 @@ export class GoogleIdentityService {
     return (error as SocialLoginError | undefined)?.code === 'USER_CANCELLED';
   }
 }
-
-
-

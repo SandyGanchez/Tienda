@@ -1,3 +1,4 @@
+import { EmpleadoSesion } from '../../models/auth';
 import { Productos } from '../../models/productos';
 import { ProductoPos } from '../../models/venta';
 import { ResumenCajaLocal } from './sqlite-caja.repository';
@@ -15,7 +16,6 @@ import { ItemColaSync } from './sqlite-sync-queue.repository';
 export interface SqliteDatabaseLifecycle {
   readonly disponible: boolean;
   initDB(): Promise<void>;
-  hashTexto(texto: string): Promise<string>;
 }
 
 export interface SqliteProductoOperations {
@@ -95,24 +95,26 @@ export interface SqliteSyncQueueOperations {
   pendientesSync(): Promise<ItemColaSync[]>;
   actualizarCola(
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error?: string | null,
   ): Promise<void>;
+  actualizarPayloadCola(uuid: string, payload: unknown): Promise<void>;
   marcarEntidadSync(
     tipo: string,
     uuid: string,
-    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE',
+    estado: 'SINCRONIZADA' | 'CONFLICTO' | 'PENDIENTE' | 'DESCARTADA',
     error?: string | null,
   ): Promise<void>;
 }
 
 export interface SqliteAuthOperations {
-  guardarUsuarioOffline(empleado: any, password?: string): Promise<void>;
-  verificarUsuarioOffline(correo: string, password: string): Promise<any | null>;
+  guardarUsuarioOffline(empleado: EmpleadoSesion, password: string): Promise<void>;
+  verificarUsuarioOffline(correo: string, password: string): Promise<EmpleadoSesion | null>;
 }
 
 export interface SqliteFullOperations
-  extends SqliteDatabaseLifecycle,
+  extends
+    SqliteDatabaseLifecycle,
     SqliteProductoOperations,
     SqliteCatalogoOperations,
     SqliteCajaOperations,

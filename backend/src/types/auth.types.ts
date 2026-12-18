@@ -1,3 +1,7 @@
+import type { Rol } from '../shared/roles';
+export { ROLES_EMPLEADO, esRol as esRolEmpleado, resolverRolEmpleado } from '../shared/roles';
+export type { Rol };
+
 export interface EmpleadoSesion {
   id?: string | null;
   idEmp: number;
@@ -11,7 +15,7 @@ export interface EmpleadoSesion {
   fotoPerfil: string | null;
   idCargo: number;
   cargoId?: string | null;
-  cargo: string | null;
+  cargo: Rol | null;
   idSuc: number;
   sucursalId?: string | null;
   nombreSuc: string | null;

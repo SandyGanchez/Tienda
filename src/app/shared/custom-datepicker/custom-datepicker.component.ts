@@ -1,13 +1,14 @@
-import { Component, ElementRef, EventEmitter, forwardRef, Input, Output, ViewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component, EventEmitter, forwardRef, HostListener, Input, Output } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
-import { IonDatetime, IonModal } from '@ionic/angular';
 
 let nextDatePickerId = 0;
 
 @Component({
   selector: 'app-custom-datepicker',
   templateUrl: './custom-datepicker.component.html',
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
@@ -17,9 +18,6 @@ let nextDatePickerId = 0;
   ],
 })
 export class CustomDatepickerComponent implements ControlValueAccessor {
-  @ViewChild('modal') modal?: IonModal;
-  @ViewChild('datetime') datetime?: IonDatetime;
-
   @Input() label = '';
   @Input() placeholder = 'Selecciona una fecha';
   @Input() disabled = false;
@@ -42,9 +40,7 @@ export class CustomDatepickerComponent implements ControlValueAccessor {
   private onChange: (value: string | null) => void = () => {};
   private onTouched: () => void = () => {};
 
-  constructor(private readonly elementRef: ElementRef) {}
-
-  writeValue(value: any): void {
+  writeValue(value: unknown): void {
     if (!value) {
       this.selectedValue = null;
       this.internalIso = this.getTodayIso();
@@ -62,11 +58,11 @@ export class CustomDatepickerComponent implements ControlValueAccessor {
     }
   }
 
-  registerOnChange(fn: any): void {
+  registerOnChange(fn: (value: string | null) => void): void {
     this.onChange = fn;
   }
 
-  registerOnTouched(fn: any): void {
+  registerOnTouched(fn: () => void): void {
     this.onTouched = fn;
   }
 
@@ -99,14 +95,41 @@ export class CustomDatepickerComponent implements ControlValueAccessor {
     this.onTouched();
   }
 
-  onDatePicked(event: any): void {
-    const rawVal = event.detail.value;
+  onBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.onModalDismiss();
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.isModalOpen) this.onModalDismiss();
+  }
+
+  onDateInput(event: Event): void {
+    const rawVal = (event.target as HTMLInputElement).value;
     if (!rawVal) return;
-    const clean = Array.isArray(rawVal) ? rawVal[0]?.split('T')[0] : rawVal.split('T')[0];
+    const clean = rawVal.split('T')[0];
     if (clean) {
       this.tempSelectedValue = clean;
       this.internalIso = this.toFullIso(clean);
     }
+  }
+
+  onDatePicked(event: { detail?: { value?: string | string[] | null } }): void {
+    const rawVal = event?.detail?.value;
+    if (!rawVal) return;
+    const first = Array.isArray(rawVal) ? rawVal[0] : rawVal;
+    const clean = first ? first.split('T')[0] : '';
+    if (clean) {
+      this.tempSelectedValue = clean;
+      this.internalIso = this.toFullIso(clean);
+    }
+  }
+
+  normalizeBound(value: string | undefined): string | null {
+    if (!value) return null;
+    return value.split('T')[0];
   }
 
   confirmSelection(): void {

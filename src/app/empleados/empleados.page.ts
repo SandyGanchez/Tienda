@@ -1,6 +1,13 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { ModalShellComponent } from '../shared/modal-shell/modal-shell.component';
+import { CustomSelectComponent } from '../shared/custom-select/custom-select.component';
+import { CustomDatepickerComponent } from '../shared/custom-datepicker/custom-datepicker.component';
+import { UiSpinnerComponent } from '../shared/ui/spinner.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { EmpleadoSesion } from '../models/auth';
 import { Cargo } from '../models/cargo';
@@ -8,18 +15,29 @@ import { AuthService } from '../services/auth.service';
 import { DialogService } from '../services/dialog.service';
 import { EmpleadoDto, EmpleadosService } from '../services/empleados.service';
 import { ImagenesService } from '../services/imagenes.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Component({
   selector: 'app-empleados',
   templateUrl: './empleados.page.html',
   styleUrls: ['./empleados.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterModule,
+    AdminShellComponent,
+    ModalShellComponent,
+    CustomSelectComponent,
+    CustomDatepickerComponent,
+    UiSpinnerComponent,
+  ],
 })
 export class EmpleadosPage implements OnInit {
   /* Servicios */
   readonly auth = inject(AuthService);
   private readonly api = inject(EmpleadosService);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
   readonly imagenes = inject(ImagenesService);
 
@@ -46,10 +64,6 @@ export class EmpleadosPage implements OnInit {
   };
 
   ngOnInit(): void {
-    void this.cargarDatos();
-  }
-
-  ionViewWillEnter(): void {
     void this.cargarDatos();
   }
 
@@ -111,7 +125,8 @@ export class EmpleadosPage implements OnInit {
       if (this.filtro === 'cajeros' && String(e.cargo).toUpperCase() !== 'CAJERO') return false;
 
       if (!q) return true;
-      const nombreCompleto = `${e.nombreEmp || e.nombre || ''} ${e.apellidoPatEmp || ''} ${e.apellidoMatEmp || ''}`.toLocaleLowerCase('es');
+      const nombreCompleto =
+        `${e.nombreEmp || e.nombre || ''} ${e.apellidoPatEmp || ''} ${e.apellidoMatEmp || ''}`.toLocaleLowerCase('es');
       return (
         nombreCompleto.includes(q) ||
         (e.correo && e.correo.toLowerCase().includes(q)) ||
@@ -270,4 +285,3 @@ export class EmpleadosPage implements OnInit {
     await toast.present();
   }
 }
-

@@ -1,6 +1,7 @@
+import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, Input, OnInit, DestroyRef } from '@angular/core';
-import { NavigationEnd, Router } from '@angular/router';
+import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
@@ -23,15 +24,16 @@ export type AdminSection =
   | 'catalogo';
 
 interface TiendaMenu {
-  nombreSuc: string | null;
-  logoSuc: string | null;
+  nombre: string | null;
+  logo: string | null;
 }
 
 @Component({
   selector: 'app-admin-shell',
   templateUrl: './admin-shell.component.html',
   styleUrls: ['./admin-shell.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, RouterModule],
 })
 export class AdminShellComponent implements OnInit {
   @Input({ required: true }) menuId = '';
@@ -80,14 +82,14 @@ export class AdminShellComponent implements OnInit {
   }
 
   get nombreTienda(): string {
-    return this.tienda?.nombreSuc?.trim() || this.auth.sesion?.empleado.nombreSuc?.trim() || 'Mi tienda';
+    return this.tienda?.nombre?.trim() || this.auth.sesion?.empleado.nombreSuc?.trim() || 'Mi tienda';
   }
 
   get esAdministrador(): boolean {
     return this.auth.tieneRol('ADMINISTRADOR');
   }
   resolverLogo(): string | null {
-    return this.imagenes.resolver(this.tienda?.logoSuc);
+    return this.imagenes.resolver(this.tienda?.logo);
   }
   resolverAvatar(): string | null {
     return this.imagenes.resolver(this.auth.sesion?.empleado.fotoPerfil);

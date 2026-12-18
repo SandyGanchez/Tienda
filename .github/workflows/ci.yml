@@ -1,0 +1,207 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend · typecheck + tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests unitarios (Jest)
+        run: npm test
+
+      - name: npm audit (high+)
+        run: npm audit --audit-level=high
+
+  backend-integration:
+    name: Backend · integración DynamoDB Local
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Iniciar DynamoDB Local (Docker)
+        run: docker run -d --name dynamodb-local -p 8000:8000 amazon/dynamodb-local
+
+      - name: Esperar DynamoDB Local
+        run: |
+          for i in {1..30}; do
+            if bash -c '</dev/tcp/127.0.0.1/8000' 2>/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+
+      - name: Tests de integración
+        env:
+          DYNAMODB_ENDPOINT: http://127.0.0.1:8000
+          DYNAMODB_TABLE: tienda-integration-test
+        run: npm run test:integration
+
+  frontend:
+    name: Frontend · lint + formato + build + tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Formato (Prettier)
+        run: npm run format:check
+
+      - name: Build producción
+        run: npm run build
+
+      - name: Resolver binario de Chrome
+        run: echo "CHROME_BIN=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium)" >> "$GITHUB_ENV"
+
+      - name: Tests unitarios (Karma headless)
+        run: npm run test:frontend:ci
+
+      - name: npm audit (producción, high+)
+        run: npm audit --omit=dev --audit-level=high
+
+  e2e:
+    name: E2E · Playwright (Chrome headless)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Build producción
+        run: npm run build
+
+      - name: Tests E2E (Playwright)
+        run: npx playwright test --reporter=list
+
+      - name: Guardar artefactos E2E en fallo
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            test-results
+            playwright-report
+          retention-days: 7
+
+  terraform:
+    name: Terraform · fmt + validate + plan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: us-east-1
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_jwt_secret: ${{ secrets.TF_VAR_JWT_SECRET }}
+      TF_VAR_google_client_id: ${{ secrets.TF_VAR_GOOGLE_CLIENT_ID }}
+      TF_VAR_google_client_secret: ${{ secrets.TF_VAR_GOOGLE_CLIENT_SECRET }}
+      TF_VAR_hashids_salt: ${{ secrets.TF_VAR_HASHIDS_SALT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.8"
+          terraform_wrapper: false
+
+      - name: Formato
+        run: terraform fmt -check -recursive
+
+      - name: Init + validate
+        run: |
+          if [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$TF_VAR_jwt_secret" ] && [ -n "$TF_VAR_google_client_id" ] && [ -n "$TF_VAR_google_client_secret" ] && [ -n "$TF_VAR_hashids_salt" ]; then
+            terraform init -input=false -lockfile=readonly
+          else
+            terraform init -backend=false -input=false -lockfile=readonly
+          fi
+          terraform validate
+
+      - uses: actions/setup-node@v4
+        if: ${{ env.AWS_ACCESS_KEY_ID != '' && env.TF_VAR_jwt_secret != '' && env.TF_VAR_google_client_id != '' && env.TF_VAR_google_client_secret != '' && env.TF_VAR_hashids_salt != '' }}
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Preparar bundle Lambda para el plan
+        if: ${{ env.AWS_ACCESS_KEY_ID != '' && env.TF_VAR_jwt_secret != '' && env.TF_VAR_google_client_id != '' && env.TF_VAR_google_client_secret != '' && env.TF_VAR_hashids_salt != '' }}
+        run: |
+          npm ci --prefix ../backend --no-audit --no-fund
+          npm --prefix ../backend run build:lambda
+
+      - name: Plan (remoto, solo lectura)
+        if: ${{ env.AWS_ACCESS_KEY_ID != '' && env.TF_VAR_jwt_secret != '' && env.TF_VAR_google_client_id != '' && env.TF_VAR_google_client_secret != '' && env.TF_VAR_hashids_salt != '' }}
+        run: terraform plan -input=false -no-color -lock-timeout=60s
+
+  secret-scan:
+    name: Escaneo de secretos (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+          GITLEAKS_ENABLE_SUMMARY: true

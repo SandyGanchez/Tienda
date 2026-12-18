@@ -2,6 +2,7 @@ import { initializeApp, cert, App, ServiceAccount } from 'firebase-admin/app';
 import { getMessaging as getAdminMessaging, Messaging } from 'firebase-admin/messaging';
 import fs from 'fs';
 import path from 'path';
+import { logError, logInfo, logWarn } from '../utils/logger';
 
 let firebaseApp: App | null = null;
 
@@ -17,7 +18,7 @@ export function getFirebaseAdmin(): App | null {
       try {
         credentialData = JSON.parse(process.env.FCM_CREDENTIALS_JSON);
       } catch (err) {
-        console.warn('[FCM] Error parseando FCM_CREDENTIALS_JSON desde variables de entorno:', err);
+        logWarn('fcm_credenciales_json_invalido', { error: err });
       }
     }
 
@@ -33,13 +34,13 @@ export function getFirebaseAdmin(): App | null {
         credential: cert(credentialData),
         projectId: credentialData.projectId || 'donapaty',
       });
-      console.log('[FCM] Firebase Admin inicializado exitosamente.');
+      logInfo('fcm_admin_inicializado');
       return firebaseApp;
     } else {
       return null;
     }
   } catch (error) {
-    console.error('[FCM] Error inicializando Firebase Admin:', error);
+    logError('fcm_admin_error_inicializacion', { error });
     return null;
   }
 }

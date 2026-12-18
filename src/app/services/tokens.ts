@@ -11,6 +11,10 @@ import { ProductosOperations } from './productos.interface';
 import { ProductosService } from './productos.service';
 import { CategoriaCatalogService, MarcaCatalogService } from './catalogos.interface';
 import { CatalogosService } from './catalogos.service';
+import { CredentialVerifier } from './auth/credential-verifier.interface';
+import { Pbkdf2Sha256CredentialVerifier } from './auth/pbkdf2-credential-verifier';
+import { PushNotifications } from '@capacitor/push-notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
 
 /**
  * =========================================================================
@@ -46,7 +50,25 @@ export const PRODUCTOS_SERVICE = new InjectionToken<ProductosOperations>('PRODUC
   factory: () => inject(ProductosService),
 });
 
-export const CATALOGOS_SERVICE = new InjectionToken<MarcaCatalogService & CategoriaCatalogService>('CATALOGOS_SERVICE', {
+export const CATALOGOS_SERVICE = new InjectionToken<MarcaCatalogService & CategoriaCatalogService>(
+  'CATALOGOS_SERVICE',
+  {
+    providedIn: 'root',
+    factory: () => inject(CatalogosService),
+  },
+);
+
+export const CREDENTIAL_VERIFIER = new InjectionToken<CredentialVerifier>('CREDENTIAL_VERIFIER', {
   providedIn: 'root',
-  factory: () => inject(CatalogosService),
+  factory: () => inject(Pbkdf2Sha256CredentialVerifier),
+});
+
+export const PUSH_NOTIFICATIONS = new InjectionToken<typeof PushNotifications>('PUSH_NOTIFICATIONS', {
+  providedIn: 'root',
+  factory: () => PushNotifications,
+});
+
+export const LOCAL_NOTIFICATIONS = new InjectionToken<typeof LocalNotifications>('LOCAL_NOTIFICATIONS', {
+  providedIn: 'root',
+  factory: () => LocalNotifications,
 });

@@ -1,139 +1,215 @@
 <app-admin-shell menuId="admin-home-menu" contentId="admin-home-content" activeSection="inicio">
   <div class="p-4 md:p-6 lg:p-8 flex flex-col gap-6 max-w-[1280px] mx-auto w-full">
-    
     <!-- Header/Greeting -->
     <div class="flex flex-col">
-      <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest mb-1">Panel administrativo</span>
+      <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest mb-1"
+        >Panel administrativo</span
+      >
       <h1 class="font-heading font-bold text-3xl md:text-4xl text-primary">{{ saludoActual }}</h1>
-      <p class="font-sans text-sm md:text-base text-on-surface-variant mt-2">Aquí tienes el resumen de {{ nombreTienda }}.</p>
+      <p class="font-sans text-sm md:text-base text-on-surface-variant mt-2">
+        Aquí tienes el resumen de {{ nombreTienda }}.
+      </p>
     </div>
-    
+
     <!-- Skeleton Grid -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mt-4" *ngIf="cargando">
-      <div *ngFor="let i of [1,2,3,4]" class="bg-surface-container-lowest rounded-[20px] p-5 shadow-sm border border-surface-variant/30 flex flex-col">
+      <div
+        *ngFor="let i of [1,2,3,4]"
+        class="bg-surface-container-lowest rounded-[20px] p-5 shadow-sm border border-surface-variant/30 flex flex-col"
+      >
         <div class="flex items-center justify-between mb-4">
-          <ion-skeleton-text animated style="width: 60%; height: 20px; border-radius: 4px;"></ion-skeleton-text>
-          <ion-skeleton-text animated style="width: 40px; height: 40px; border-radius: 12px;"></ion-skeleton-text>
+          <app-ui-skeleton animated style="width: 60%; height: 20px; border-radius: 4px"></app-ui-skeleton>
+          <app-ui-skeleton animated style="width: 40px; height: 40px; border-radius: 12px"></app-ui-skeleton>
         </div>
-        <ion-skeleton-text animated style="width: 40%; height: 36px; border-radius: 8px;"></ion-skeleton-text>
+        <app-ui-skeleton animated style="width: 40%; height: 36px; border-radius: 8px"></app-ui-skeleton>
       </div>
     </div>
-    
+
     <!-- KPI Grid -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mt-4" *ngIf="!cargando">
       <!-- Total Productos -->
-      <div class="bg-surface-container-lowest rounded-[20px] p-5 shadow-sm border border-surface-variant/30 flex flex-col group hover:shadow-md transition-shadow">
+      <div
+        class="bg-surface-container-lowest rounded-[20px] p-5 shadow-sm border border-surface-variant/30 flex flex-col group hover:shadow-md transition-shadow"
+      >
         <div class="flex items-center justify-between mb-4">
           <span class="font-sans font-medium text-sm text-on-surface-variant">Total productos</span>
-          <span class="material-symbols-outlined text-primary bg-primary/10 p-2 rounded-xl group-hover:scale-110 transition-transform">inventory_2</span>
+          <span
+            class="material-symbols-outlined text-primary bg-primary/10 p-2 rounded-xl group-hover:scale-110 transition-transform"
+            >inventory_2</span
+          >
         </div>
         <div class="font-heading font-bold text-3xl text-primary">{{ productos.length }}</div>
       </div>
-      
+
       <!-- Stock Bajo -->
-      <a routerLink="/productos" [queryParams]="{ stock: 'bajo' }" class="bg-secondary-fixed/40 rounded-[20px] p-5 shadow-sm border border-secondary/20 flex flex-col group hover:shadow-md transition-shadow cursor-pointer">
+      <a
+        routerLink="/productos"
+        [queryParams]="{ stock: 'bajo' }"
+        class="bg-secondary-fixed/40 rounded-[20px] p-5 shadow-sm border border-secondary/20 flex flex-col group hover:shadow-md transition-shadow cursor-pointer"
+      >
         <div class="flex items-center justify-between mb-4">
           <span class="font-sans font-medium text-sm text-secondary">Con stock bajo</span>
-          <span class="material-symbols-outlined text-secondary bg-secondary/10 p-2 rounded-xl group-hover:scale-110 transition-transform">warning</span>
+          <span
+            class="material-symbols-outlined text-secondary bg-secondary/10 p-2 rounded-xl group-hover:scale-110 transition-transform"
+            >warning</span
+          >
         </div>
         <div class="font-heading font-bold text-3xl text-secondary">{{ totalStockBajo }}</div>
       </a>
-      
+
       <!-- Categorías -->
-      <div class="bg-surface-container-lowest rounded-[20px] p-5 shadow-sm border border-surface-variant/30 flex flex-col group hover:shadow-md transition-shadow">
+      <div
+        class="bg-surface-container-lowest rounded-[20px] p-5 shadow-sm border border-surface-variant/30 flex flex-col group hover:shadow-md transition-shadow"
+      >
         <div class="flex items-center justify-between mb-4">
           <span class="font-sans font-medium text-sm text-on-surface-variant">Categorías</span>
-          <span class="material-symbols-outlined text-primary bg-primary/10 p-2 rounded-xl group-hover:scale-110 transition-transform">category</span>
+          <span
+            class="material-symbols-outlined text-primary bg-primary/10 p-2 rounded-xl group-hover:scale-110 transition-transform"
+            >category</span
+          >
         </div>
         <div class="font-heading font-bold text-3xl text-primary">{{ categorias.length }}</div>
       </div>
-      
+
       <!-- Marcas -->
-      <div class="bg-surface-container-lowest rounded-[20px] p-5 shadow-sm border border-surface-variant/30 flex flex-col group hover:shadow-md transition-shadow">
+      <div
+        class="bg-surface-container-lowest rounded-[20px] p-5 shadow-sm border border-surface-variant/30 flex flex-col group hover:shadow-md transition-shadow"
+      >
         <div class="flex items-center justify-between mb-4">
           <span class="font-sans font-medium text-sm text-on-surface-variant">Marcas</span>
-          <span class="material-symbols-outlined text-primary bg-primary/10 p-2 rounded-xl group-hover:scale-110 transition-transform">sell</span>
+          <span
+            class="material-symbols-outlined text-primary bg-primary/10 p-2 rounded-xl group-hover:scale-110 transition-transform"
+            >sell</span
+          >
         </div>
         <div class="font-heading font-bold text-3xl text-primary">{{ marcas.length }}</div>
       </div>
     </div>
-    
+
     <!-- Panels -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-4">
-      
       <!-- Productos con stock bajo -->
-      <div class="lg:col-span-2 bg-surface-container-lowest rounded-[24px] shadow-sm border border-surface-variant/30 overflow-hidden flex flex-col">
-        <div class="px-6 py-5 border-b border-surface-variant flex justify-between items-center bg-surface-container-low">
+      <div
+        class="lg:col-span-2 bg-surface-container-lowest rounded-[24px] shadow-sm border border-surface-variant/30 overflow-hidden flex flex-col"
+      >
+        <div
+          class="px-6 py-5 border-b border-surface-variant flex justify-between items-center bg-surface-container-low"
+        >
           <div>
-            <span class="font-sans font-semibold text-xs text-secondary uppercase tracking-wider block mb-1">Atención</span>
+            <span class="font-sans font-semibold text-xs text-secondary uppercase tracking-wider block mb-1"
+              >Atención</span
+            >
             <h2 class="font-heading font-bold text-xl text-primary">Productos con stock bajo</h2>
           </div>
-          <button routerLink="/productos" [queryParams]="{ stock: 'bajo' }" class="font-sans font-semibold text-sm text-secondary hover:bg-secondary/10 px-4 py-2 rounded-full transition-colors hidden sm:block">Ver todos</button>
+          <button
+            routerLink="/productos"
+            [queryParams]="{ stock: 'bajo' }"
+            class="font-sans font-semibold text-sm text-secondary hover:bg-secondary/10 px-4 py-2 rounded-full transition-colors hidden sm:block"
+          >
+            Ver todos
+          </button>
         </div>
-        
+
         <div class="flex-1 p-6">
           <ng-container *ngIf="cargando">
             <div class="space-y-4">
-              <div *ngFor="let i of [1,2,3]" class="flex justify-between items-center py-3 border-b border-surface-variant border-dashed last:border-0">
+              <div
+                *ngFor="let i of [1,2,3]"
+                class="flex justify-between items-center py-3 border-b border-surface-variant border-dashed last:border-0"
+              >
                 <div class="flex flex-col gap-2 w-1/2">
-                  <ion-skeleton-text animated style="width: 80%; height: 16px; border-radius: 4px;"></ion-skeleton-text>
-                  <ion-skeleton-text animated style="width: 50%; height: 12px; border-radius: 4px;"></ion-skeleton-text>
+                  <app-ui-skeleton animated style="width: 80%; height: 16px; border-radius: 4px"></app-ui-skeleton>
+                  <app-ui-skeleton animated style="width: 50%; height: 12px; border-radius: 4px"></app-ui-skeleton>
                 </div>
-                <ion-skeleton-text animated style="width: 80px; height: 24px; border-radius: 12px;"></ion-skeleton-text>
+                <app-ui-skeleton animated style="width: 80px; height: 24px; border-radius: 12px"></app-ui-skeleton>
               </div>
             </div>
           </ng-container>
 
           <ng-container *ngIf="!cargando">
             <div *ngIf="productosStockBajo.length; else stockEmpty" class="space-y-4">
-              <div *ngFor="let producto of productosStockBajo" class="flex justify-between items-center py-3 border-b border-surface-variant border-dashed last:border-0">
+              <div
+                *ngFor="let producto of productosStockBajo"
+                class="flex justify-between items-center py-3 border-b border-surface-variant border-dashed last:border-0"
+              >
                 <div class="flex flex-col">
                   <span class="font-sans font-semibold text-sm text-on-surface">{{ producto.nombre }}</span>
                   <span class="font-sans text-xs text-on-surface-variant mt-0.5">{{ nombreMarca(producto) }}</span>
                 </div>
-                <div class="bg-error-container text-on-error-container px-3 py-1 rounded-full font-sans font-bold text-xs flex items-center gap-1">
+                <div
+                  class="bg-error-container text-on-error-container px-3 py-1 rounded-full font-sans font-bold text-xs flex items-center gap-1"
+                >
                   <span class="material-symbols-outlined text-[14px]">trending_down</span>
                   {{ producto.existencia }} / min {{ producto.stockMinimo }}
                 </div>
               </div>
-              <button routerLink="/productos" [queryParams]="{ stock: 'bajo' }" class="w-full mt-4 sm:hidden font-sans font-semibold text-sm text-secondary border border-secondary/30 rounded-xl py-2.5">Ver todos</button>
+              <button
+                routerLink="/productos"
+                [queryParams]="{ stock: 'bajo' }"
+                class="w-full mt-4 sm:hidden font-sans font-semibold text-sm text-secondary border border-secondary/30 rounded-xl py-2.5"
+              >
+                Ver todos
+              </button>
             </div>
-            
+
             <ng-template #stockEmpty>
               <div class="flex flex-col items-center justify-center py-10 opacity-60">
                 <span class="material-symbols-outlined text-4xl mb-3">check_circle</span>
-                <p class="font-sans font-medium text-sm text-on-surface-variant">No hay productos con stock bajo. ¡Todo en orden!</p>
+                <p class="font-sans font-medium text-sm text-on-surface-variant">
+                  No hay productos con stock bajo. ¡Todo en orden!
+                </p>
               </div>
             </ng-template>
           </ng-container>
         </div>
       </div>
-      
+
       <!-- Quick Actions -->
-      <div class="bg-surface-container-lowest rounded-[24px] shadow-sm border border-surface-variant/30 overflow-hidden flex flex-col">
+      <div
+        class="bg-surface-container-lowest rounded-[24px] shadow-sm border border-surface-variant/30 overflow-hidden flex flex-col"
+      >
         <div class="px-6 py-5 border-b border-surface-variant bg-surface-container-low">
-          <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-wider block mb-1">Acciones rápidas</span>
+          <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-wider block mb-1"
+            >Acciones rápidas</span
+          >
           <h2 class="font-heading font-bold text-xl text-primary">¿Qué quieres hacer?</h2>
         </div>
-        
+
         <div class="p-6 flex flex-col gap-3">
-          <button routerLink="/productos" class="w-full flex items-center gap-3 p-4 bg-surface rounded-xl border border-outline-variant/30 hover:bg-surface-variant hover:border-outline-variant transition-all group text-left">
-            <span class="material-symbols-outlined text-primary bg-primary-container/10 p-2 rounded-lg group-hover:scale-110 transition-transform">add_circle</span>
+          <button
+            routerLink="/productos"
+            class="w-full flex items-center gap-3 p-4 bg-surface rounded-xl border border-outline-variant/30 hover:bg-surface-variant hover:border-outline-variant transition-all group text-left"
+          >
+            <span
+              class="material-symbols-outlined text-primary bg-primary-container/10 p-2 rounded-lg group-hover:scale-110 transition-transform"
+              >add_circle</span
+            >
             <span class="font-sans font-semibold text-sm text-on-surface">Nuevo producto</span>
           </button>
-          
-          <button routerLink="/categorias" class="w-full flex items-center gap-3 p-4 bg-surface rounded-xl border border-outline-variant/30 hover:bg-surface-variant hover:border-outline-variant transition-all group text-left">
-            <span class="material-symbols-outlined text-primary bg-primary-container/10 p-2 rounded-lg group-hover:scale-110 transition-transform">folder_open</span>
+
+          <button
+            routerLink="/categorias"
+            class="w-full flex items-center gap-3 p-4 bg-surface rounded-xl border border-outline-variant/30 hover:bg-surface-variant hover:border-outline-variant transition-all group text-left"
+          >
+            <span
+              class="material-symbols-outlined text-primary bg-primary-container/10 p-2 rounded-lg group-hover:scale-110 transition-transform"
+              >folder_open</span
+            >
             <span class="font-sans font-semibold text-sm text-on-surface">Nueva categoría</span>
           </button>
-          
-          <button routerLink="/marcas" class="w-full flex items-center gap-3 p-4 bg-surface rounded-xl border border-outline-variant/30 hover:bg-surface-variant hover:border-outline-variant transition-all group text-left">
-            <span class="material-symbols-outlined text-primary bg-primary-container/10 p-2 rounded-lg group-hover:scale-110 transition-transform">sell</span>
+
+          <button
+            routerLink="/marcas"
+            class="w-full flex items-center gap-3 p-4 bg-surface rounded-xl border border-outline-variant/30 hover:bg-surface-variant hover:border-outline-variant transition-all group text-left"
+          >
+            <span
+              class="material-symbols-outlined text-primary bg-primary-container/10 p-2 rounded-lg group-hover:scale-110 transition-transform"
+              >sell</span
+            >
             <span class="font-sans font-semibold text-sm text-on-surface">Nueva marca</span>
           </button>
         </div>
       </div>
-      
     </div>
   </div>
 </app-admin-shell>

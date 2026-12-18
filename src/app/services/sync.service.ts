@@ -76,19 +76,45 @@ export class SyncService {
     await this.sincronizarPendientes();
   }
 
+  async forzarConflicto(uuid: string): Promise<void> {
+    const cola = await this.sqlite.pendientesSync();
+    const item = cola.find((x) => x.uuid === uuid);
+    if (!item) return;
+
+    try {
+      const payload = JSON.parse(item.payload);
+      payload.forzarVenta = true;
+      payload.permitirSobregiro = true;
+      await this.sqlite.actualizarPayloadCola(uuid, payload);
+      await this.sqlite.actualizarCola(uuid, 'PENDIENTE', null);
+      await this.sqlite.marcarEntidadSync(item.tipo, uuid, 'PENDIENTE', null);
+      await this.refrescarContadores();
+      void this.sincronizarPendientes();
+    } catch (err) {
+      console.error('[SyncService] Error al forzar resolución de conflicto:', err);
+      throw err;
+    }
+  }
+
+  async descartarConflicto(uuid: string, motivo: string = 'Descartada por el usuario'): Promise<void> {
+    const cola = await this.sqlite.pendientesSync();
+    const item = cola.find((x) => x.uuid === uuid);
+    const tipo = item ? item.tipo : 'VENTA';
+
+    await this.sqlite.actualizarCola(uuid, 'DESCARTADA', motivo);
+    await this.sqlite.marcarEntidadSync(tipo, uuid, 'DESCARTADA', motivo);
+    await this.refrescarContadores();
+  }
+
   estadoConexion(): EstadoSync {
     return this.subject.value;
   }
 
   async sincronizarPendientes(): Promise<void> {
-    if (this.ejecutando || !this.sqlite.disponible || !this.subject.value.conectado || !this.auth.token) return;
-
-    if (this.auth.token.startsWith('offline-token-')) {
-      const reautenticado = await this.auth.reautenticarSiEsNecesario();
-      if (!reautenticado) {
-        return;
-      }
-    }
+    if (this.ejecutando || !this.sqlite.disponible || !this.subject.value.conectado) return;
+    // La sincronización exige una sesión online vigente con JWT real.
+    // Una sesión offline no tiene token y requiere que el usuario inicie sesión online.
+    if (!this.auth.estaAutenticado() || this.auth.modo !== 'online' || !this.auth.token) return;
 
     const colaInicial = await this.sqlite.pendientesSync();
     const pendientes = colaInicial.filter((x) => x.estado === 'PENDIENTE');

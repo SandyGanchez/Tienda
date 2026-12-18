@@ -1,18 +1,24 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { ClienteShellComponent } from '../cliente-shared/cliente-shell/cliente-shell.component';
+import { UiSpinnerComponent } from '../shared/ui/spinner.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { EstadoPedidoCliente, PedidoCliente } from '../models/pedido-cliente';
 import { ImagenesService } from '../services/imagenes.service';
 import { PedidosClienteService } from '../services/pedidos-cliente.service';
 import { DialogService } from '../services/dialog.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Component({
   selector: 'app-pedido-detalle',
   templateUrl: './pedido-detalle.page.html',
   styleUrls: ['./pedido-detalle.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, ClienteShellComponent, UiSpinnerComponent],
 })
 export class PedidoDetallePage implements OnInit {
   pedido: PedidoCliente | null = null;
@@ -23,7 +29,7 @@ export class PedidoDetallePage implements OnInit {
   private readonly api = inject(PedidosClienteService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
   private readonly imagenes = inject(ImagenesService);
   ngOnInit(): void {

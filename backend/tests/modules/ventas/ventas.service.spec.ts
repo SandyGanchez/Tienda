@@ -10,7 +10,7 @@ describe('VentasService Complete Branch Coverage', () => {
     nombreEmp: 'Juan',
     apellidoPatEmp: 'Perez',
     apellidoMatEmp: null,
-    cargo: 'CAJERO',
+    cargo: 'CAJERO' as const,
   };
 
   const dummyProducto = {
@@ -20,6 +20,10 @@ describe('VentasService Complete Branch Coverage', () => {
     existenciaPro: 50,
     activoPro: true,
   };
+
+  beforeEach(() => {
+    jest.spyOn(ventaRepository, 'getVentaByUuid').mockResolvedValue(null);
+  });
 
   afterEach(() => {
     jest.restoreAllMocks();
@@ -74,7 +78,7 @@ describe('VentasService Complete Branch Coverage', () => {
 
       // Producto no encontrado
       jest.spyOn(cajaRepository, 'getSesionAbierta').mockResolvedValueOnce({ idSesionCaja: 1 } as any);
-      jest.spyOn(productoRepository, 'getProductoById').mockResolvedValueOnce(null);
+      jest.spyOn(productoRepository, 'getProductosByIds').mockResolvedValueOnce([]);
       await expect(
         ventasService.crearVenta(dummyEmpleado, {
           uuidVenta: '11111111-1111-4111-8111-111111111111',
@@ -86,8 +90,8 @@ describe('VentasService Complete Branch Coverage', () => {
       // Stock insuficiente
       jest.spyOn(cajaRepository, 'getSesionAbierta').mockResolvedValueOnce({ idSesionCaja: 1 } as any);
       jest
-        .spyOn(productoRepository, 'getProductoById')
-        .mockResolvedValueOnce({ ...dummyProducto, existenciaPro: 2 } as any);
+        .spyOn(productoRepository, 'getProductosByIds')
+        .mockResolvedValueOnce([{ ...dummyProducto, existenciaPro: 2 } as any]);
       await expect(
         ventasService.crearVenta(dummyEmpleado, {
           uuidVenta: '11111111-1111-4111-8111-111111111111',
@@ -98,7 +102,7 @@ describe('VentasService Complete Branch Coverage', () => {
 
       // Efectivo insuficiente
       jest.spyOn(cajaRepository, 'getSesionAbierta').mockResolvedValueOnce({ idSesionCaja: 1 } as any);
-      jest.spyOn(productoRepository, 'getProductoById').mockResolvedValueOnce(dummyProducto as any);
+      jest.spyOn(productoRepository, 'getProductosByIds').mockResolvedValueOnce([dummyProducto as any]);
       await expect(
         ventasService.crearVenta(dummyEmpleado, {
           uuidVenta: '11111111-1111-4111-8111-111111111111',
@@ -109,9 +113,50 @@ describe('VentasService Complete Branch Coverage', () => {
       ).rejects.toMatchObject({ status: 400, message: 'El efectivo recibido es insuficiente.' });
     });
 
+    it('debe imponer límite explícito de 100 ítems y de operaciones de la transacción', async () => {
+      const items101 = Array.from({ length: 101 }, (_, i) => ({ idPro: i + 1, cantidad: 1 }));
+      jest.spyOn(cajaRepository, 'getSesionAbierta').mockResolvedValue({ idSesionCaja: 1 } as any);
+      await expect(
+        ventasService.crearVenta(dummyEmpleado, {
+          uuidVenta: '55555555-5555-4555-8555-555555555555',
+          metodoPago: 'EFECTIVO',
+          montoRecibido: 10000,
+          items: items101,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+
+      const items98 = Array.from({ length: 98 }, (_, i) => ({ idPro: i + 1, cantidad: 1 }));
+      await expect(
+        ventasService.crearVenta(dummyEmpleado, {
+          uuidVenta: '66666666-6666-4666-8666-666666666666',
+          metodoPago: 'EFECTIVO',
+          montoRecibido: 10000,
+          items: items98,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('no permite sobreventa aunque se envíe forzarVenta y usa BatchGet de productos', async () => {
+      jest.spyOn(cajaRepository, 'getSesionAbierta').mockResolvedValue({ idSesionCaja: 1 } as any);
+      const batchSpy = jest
+        .spyOn(productoRepository, 'getProductosByIds')
+        .mockResolvedValueOnce([{ ...dummyProducto, existenciaPro: 0 } as any]);
+
+      await expect(
+        ventasService.crearVenta(dummyEmpleado, {
+          uuidVenta: '77777777-7777-4777-8777-777777777777',
+          metodoPago: 'EFECTIVO',
+          montoRecibido: 20,
+          forzarVenta: true,
+          items: [{ idPro: 1, cantidad: 1 }],
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(batchSpy).toHaveBeenCalledWith([1], 1);
+    });
+
     it('debe registrar venta exitosamente en efectivo y con tarjeta', async () => {
       jest.spyOn(cajaRepository, 'getSesionAbierta').mockResolvedValue({ idSesionCaja: 1 } as any);
-      jest.spyOn(productoRepository, 'getProductoById').mockResolvedValue(dummyProducto as any);
+      jest.spyOn(productoRepository, 'getProductosByIds').mockResolvedValue([dummyProducto as any]);
       jest.spyOn(ventaRepository, 'createVenta').mockResolvedValue({
         idVenta: 100,
         idSuc: 1,
@@ -223,13 +268,15 @@ describe('VentasService Complete Branch Coverage', () => {
 
     it('debe cancelar exitosamente la venta', async () => {
       jest.spyOn(ventaRepository, 'cancelarVenta').mockResolvedValue({
-        idVenta: 1,
-        estadoVenta: 'CANCELADA',
+        id: 'enc1',
+        estado: 'CANCELADA',
+        fechaCancelacion: new Date().toISOString(),
         motivoCancelacion: 'Error de cobro',
-      } as any);
+        cajeroCancelaId: 'enc1',
+      });
 
       const res = await ventasService.cancelarVenta(1, 1, 1, 'Error de cobro');
-      expect(res.estadoVenta).toBe('CANCELADA');
+      expect(res.estado).toBe('CANCELADA');
     });
 
     it('debe retornar venta existente si uuidVenta ya fue registrado previamente (idempotencia)', async () => {

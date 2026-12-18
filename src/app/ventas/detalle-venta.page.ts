@@ -1,7 +1,12 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { ModalShellComponent } from '../shared/modal-shell/modal-shell.component';
+import { UiSpinnerComponent } from '../shared/ui/spinner.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { VentaDetalle } from '../models/venta';
 import { AuthService } from '../services/auth.service';
@@ -9,11 +14,13 @@ import { DialogService } from '../services/dialog.service';
 import { ImagenesService } from '../services/imagenes.service';
 import { TicketService } from '../services/ticket.service';
 import { VentaService } from '../services/venta.service';
+import { ToastService } from '../shared/ui/toast.service';
 @Component({
   selector: 'app-detalle-venta',
   templateUrl: './detalle-venta.page.html',
   styleUrls: ['./ventas.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, ModalShellComponent, UiSpinnerComponent],
 })
 export class DetalleVentaPage implements OnInit {
   readonly auth = inject(AuthService);
@@ -26,7 +33,7 @@ export class DetalleVentaPage implements OnInit {
   private route = inject(ActivatedRoute);
   private api = inject(VentaService);
   private imagenes = inject(ImagenesService);
-  private toast = inject(ToastController);
+  private toast = inject(ToastService);
   private dialog = inject(DialogService);
   ngOnInit(): void {
     void this.cargar();

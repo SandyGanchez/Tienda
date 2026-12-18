@@ -1,6 +1,83 @@
 import { encodeId } from '../utils/formatters';
 
-export function normalizarClienteDeudor(c: any) {
+export interface ClienteDeudorDtoInput {
+  idCliente?: number;
+  nombreCliente?: string;
+  apellidoPatCliente?: string | null;
+  apellidoMatCliente?: string | null;
+  correoCliente?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
+  notas?: string | null;
+  saldoDeudor?: number;
+  limiteCredito?: number | null;
+  ultimoAbono?: string | null;
+  ultimoCargo?: string | null;
+  estadoCliente?: boolean;
+}
+
+export interface MovimientoCuentaDtoInput {
+  idMov?: number;
+  uuidMov?: string | null;
+  idCliente?: number;
+  clienteNombre?: string;
+  tipo?: string;
+  monto?: number;
+  saldoAnterior?: number;
+  saldoNuevo?: number;
+  idVenta?: number | null;
+  idSesionCaja?: number | null;
+  concepto?: string;
+  metodoPago?: string | null;
+  idEmp?: number;
+  empleadoNombre?: string;
+  fechaHora?: string;
+  fecha?: string;
+  createdAt?: string;
+}
+
+export interface ClienteDeudorDto {
+  id: string | null;
+  idCliente: number | undefined;
+  nombreCompleto: string;
+  nombre: string | undefined;
+  apellidoPat: string;
+  apellidoMat: string;
+  correo: string | null;
+  telefono: string | null;
+  direccion: string | null;
+  notas: string | null;
+  saldoDeudor: number;
+  limiteCredito: number | null;
+  ultimoAbono: string | null;
+  ultimoCargo: string | null;
+  estadoCliente: boolean;
+}
+
+export interface MovimientoCuentaDto {
+  id: string | null;
+  idMov: number | undefined;
+  uuidMov: string | null;
+  clienteId: string | null;
+  idCliente: number | undefined;
+  clienteNombre: string;
+  tipo: string | undefined;
+  monto: number;
+  saldoAnterior: number;
+  saldoNuevo: number;
+  idVenta: string | null;
+  folioVenta: number | null;
+  idSesionCaja: string | null;
+  concepto: string;
+  metodoPago: string | null;
+  empleadoId: string | null;
+  empleadoNombre: string;
+  fechaHora: string;
+  fecha: string;
+  createdAt: string | undefined;
+}
+
+export function normalizarClienteDeudor(c: ClienteDeudorDtoInput | null): ClienteDeudorDto | null {
   if (!c) return null;
 
   return {
@@ -22,11 +99,11 @@ export function normalizarClienteDeudor(c: any) {
   };
 }
 
-export function normalizarClientesDeudores(lista: any[]) {
-  return (lista || []).map(normalizarClienteDeudor).filter(Boolean);
+export function normalizarClientesDeudores(lista: ClienteDeudorDtoInput[]): ClienteDeudorDto[] {
+  return (lista || []).map(normalizarClienteDeudor).filter((cliente): cliente is ClienteDeudorDto => cliente !== null);
 }
 
-export function normalizarMovimientoCuenta(m: any) {
+export function normalizarMovimientoCuenta(m: MovimientoCuentaDtoInput | null): MovimientoCuentaDto | null {
   if (!m) return null;
 
   return {
@@ -53,6 +130,8 @@ export function normalizarMovimientoCuenta(m: any) {
   };
 }
 
-export function normalizarMovimientosCuenta(lista: any[]) {
-  return (lista || []).map(normalizarMovimientoCuenta).filter(Boolean);
+export function normalizarMovimientosCuenta(lista: MovimientoCuentaDtoInput[]): MovimientoCuentaDto[] {
+  return (lista || [])
+    .map(normalizarMovimientoCuenta)
+    .filter((movimiento): movimiento is MovimientoCuentaDto => movimiento !== null);
 }

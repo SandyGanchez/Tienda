@@ -48,21 +48,11 @@ describe('SQLite Modular Repositories (Single Responsibility Principle)', () => 
     expect(sqliteFacade).toBeTruthy();
   });
 
-  describe('SqliteDatabaseService (SRP - Lifecycle, connection & hashing)', () => {
-    it('debe calcular hash SHA-256 consistente en entorno web/navegador', async () => {
-      const hash1 = await dbService.hashTexto('password123');
-      const hash2 = await dbService.hashTexto('password123');
-      const hash3 = await dbService.hashTexto('otraPassword');
-
-      expect(typeof hash1).toBe('string');
-      expect(hash1.length).toBe(64);
-      expect(hash1).toBe(hash2);
-      expect(hash1).not.toBe(hash3);
-    });
-
+  describe('SqliteDatabaseService (SRP - Lifecycle & encrypted connection)', () => {
     it('debe exponer metodos de inicializacion y conexion', () => {
       expect(typeof dbService.initDB).toBe('function');
       expect(typeof dbService.getDB).toBe('function');
+      expect((dbService as unknown as Record<string, unknown>)['hashTexto']).toBeUndefined();
     });
   });
 

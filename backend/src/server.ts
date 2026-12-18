@@ -1,10 +1,11 @@
 import { app } from './app';
 import { env } from './config/env';
 import { TABLE_NAME } from './db/dynamo.client';
+import { logInfo } from './utils/logger';
 
-console.log(`Backend inicializado con DynamoDB (Tabla: ${TABLE_NAME})`);
+logInfo('backend_iniciado', { tabla: TABLE_NAME });
 
 const port = env.PORT;
 app.listen(port, '0.0.0.0', () => {
-  console.log(`Servidor disponible en el puerto ${port}`);
+  logInfo('servidor_disponible', { puerto: port });
 });

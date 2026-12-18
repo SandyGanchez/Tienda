@@ -1,7 +1,12 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { CustomSelectComponent } from '../shared/custom-select/custom-select.component';
+import { CustomDatepickerComponent } from '../shared/custom-datepicker/custom-datepicker.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 
 import { Caja } from '../models/caja';
@@ -9,6 +14,8 @@ import { VentaResumen } from '../models/venta';
 import { AuthService } from '../services/auth.service';
 import { CajaService } from '../services/caja.service';
 import { VentaService } from '../services/venta.service';
+import { ToastService } from '../shared/ui/toast.service';
+import { ZonelessRefreshService } from '../services/zoneless-refresh.service';
 
 export interface ResumenGananciasDia {
   fechaKey: string;
@@ -32,15 +39,24 @@ export interface OpcionCorteSelect {
   selector: 'app-historial-ventas',
   templateUrl: './historial-ventas.page.html',
   styleUrls: ['./ventas.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterModule,
+    AdminShellComponent,
+    CustomSelectComponent,
+    CustomDatepickerComponent,
+  ],
 })
 export class HistorialVentasPage implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(VentaService);
   private readonly cajaApi = inject(CajaService);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly refresh = inject(ZonelessRefreshService);
 
   // Pestañas principales
   pestanaActiva: 'tickets' | 'cortes' = 'tickets';
@@ -86,12 +102,10 @@ export class HistorialVentasPage implements OnInit {
         this.filtroDia = params['fecha'];
         this.fechaFiltroPicker = params['fecha'];
       }
+
+      this.refresh.refresh();
     });
 
-    void this.cargar();
-  }
-
-  ionViewWillEnter(): void {
     void this.cargar();
   }
 

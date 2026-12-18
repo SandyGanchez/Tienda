@@ -1,6 +1,4 @@
 import { Container, appContainer, TOKENS } from '../../src/container';
-import { UploadsController } from '../../src/modules/uploads/uploads.controller';
-import { UploadsService } from '../../src/modules/uploads/uploads.service';
 import { ProductosController } from '../../src/modules/productos/productos.controller';
 import { ProductosService } from '../../src/modules/productos/productos.service';
 import { VentasController } from '../../src/modules/ventas/ventas.controller';
@@ -75,58 +73,6 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
     });
   });
 
-  describe('DIP: Uploads Module Inversion', () => {
-    it('UploadsController debe aceptar un IUploadsService simulado por constructor', async () => {
-      const mockUploadsService = {
-        solicitarPresign: jest.fn().mockResolvedValue({ uploadUrl: 'https://s3.amazonaws.com/test' }),
-      };
-
-      const controller = new UploadsController(mockUploadsService as any);
-
-      const req: any = {
-        headers: { authorization: 'Bearer dummy.token.test' },
-        body: { tipo: 'PRODUCTO', mimeType: 'image/jpeg' },
-      };
-      const res: any = {
-        status: jest.fn().mockReturnThis(),
-        json: jest.fn(),
-      };
-
-      // Mock verificarToken para la prueba
-      const security = require('../../src/utils/security');
-      const spyToken = jest.spyOn(security, 'verificarToken').mockReturnValue({ sub: 1, tipo: 'EMPLEADO' });
-
-      await controller.presign(req, res);
-
-      expect(mockUploadsService.solicitarPresign).toHaveBeenCalled();
-      expect(res.json).toHaveBeenCalledWith({ uploadUrl: 'https://s3.amazonaws.com/test' });
-
-      spyToken.mockRestore();
-    });
-
-    it('UploadsService debe delegar la validación y generación a IStorageService inyectado', async () => {
-      const mockStorage: any = {
-        esMimePermitidoComprobante: jest.fn().mockReturnValue(true),
-        generarPresignedUpload: jest.fn().mockResolvedValue({
-          uploadUrl: 'https://s3.amazonaws.com/upload',
-          key: 'comprobantes/recibo.pdf',
-          publicUrl: 'https://s3.amazonaws.com/upload/recibo.pdf',
-        }),
-      };
-
-      const service = new UploadsService(mockStorage, {} as any);
-
-      const resultado = await service.solicitarPresign(
-        { sub: 5, tipo: 'CLIENTE' },
-        { tipo: 'COMPROBANTE', mimeType: 'application/pdf', nombreOriginal: 'recibo.pdf' },
-      );
-
-      expect(mockStorage.esMimePermitidoComprobante).toHaveBeenCalledWith('application/pdf');
-      expect(mockStorage.generarPresignedUpload).toHaveBeenCalled();
-      expect(resultado.key).toBe('comprobantes/recibo.pdf');
-    });
-  });
-
   describe('DIP: Productos Module Inversion', () => {
     it('ProductosController debe interactuar exclusivamente con la abstracción IProductosService', async () => {
       const mockProductosService = {
@@ -165,20 +111,23 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
           }),
         };
         const mockStorage: any = {
+          esMimePermitidoImagen: jest.fn().mockReturnValue(true),
           generarPresignedUpload: jest.fn().mockResolvedValue({ uploadUrl: 'https://s3.amazonaws.com/test' }),
         };
 
         const service = new ProductosService(undefined, mockRepo as any, mockStorage);
 
         const producto = await service.obtenerProducto(10);
-        expect(mockRepo.getProductoById).toHaveBeenCalledWith(10);
+        expect(mockRepo.getProductoById).toHaveBeenCalledWith(10, 1);
         expect(producto?.nombre).toBe('Gorra');
 
-        const presign = await service.presignImagen(10, 'image/jpeg');
+        const presign = await service.presignImagen(10, 'image/jpeg', 2048);
         expect(mockStorage.generarPresignedUpload).toHaveBeenCalledWith(
           expect.objectContaining({
             folder: 'productos',
             mimeType: 'image/jpeg',
+            contentLength: 2048,
+            ownerSegments: [10],
             nombreArchivoOriginal: 'Gorra',
           }),
         );
@@ -219,7 +168,7 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
       const mockProdRepo = { getProductoById: jest.fn() };
       const mockVentaRepo = { listVentas: jest.fn() };
 
-      const service = new VentasService(customRegistry, mockCajaRepo, mockProdRepo, mockVentaRepo);
+      const service = new VentasService(customRegistry, mockCajaRepo as any, mockProdRepo as any, mockVentaRepo as any);
       expect(service).toBeDefined();
     });
   });
@@ -236,7 +185,7 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
 
       await controller.actual(req, res);
 
-      expect(mockCajaService.obtenerCajaActual).toHaveBeenCalledWith(2);
+      expect(mockCajaService.obtenerCajaActual).toHaveBeenCalledWith(2, 1);
       expect(res.json).toHaveBeenCalledWith({ caja: { idSesionCaja: 5, estado: 'ABIERTA' } });
     });
 
@@ -255,8 +204,8 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
           }),
         };
 
-        const service = new CajaService(mockCajaRepo, {} as any);
-        const caja = await service.obtenerCajaActual(3);
+        const service = new CajaService(mockCajaRepo as any, {} as any);
+        const caja = await service.obtenerCajaActual(3, 1);
 
         expect(mockCajaRepo.getSesionAbierta).toHaveBeenCalledWith(1, 3);
         expect(caja?.estado).toBe('ABIERTA');
@@ -300,7 +249,13 @@ describe('Dependency Inversion Principle (DIP) - Container & Constructor Injecti
           listPedidosAdmin: jest.fn().mockResolvedValue([{ idPedido: 99, totalPedido: 350 }]),
         };
 
-        const service = new PedidosService(undefined, undefined, mockPedidoRepo, undefined, mockConfigRepo);
+        const service = new PedidosService(
+          undefined,
+          undefined,
+          mockPedidoRepo as any,
+          undefined,
+          mockConfigRepo as any,
+        );
 
         const config = await service.obtenerConfiguracionTransferencia(1);
         expect(mockConfigRepo.getConfiguracion).toHaveBeenCalledWith(1);

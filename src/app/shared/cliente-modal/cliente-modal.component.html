@@ -229,7 +229,7 @@
       [disabled]="saving"
       (click)="onSave()"
     >
-      <ion-spinner *ngIf="saving" name="crescent" class="w-4 h-4"></ion-spinner>
+      <app-ui-spinner *ngIf="saving" name="crescent" class="w-4 h-4"></app-ui-spinner>
       {{ saving ? 'Guardando...' : 'Guardar y Seleccionar' }}
     </button>
   </div>

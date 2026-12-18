@@ -60,8 +60,8 @@ export abstract class BaseProductLookupProvider implements IProductLookupProvide
         presentacion: parcial.presentacion,
         imagenUrl: parcial.imagenUrl,
       };
-    } catch (err: any) {
-      if (err && typeof err === 'object' && 'status' in err) {
+    } catch (err: unknown) {
+      if (typeof err === 'object' && err !== null && 'status' in err) {
         throw err;
       }
       throw errorFuncional('El proveedor de información no está disponible', 502);
@@ -93,7 +93,7 @@ export class OpenFoodFactsLookupProvider extends BaseProductLookupProvider {
       throw errorFuncional('El proveedor de información no está disponible', 502);
     }
 
-    const data: any = await res.json();
+    const data = (await res.json()) as { product?: Record<string, unknown> };
     const producto = data?.product;
     if (!producto) {
       return null;

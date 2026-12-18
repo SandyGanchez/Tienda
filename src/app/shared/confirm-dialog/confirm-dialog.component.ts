@@ -1,10 +1,12 @@
+import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { DialogService, DialogState } from '../../services/dialog.service';
 
 @Component({
   selector: 'app-confirm-dialog',
   templateUrl: './confirm-dialog.component.html',
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule],
 })
 export class ConfirmDialogComponent {
   readonly dialog = inject(DialogService);

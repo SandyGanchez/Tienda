@@ -1,18 +1,18 @@
 import { inject, Injectable } from '@angular/core';
 import { ClienteAuthSession } from '../models/cliente-auth';
-import { BaseSessionStore } from './session/base-session-store';
-import { SessionStorageDriver } from './storage/session-storage.driver';
+import { LocalStorageDriver } from './storage/local-storage.driver';
+import { SecureStorageService } from './storage/secure-storage.service';
+import { PersistentSessionStore } from './session/persistent-session-store';
+import { normalizarSesionCliente } from './session/session-codec';
 
 /**
- * =========================================================================
- * Liskov Substitution Principle (LSP) - Cliente Session Store
- * =========================================================================
- * Subtipo de BaseSessionStore para clientes de la tienda online.
- * Puede ser sustituido por cualquier BaseSessionStore sin alterar el sistema.
+ * Store de sesión de clientes de la tienda online.
  */
 @Injectable({ providedIn: 'root' })
-export class ClienteSessionStore extends BaseSessionStore<ClienteAuthSession> {
+export class ClienteSessionStore extends PersistentSessionStore<ClienteAuthSession> {
   constructor() {
-    super('tienda.cliente.auth.session', inject(SessionStorageDriver));
+    const local = inject(LocalStorageDriver);
+    const secure = inject(SecureStorageService);
+    super('tienda.cliente.auth.session', normalizarSesionCliente, { local, secure });
   }
 }

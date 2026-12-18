@@ -77,10 +77,6 @@ testem.log
 fcm-*.json
 
 
-# Comprobantes privados de clientes
-/backend/uploads/comprobantes/*
-!/backend/uploads/comprobantes/.gitkeep
-
 # System files
 .DS_Store
 Thumbs.db
@@ -93,6 +89,11 @@ Thumbs.db
 # Credenciales de firma
 *.jks
 *.keystore
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
 
 # Terraform
 .terraform/
@@ -109,7 +110,6 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
-.terraform.lock.hcl
 terraform/*.zip
 
 # Stitch designs
@@ -121,4 +121,8 @@ stitch-designs/
 
 # Backups
 backups/
-/backups/
+/backups/
+
+# Reportes locales generados (no forman parte del producto)
+/reporte-areas-de-mejora.pdf
+/scripts/generar-reporte-mejoras.js

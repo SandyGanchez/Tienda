@@ -1,3 +1,8 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { ConfiguracionTiendaComponent } from './configuracion-tienda.component';
 import { Component, OnInit, inject } from '@angular/core';
 import { Sucursal } from '../models/sucursal';
 import { SucursalService } from '../services/sucursal.service';
@@ -6,7 +11,8 @@ import { SucursalService } from '../services/sucursal.service';
   selector: 'app-configuracion',
   templateUrl: './configuracion.page.html',
   styleUrls: ['./configuracion.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, ConfiguracionTiendaComponent],
 })
 export class ConfiguracionPage implements OnInit {
   sucursales: Sucursal[] = [];

@@ -1,14 +1,174 @@
 import { formatearFechaVenta, formatearHoraVenta, encodeId } from '../utils/formatters';
-import { empleadoSeguro } from '../utils/security';
+import { aCentavos, deCentavos, multiplicarCentavos, porcentajeMargen } from '../utils/money';
 
-export const normalizarDetalleVenta = (d: any) => {
-  const prodId = encodeId(d.idPro || d.productoId || d.id);
+interface ProductoDtoInput {
+  nombrePro?: string;
+  imagenPro?: string;
+  codigoQR?: string;
+  skuPro?: string;
+}
+
+export interface DetalleVentaDtoInput {
+  idPro?: number;
+  productoId?: number;
+  id?: number | string;
+  cantidadDetVenta?: number;
+  cantidad?: number;
+  precioUnitarioDetVenta?: number;
+  precioUnitario?: number;
+  subtotalDetVenta?: number;
+  subtotal?: number;
+  costoUnitario?: number;
+  costoPro?: number;
+  costo?: number;
+  producto?: ProductoDtoInput;
+  nombrePro?: string;
+  nombre?: string;
+  imagenPro?: string;
+  imagen?: string;
+  codigoQR?: string;
+  skuPro?: string;
+}
+
+export interface EmpleadoResumenDto {
+  nombre?: string;
+  nombreEmp?: string;
+  apellidoPatEmp?: string | null;
+  apellidoMatEmp?: string | null;
+}
+
+export interface VentaDtoInput {
+  idVenta?: number;
+  uuidVenta?: string;
+  idSuc?: number;
+  idEmp?: number;
+  idSesionCaja?: number;
+  totalVenta?: number;
+  total?: number;
+  costoTotal?: number;
+  ganancia?: number;
+  margenPorcentaje?: number;
+  nota?: string | null;
+  montoNota?: number | null;
+  pagoCon?: number;
+  cambio?: number;
+  montoRecibido?: number | null;
+  metodoPago?: string;
+  fechaVenta?: string;
+  estadoVenta?: string;
+  origen?: string;
+  ventaForzada?: boolean;
+  idPedido?: number;
+  fechaCancelacion?: string | Date | null;
+  motivoCancelacion?: string | null;
+  items?: DetalleVentaDtoInput[];
+  detalles?: DetalleVentaDtoInput[];
+  empleado?: EmpleadoResumenDto;
+  empleadoNombre?: string | null;
+  empleadoCancela?: EmpleadoResumenDto;
+  pedidos?: unknown[];
+  sucursal?: { nombreSuc?: string };
+  nombreSuc?: string | null;
+}
+
+export interface DetalleVentaDto {
+  id: string | null;
+  productoId: string | null;
+  nombre: string;
+  imagen: string | null;
+  codigoQR: string | null;
+  sku: string | null;
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
+  costoUnitario: number;
+  ganancia: number;
+  margenPorcentaje: number;
+}
+
+export interface VentaRegistradaDto {
+  id: string | null;
+  uuid: string | undefined;
+  sesionCajaId: string | null;
+  fecha: string | null;
+  hora: string | null;
+  fechaIso: string | null;
+  total: number;
+  costoTotal: number;
+  ganancia: number;
+  margenPorcentaje: number;
+  nota: string | null;
+  montoNota: number | null;
+  metodoPago: string | undefined;
+  montoRecibido: number | null;
+  cambio: number;
+  estado: string;
+  cajero: { id: string | null; nombre: string | null };
+  items: DetalleVentaDto[];
+}
+
+export interface VentaListDto {
+  id: string | null;
+  uuid: string;
+  sesionCajaId: string | null;
+  fecha: string | null;
+  hora: string | null;
+  fechaIso: string | null;
+  total: number;
+  costoTotal: number;
+  ganancia: number;
+  margenPorcentaje: number;
+  nota: string | null;
+  montoNota: number | null;
+  metodoPago: string;
+  estado: string;
+  origen: 'ONLINE' | 'POS';
+  cajero: string | null;
+}
+
+export interface VentaDetalleDto {
+  id: string | null;
+  uuid: string;
+  sesionCajaId: string | null;
+  fecha: string | null;
+  hora: string | null;
+  fechaIso: string | null;
+  total: number;
+  costoTotal: number;
+  ganancia: number;
+  margenPorcentaje: number;
+  nota: string | null;
+  montoNota: number | null;
+  metodoPago: string;
+  montoRecibido: number | null;
+  cambio: number;
+  estado: string;
+  fechaCancelacion: string | null;
+  motivoCancelacion: string | null;
+  cajeroCancela: string | null;
+  sucursal: string;
+  origen: 'ONLINE' | 'POS';
+  cajero: { id: string | null; nombre: string | null };
+  items: DetalleVentaDto[];
+}
+
+function nombreEmpleado(empleado: EmpleadoResumenDto | undefined): string | null {
+  if (!empleado) return null;
+  const nombre =
+    empleado.nombre || [empleado.nombreEmp, empleado.apellidoPatEmp, empleado.apellidoMatEmp].filter(Boolean).join(' ');
+  return nombre || null;
+}
+
+export const normalizarDetalleVenta = (d: DetalleVentaDtoInput): DetalleVentaDto => {
+  const prodId = encodeId(Number(d.idPro || d.productoId || d.id) || 0);
   const cantidad = Number(d.cantidadDetVenta ?? d.cantidad ?? 0);
   const precioUnitario = Number(d.precioUnitarioDetVenta ?? d.precioUnitario ?? 0);
   const subtotal = Number(d.subtotalDetVenta ?? d.subtotal ?? cantidad * precioUnitario);
   const costoUnitario = Number(d.costoUnitario ?? d.costoPro ?? d.costo ?? 0);
-  const ganancia = Number((subtotal - costoUnitario * cantidad).toFixed(2));
-  const margenPorcentaje = subtotal > 0 ? Number(((ganancia / subtotal) * 100).toFixed(1)) : 0;
+
+  const subtotalCentavos = aCentavos(subtotal) ?? 0;
+  const costoTotalCentavos = multiplicarCentavos(aCentavos(costoUnitario) ?? 0, cantidad);
+  const gananciaCentavos = subtotalCentavos - costoTotalCentavos;
 
   return {
     id: prodId,
@@ -21,20 +181,23 @@ export const normalizarDetalleVenta = (d: any) => {
     precioUnitario,
     subtotal,
     costoUnitario,
-    ganancia,
-    margenPorcentaje,
+    ganancia: deCentavos(gananciaCentavos),
+    margenPorcentaje: porcentajeMargen(gananciaCentavos, subtotalCentavos),
   };
 };
 
-export const toVentaRegistradaDto = (v: any, empleado?: any) => {
+export const toVentaRegistradaDto = (
+  v: VentaDtoInput | null | undefined,
+  empleado?: EmpleadoResumenDto,
+): VentaRegistradaDto | null => {
   if (!v) return null;
-  const ventaId = encodeId(v.idVenta);
+  const ventaId = encodeId(v.idVenta ?? 0);
   return {
     id: ventaId,
     uuid: v.uuidVenta,
-    sesionCajaId: encodeId(v.idSesionCaja),
+    sesionCajaId: encodeId(v.idSesionCaja ?? 0),
     fecha: formatearFechaVenta(v.fechaVenta),
-    hora: formatearHoraVenta(v.horaVenta || v.fechaVenta),
+    hora: formatearHoraVenta(v.fechaVenta),
     fechaIso: v.fechaVenta || null,
     total: Number(v.total ?? v.totalVenta ?? 0),
     costoTotal: Number(v.costoTotal ?? 0),
@@ -52,31 +215,26 @@ export const toVentaRegistradaDto = (v: any, empleado?: any) => {
     cambio: Number(v.cambio || 0),
     estado: v.estadoVenta || 'COMPLETADA',
     cajero: {
-      id: encodeId(Number(v.idEmp)),
-      nombre: empleado
-        ? empleadoSeguro(empleado).nombre
-        : v.empleado
-          ? [v.empleado.nombreEmp, v.empleado.apellidoPatEmp, v.empleado.apellidoMatEmp].filter(Boolean).join(' ')
-          : null,
+      id: encodeId(Number(v.idEmp) || 0),
+      nombre: empleado ? nombreEmpleado(empleado) : nombreEmpleado(v.empleado),
     },
-    items: (v.detalles || v.items)?.map(normalizarDetalleVenta) || [],
+    items: (v.detalles || v.items || []).map((d) => normalizarDetalleVenta(d)),
   };
 };
 
-export const toVentaListDto = (v: any) => {
+export const toVentaListDto = (v: VentaDtoInput): VentaListDto | null => {
   if (!v) return null;
-  const origen = (v.pedidos && v.pedidos.length > 0) || v.origen === 'ONLINE' || v.idPedido ? 'ONLINE' : 'POS';
-  const cajeroStr = v.empleado
-    ? [v.empleado.nombreEmp, v.empleado.apellidoPatEmp, v.empleado.apellidoMatEmp].filter(Boolean).join(' ')
-    : v.empleadoNombre || (origen === 'ONLINE' ? 'Pedido Online' : null);
+  const origen: 'ONLINE' | 'POS' =
+    (v.pedidos && v.pedidos.length > 0) || v.origen === 'ONLINE' || v.idPedido ? 'ONLINE' : 'POS';
+  const cajeroStr = nombreEmpleado(v.empleado) || v.empleadoNombre || (origen === 'ONLINE' ? 'Pedido Online' : null);
 
-  const ventaId = encodeId(v.idVenta);
+  const ventaId = encodeId(v.idVenta ?? 0);
   return {
     id: ventaId,
     uuid: v.uuidVenta || `venta-${v.idVenta}`,
     sesionCajaId: v.idSesionCaja ? encodeId(v.idSesionCaja) : null,
     fecha: formatearFechaVenta(v.fechaVenta),
-    hora: formatearHoraVenta(v.horaVenta || v.fechaVenta),
+    hora: formatearHoraVenta(v.fechaVenta),
     fechaIso: v.fechaVenta || null,
     total: Number(v.total ?? v.totalVenta ?? 0),
     costoTotal: Number(v.costoTotal ?? 0),
@@ -91,26 +249,23 @@ export const toVentaListDto = (v: any) => {
   };
 };
 
-export const toVentaDetalleDto = (v: any) => {
+export const toVentaDetalleDto = (v: VentaDtoInput | null): VentaDetalleDto | null => {
   if (!v) return null;
 
-  const origen = (v.pedidos && v.pedidos.length > 0) || v.origen === 'ONLINE' || v.idPedido ? 'ONLINE' : 'POS';
-  const cajeroStr = v.empleado
-    ? [v.empleado.nombreEmp, v.empleado.apellidoPatEmp, v.empleado.apellidoMatEmp].filter(Boolean).join(' ')
-    : v.empleadoNombre || (origen === 'ONLINE' ? 'Pedido Online' : null);
-  const canceladorStr = v.empleadoCancela
-    ? [v.empleadoCancela.nombreEmp, v.empleadoCancela.apellidoPatEmp, v.empleadoCancela.apellidoMatEmp]
-        .filter(Boolean)
-        .join(' ')
-    : null;
+  const origen: 'ONLINE' | 'POS' =
+    (v.pedidos && v.pedidos.length > 0) || v.origen === 'ONLINE' || v.idPedido ? 'ONLINE' : 'POS';
+  const cajeroStr = nombreEmpleado(v.empleado) || v.empleadoNombre || (origen === 'ONLINE' ? 'Pedido Online' : null);
+  const canceladorStr = nombreEmpleado(v.empleadoCancela);
 
-  const ventaId = encodeId(v.idVenta);
+  const ventaId = encodeId(v.idVenta ?? 0);
+  const fechaCancelacion =
+    v.fechaCancelacion instanceof Date ? v.fechaCancelacion.toISOString() : v.fechaCancelacion || null;
   return {
     id: ventaId,
     uuid: v.uuidVenta || `venta-${v.idVenta}`,
     sesionCajaId: v.idSesionCaja ? encodeId(v.idSesionCaja) : null,
     fecha: formatearFechaVenta(v.fechaVenta),
-    hora: formatearHoraVenta(v.horaVenta || v.fechaVenta),
+    hora: formatearHoraVenta(v.fechaVenta),
     fechaIso: v.fechaVenta || null,
     total: Number(v.total ?? v.totalVenta ?? 0),
     costoTotal: Number(v.costoTotal ?? 0),
@@ -127,12 +282,12 @@ export const toVentaDetalleDto = (v: any) => {
           : null,
     cambio: Number(v.cambio || 0),
     estado: v.estadoVenta || 'COMPLETADA',
-    fechaCancelacion: v.fechaCancelacion?.toISOString ? v.fechaCancelacion.toISOString() : v.fechaCancelacion || null,
+    fechaCancelacion,
     motivoCancelacion: v.motivoCancelacion || null,
     cajeroCancela: canceladorStr,
     sucursal: v.sucursal?.nombreSuc || v.nombreSuc || 'Doña paty',
     origen,
-    cajero: { id: encodeId(Number(v.idEmp)), nombre: cajeroStr },
-    items: (v.detalles || v.items)?.map(normalizarDetalleVenta) || [],
+    cajero: { id: encodeId(Number(v.idEmp) || 0), nombre: cajeroStr },
+    items: (v.detalles || v.items || []).map((d) => normalizarDetalleVenta(d)),
   };
 };

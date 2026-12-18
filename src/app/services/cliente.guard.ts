@@ -11,8 +11,6 @@ export class ClienteGuard implements CanActivate {
 
   canActivate(_route: ActivatedRouteSnapshot, state: RouterStateSnapshot): boolean | UrlTree {
     const estaAutenticado = this.clienteAuth.estaAutenticado() || this.auth.estaAutenticado();
-    return estaAutenticado
-      ? true
-      : this.router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
+    return estaAutenticado ? true : this.router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
   }
 }

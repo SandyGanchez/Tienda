@@ -1,16 +1,23 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { CustomSelectComponent } from '../shared/custom-select/custom-select.component';
+import { UiSkeletonComponent } from '../shared/ui/skeleton.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { EstadoPedidoCliente, PedidoAdminResumen } from '../models/pedido-cliente';
 import { PedidosAdminService } from '../services/pedidos-admin.service';
 import { ImagenesService } from '../services/imagenes.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Component({
   selector: 'app-pedidos-online',
   templateUrl: './pedidos-online.page.html',
   styleUrls: ['./pedidos-online.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, CustomSelectComponent, UiSkeletonComponent],
 })
 export class PedidosOnlinePage implements OnInit {
   pedidos: PedidoAdminResumen[] = [];
@@ -31,7 +38,7 @@ export class PedidosOnlinePage implements OnInit {
   ];
 
   private readonly api = inject(PedidosAdminService);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
   readonly imagenes = inject(ImagenesService);
 
   ngOnInit(): void {
@@ -133,15 +140,14 @@ export class PedidosOnlinePage implements OnInit {
         return 'schedule';
     }
   }
-  async cargar(event?: CustomEvent): Promise<void> {
-    if (!event) this.cargando = true;
+  async cargar(): Promise<void> {
+    this.cargando = true;
     try {
       this.pedidos = await firstValueFrom(this.api.listar());
     } catch (e: unknown) {
       await this.feedback(this.error(e, 'No fue posible consultar los pedidos.'), 'danger');
     } finally {
       this.cargando = false;
-      (event?.target as HTMLIonRefresherElement | undefined)?.complete();
     }
   }
   private error(e: unknown, f: string): string {

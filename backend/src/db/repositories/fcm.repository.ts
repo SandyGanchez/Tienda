@@ -1,6 +1,8 @@
-import { DeleteCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../dynamo.client';
 import { Keys } from '../dynamo.keys';
+import { queryAllDynamo } from '../base.repository';
+import { logWarn } from '../../utils/logger';
 
 export interface FcmTokenEntity {
   PK: string;
@@ -17,7 +19,21 @@ export interface FcmTokenEntity {
   updatedAt: string;
 }
 
-export class FcmRepository {
+export interface IFcmRepository {
+  guardarToken(data: {
+    usuarioId: number;
+    tipoUsuario: 'CLIENTE' | 'EMPLEADO';
+    token: string;
+    plataforma: 'ANDROID' | 'WEB';
+    dispositivo?: string;
+  }): Promise<void>;
+  eliminarToken(usuarioId: number, tipoUsuario: 'CLIENTE' | 'EMPLEADO', token: string): Promise<void>;
+  eliminarTokenInvalido(token: string): Promise<void>;
+  obtenerTokensUsuario(usuarioId: number, tipoUsuario: 'CLIENTE' | 'EMPLEADO'): Promise<FcmTokenEntity[]>;
+  obtenerTokensEmpleados(): Promise<FcmTokenEntity[]>;
+}
+
+export class FcmRepository implements IFcmRepository {
   async guardarToken(data: {
     usuarioId: number;
     tipoUsuario: 'CLIENTE' | 'EMPLEADO';
@@ -67,65 +83,54 @@ export class FcmRepository {
 
   async eliminarTokenInvalido(token: string): Promise<void> {
     try {
-      const queryResult = await docClient.send(
-        new QueryCommand({
-          TableName: TABLE_NAME,
-          IndexName: 'GSI1',
-          KeyConditionExpression: 'GSI1PK = :gsi1pk AND GSI1SK = :token',
-          ExpressionAttributeValues: {
-            ':gsi1pk': 'FCM#DEVICE',
-            ':token': token,
-          },
-        }),
-      );
+      const items = await queryAllDynamo<FcmTokenEntity>({
+        tableName: TABLE_NAME,
+        indexName: 'GSI1',
+        keyConditionExpression: 'GSI1PK = :gsi1pk AND GSI1SK = :token',
+        expressionAttributeValues: {
+          ':gsi1pk': 'FCM#DEVICE',
+          ':token': token,
+        },
+      });
 
-      if (queryResult.Items && queryResult.Items.length > 0) {
-        for (const item of queryResult.Items) {
-          await docClient.send(
-            new DeleteCommand({
-              TableName: TABLE_NAME,
-              Key: { PK: item.PK, SK: item.SK },
-            }),
-          );
-        }
+      for (const item of items) {
+        await docClient.send(
+          new DeleteCommand({
+            TableName: TABLE_NAME,
+            Key: { PK: item.PK, SK: item.SK },
+          }),
+        );
       }
-    } catch (e) {
-      console.warn(`[FCM] No se pudo eliminar token inválido ${token}:`, e);
+    } catch (e: unknown) {
+      logWarn('fcm_eliminar_token_invalido_error', { error: e });
     }
   }
 
   async obtenerTokensUsuario(usuarioId: number, tipoUsuario: 'CLIENTE' | 'EMPLEADO'): Promise<FcmTokenEntity[]> {
     const pk = tipoUsuario === 'CLIENTE' ? `CLI#${usuarioId}` : `EMP#${usuarioId}`;
-    const result = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
-        ExpressionAttributeValues: {
-          ':pk': pk,
-          ':skPrefix': 'FCM#',
-        },
-      }),
-    );
-
-    return (result.Items as FcmTokenEntity[]) || [];
+    return queryAllDynamo<FcmTokenEntity>({
+      tableName: TABLE_NAME,
+      keyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+      expressionAttributeValues: {
+        ':pk': pk,
+        ':skPrefix': 'FCM#',
+      },
+    });
   }
 
   async obtenerTokensEmpleados(): Promise<FcmTokenEntity[]> {
-    // Escanea o consulta empleados con tokens activos
-    const result = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: 'GSI1',
-        KeyConditionExpression: 'GSI1PK = :gsi1pk',
-        FilterExpression: 'tipoUsuario = :tipo AND activo = :activo',
-        ExpressionAttributeValues: {
-          ':gsi1pk': 'FCM#DEVICE',
-          ':tipo': 'EMPLEADO',
-          ':activo': true,
-        },
-      }),
-    );
-
-    return (result.Items as FcmTokenEntity[]) || [];
+    return queryAllDynamo<FcmTokenEntity>({
+      tableName: TABLE_NAME,
+      indexName: 'GSI1',
+      keyConditionExpression: 'GSI1PK = :gsi1pk',
+      filterExpression: 'tipoUsuario = :tipo AND activo = :activo',
+      expressionAttributeValues: {
+        ':gsi1pk': 'FCM#DEVICE',
+        ':tipo': 'EMPLEADO',
+        ':activo': true,
+      },
+    });
   }
 }
+
+export const fcmRepository = new FcmRepository();

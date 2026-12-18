@@ -1,4 +1,11 @@
-export type Rol = 'ADMINISTRADOR' | 'CAJERO';
+export const ROLES_EMPLEADO = ['ADMINISTRADOR', 'CAJERO'] as const;
+export type Rol = (typeof ROLES_EMPLEADO)[number];
+
+export const OFFLINE_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+export function esRolValido(valor: unknown): valor is Rol {
+  return typeof valor === 'string' && (ROLES_EMPLEADO as readonly string[]).includes(valor);
+}
 
 export interface EmpleadoSesion {
   id: string;
@@ -21,7 +28,16 @@ export interface EmpleadoSesion {
   estado?: boolean;
 }
 
-export interface AuthSession {
+export interface AuthSessionOnline {
+  modo: 'online';
   token: string;
   empleado: EmpleadoSesion;
 }
+
+export interface AuthSessionOffline {
+  modo: 'offline';
+  empleado: EmpleadoSesion;
+  expiraEn: string;
+}
+
+export type AuthSession = AuthSessionOnline | AuthSessionOffline;

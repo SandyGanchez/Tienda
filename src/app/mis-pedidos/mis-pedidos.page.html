@@ -1,60 +1,90 @@
 <app-cliente-shell>
   <div class="bg-surface min-h-screen pb-32">
     <main class="w-full max-w-4xl mx-auto pt-6 md:pt-10 px-4 md:px-6">
-      
       <header class="mb-8">
-        <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest block mb-1">Tu actividad</span>
+        <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest block mb-1"
+          >Tu actividad</span
+        >
         <h1 class="font-heading font-bold text-3xl md:text-4xl text-on-surface mb-2">Mis pedidos</h1>
-        <p class="font-sans text-sm text-on-surface-variant">Consulta tus reservas, pagos y el estado de cada pedido.</p>
+        <p class="font-sans text-sm text-on-surface-variant">
+          Consulta tus reservas, pagos y el estado de cada pedido.
+        </p>
       </header>
-      
+
       <section class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6" *ngIf="cargando">
-        <article *ngFor="let i of [1,2,3,4]" class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 flex flex-col h-[180px]">
+        <article
+          *ngFor="let i of [1,2,3,4]"
+          class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 flex flex-col h-[180px]"
+        >
           <div class="flex justify-between items-start mb-4">
             <div class="flex flex-col gap-2 w-1/2">
-              <ion-skeleton-text animated style="width: 80%; height: 20px; border-radius: 4px;"></ion-skeleton-text>
-              <ion-skeleton-text animated style="width: 50%; height: 12px; border-radius: 4px;"></ion-skeleton-text>
+              <app-ui-skeleton animated style="width: 80%; height: 20px; border-radius: 4px"></app-ui-skeleton>
+              <app-ui-skeleton animated style="width: 50%; height: 12px; border-radius: 4px"></app-ui-skeleton>
             </div>
-            <ion-skeleton-text animated style="width: 30%; height: 24px; border-radius: 12px;"></ion-skeleton-text>
+            <app-ui-skeleton animated style="width: 30%; height: 24px; border-radius: 12px"></app-ui-skeleton>
           </div>
           <div class="mt-auto pt-4 border-t border-surface-variant/30">
             <div class="flex justify-between items-center">
-              <ion-skeleton-text animated style="width: 20%; height: 16px; border-radius: 4px;"></ion-skeleton-text>
-              <ion-skeleton-text animated style="width: 30%; height: 24px; border-radius: 4px;"></ion-skeleton-text>
+              <app-ui-skeleton animated style="width: 20%; height: 16px; border-radius: 4px"></app-ui-skeleton>
+              <app-ui-skeleton animated style="width: 30%; height: 24px; border-radius: 4px"></app-ui-skeleton>
             </div>
           </div>
         </article>
       </section>
 
-      <section class="flex flex-col items-center justify-center py-16 bg-surface-container-lowest rounded-[24px] shadow-sm border border-surface-variant/30 text-center" *ngIf="!cargando && pedidos.length === 0">
+      <section
+        class="flex flex-col items-center justify-center py-16 bg-surface-container-lowest rounded-[24px] shadow-sm border border-surface-variant/30 text-center"
+        *ngIf="!cargando && pedidos.length === 0"
+      >
         <span class="material-symbols-outlined text-5xl text-primary/40 mb-4">receipt_long</span>
         <h2 class="font-heading font-bold text-xl text-on-surface mb-2">Aún no tienes pedidos</h2>
-        <p class="font-sans text-sm text-on-surface-variant max-w-sm mx-auto mb-6">Cuando reserves productos, aquí podrás consultar su estado y detalle.</p>
-        <button routerLink="/catalogo" class="font-sans font-bold text-sm bg-primary-container text-on-primary hover:bg-primary px-6 py-2.5 rounded-full transition-all active:scale-95 shadow-sm">Explorar productos</button>
+        <p class="font-sans text-sm text-on-surface-variant max-w-sm mx-auto mb-6">
+          Cuando reserves productos, aquí podrás consultar su estado y detalle.
+        </p>
+        <button
+          routerLink="/catalogo"
+          class="font-sans font-bold text-sm bg-primary-container text-on-primary hover:bg-primary px-6 py-2.5 rounded-full transition-all active:scale-95 shadow-sm"
+        >
+          Explorar productos
+        </button>
       </section>
 
       <section class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6" *ngIf="!cargando && pedidos.length">
-        <article *ngFor="let pedido of pedidos" class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 flex flex-col group hover:shadow-md transition-shadow">
-          
+        <article
+          *ngFor="let pedido of pedidos"
+          class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 flex flex-col group hover:shadow-md transition-shadow"
+        >
           <div class="flex justify-between items-start mb-4">
             <div>
-              <h2 class="font-sans font-bold text-base md:text-lg text-on-surface leading-tight">Pedido #{{ pedido.folio }}</h2>
+              <h2 class="font-sans font-bold text-base md:text-lg text-on-surface leading-tight">
+                Pedido #{{ pedido.folio }}
+              </h2>
               <p class="font-sans text-xs text-on-surface-variant mt-1">{{ pedido.fechaPedido | date:'mediumDate' }}</p>
             </div>
-            
-            <span class="font-sans font-bold text-[10px] md:text-xs px-3 py-1.5 rounded-full uppercase tracking-wider flex items-center gap-1"
-                  [ngClass]="{
+
+            <span
+              class="font-sans font-bold text-[10px] md:text-xs px-3 py-1.5 rounded-full uppercase tracking-wider flex items-center gap-1"
+              [ngClass]="{
                     'bg-error-container text-on-error-container': pedido.estado === 'PENDIENTE_PAGO',
                     'bg-primary-container/30 text-primary': pedido.estado === 'EN_REVISION',
                     'bg-tertiary-fixed text-tertiary': pedido.estado === 'PAGADO' || pedido.estado === 'LISTO' || pedido.estado === 'ENTREGADO',
                     'bg-surface-variant text-on-surface-variant': pedido.estado === 'CANCELADO' || pedido.estado === 'EXPIRADO' || pedido.estado === 'RECHAZADO'
-                  }">
-              <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'PENDIENTE_PAGO'">schedule</span>
-              <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'EN_REVISION'">hourglass_empty</span>
+                  }"
+            >
+              <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'PENDIENTE_PAGO'"
+                >schedule</span
+              >
+              <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'EN_REVISION'"
+                >hourglass_empty</span
+              >
               <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'PAGADO'">check_circle</span>
               <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'LISTO'">storefront</span>
               <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'ENTREGADO'">check</span>
-              <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'CANCELADO' || pedido.estado === 'RECHAZADO'">cancel</span>
+              <span
+                class="material-symbols-outlined text-[14px]"
+                *ngIf="pedido.estado === 'CANCELADO' || pedido.estado === 'RECHAZADO'"
+                >cancel</span
+              >
               <span class="material-symbols-outlined text-[14px]" *ngIf="pedido.estado === 'EXPIRADO'">timer_off</span>
               {{ etiqueta(pedido.estado) }}
             </span>
@@ -63,9 +93,11 @@
           <div class="mt-auto pt-4 border-t border-surface-variant/30">
             <div class="flex justify-between items-center mb-5">
               <span class="font-sans text-sm text-on-surface-variant">Total</span>
-              <span class="font-heading font-bold text-xl text-primary">{{ pedido.total | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+              <span class="font-heading font-bold text-xl text-primary"
+                >{{ pedido.total | currency:'MXN':'symbol-narrow':'1.2-2' }}</span
+              >
             </div>
-            
+
             <button
               [routerLink]="[pedido.id]"
               class="w-full font-sans font-semibold text-sm py-3 rounded-xl transition-all active:scale-95 flex items-center justify-center gap-2"
@@ -75,17 +107,24 @@
                 'bg-surface-container hover:bg-primary-container hover:text-on-primary-container text-primary border border-primary/10': pedido.estado !== 'PENDIENTE_PAGO' && pedido.estado !== 'RECHAZADO'
               }"
             >
-              <span class="material-symbols-outlined text-[18px]" *ngIf="pedido.estado === 'PENDIENTE_PAGO'">cloud_upload</span>
+              <span class="material-symbols-outlined text-[18px]" *ngIf="pedido.estado === 'PENDIENTE_PAGO'"
+                >cloud_upload</span
+              >
               <span class="material-symbols-outlined text-[18px]" *ngIf="pedido.estado === 'RECHAZADO'">refresh</span>
               <span *ngIf="pedido.estado === 'PENDIENTE_PAGO'">Pagar / Adjuntar comprobante</span>
               <span *ngIf="pedido.estado === 'RECHAZADO'">Subir nuevo comprobante</span>
-              <span *ngIf="pedido.estado !== 'PENDIENTE_PAGO' && pedido.estado !== 'RECHAZADO'">Ver Detalle del Pedido</span>
-              <span class="material-symbols-outlined text-[18px]" *ngIf="pedido.estado !== 'PENDIENTE_PAGO' && pedido.estado !== 'RECHAZADO'">arrow_forward</span>
+              <span *ngIf="pedido.estado !== 'PENDIENTE_PAGO' && pedido.estado !== 'RECHAZADO'"
+                >Ver Detalle del Pedido</span
+              >
+              <span
+                class="material-symbols-outlined text-[18px]"
+                *ngIf="pedido.estado !== 'PENDIENTE_PAGO' && pedido.estado !== 'RECHAZADO'"
+                >arrow_forward</span
+              >
             </button>
           </div>
         </article>
       </section>
-      
     </main>
   </div>
 </app-cliente-shell>

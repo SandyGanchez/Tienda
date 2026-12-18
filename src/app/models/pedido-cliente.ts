@@ -112,4 +112,3 @@ export interface PedidoAdminDetalle extends PedidoAdminResumen {
   configuracionTransferencia: ConfiguracionTransferencia | null;
   items: DetallePedidoCliente[];
 }
-

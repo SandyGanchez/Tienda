@@ -1,3 +1,19 @@
 # terraform.tfvars.example
-google_client_id     = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"
-google_client_secret = "YOUR_GOOGLE_CLIENT_SECRET"
+# Copia este archivo a terraform.tfvars (ignorado por git) y reemplaza los secretos
+# con valores aleatorios propios. Nunca versiones terraform.tfvars.
+jwt_secret           = "CAMBIAR"
+hashids_salt         = "CAMBIAR"
+google_client_id     = "CAMBIAR.apps.googleusercontent.com"
+google_client_secret = "CAMBIAR"
+# Perfil de operación Terraform:
+#   free  (default) -> sin SNS, alarmas ni AWS Budget (coste fijo $0)
+#   basic           -> activa SNS + alarmas CloudWatch + AWS Budget
+# free siempre por defecto; usar basic solo con permisos SNS/Budgets y correo real.
+ops_profile = "free"
+# Email del dueño para alertas SNS/Budget (solo perfil basic; confirmar suscripción)
+alert_email = "tu-correo@ejemplo.com"
+# Opcional: límite mensual USD del presupuesto gratuito y retención de logs
+# monthly_budget_limit_usd = 5
+# lambda_log_retention_days = 14
+# Hostname del WebView Capacitor incluido en allowlist CORS/S3 (coincidir con capacitor.config.ts)
+# native_app_hostname = "app.donapaty.local"

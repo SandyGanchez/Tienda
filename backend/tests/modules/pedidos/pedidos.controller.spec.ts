@@ -88,48 +88,6 @@ describe('PedidosController Comprehensive Suite', () => {
       expect(mockRes.json).toHaveBeenCalledWith({ idPedido: 1, estado: 'CANCELADO' });
     });
 
-    it('subirComprobanteLocal validaciones, error handling y subida', async () => {
-      mockReq.params = { id: 'invalido' };
-      mockReq.file = { path: 'path' } as any;
-      await pedidosController.subirComprobanteLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.status).toHaveBeenCalledWith(400);
-
-      mockReq.params = { id: '1' };
-      mockReq.cliente = undefined;
-      await pedidosController.subirComprobanteLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.status).toHaveBeenCalledWith(401);
-
-      mockReq.cliente = { idCliente: 1 } as any;
-      mockReq.file = undefined;
-      await pedidosController.subirComprobanteLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.status).toHaveBeenCalledWith(400);
-
-      // Formato no permitido
-      mockReq.file = { path: 'path', filename: 'f.txt', originalname: 'f.txt' } as any;
-      jest.spyOn(pedidosModule, 'mimeRealComprobante').mockReturnValueOnce(null);
-      await pedidosController.subirComprobanteLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.status).toHaveBeenCalledWith(400);
-
-      // Error con status desde servicio
-      jest.spyOn(pedidosModule, 'mimeRealComprobante').mockReturnValue('image/jpeg');
-      jest
-        .spyOn(pedidosModule.pedidosService, 'confirmarComprobante')
-        .mockRejectedValueOnce({ status: 409, message: 'Conflicto' });
-      await pedidosController.subirComprobanteLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.status).toHaveBeenCalledWith(409);
-
-      // Error generico
-      jest.spyOn(pedidosModule.pedidosService, 'confirmarComprobante').mockRejectedValueOnce(new Error('Fatal'));
-      await expect(pedidosController.subirComprobanteLocal(mockReq as Request, mockRes as Response)).rejects.toThrow(
-        'Fatal',
-      );
-
-      // Exito
-      jest.spyOn(pedidosModule.pedidosService, 'confirmarComprobante').mockResolvedValue({ idPedido: 1 } as any);
-      await pedidosController.subirComprobanteLocal(mockReq as Request, mockRes as Response);
-      expect(mockRes.json).toHaveBeenCalledWith({ idPedido: 1 });
-    });
-
     it('presignComprobante y confirmarComprobante', async () => {
       mockReq.params = { id: 'invalido' };
       await pedidosController.presignComprobante(mockReq as Request, mockRes as Response);
@@ -145,12 +103,17 @@ describe('PedidosController Comprehensive Suite', () => {
       await pedidosController.presignComprobante(mockReq as Request, mockRes as Response);
       expect(mockRes.status).toHaveBeenCalledWith(400);
 
-      mockReq.body = { mimeType: 'image/png' };
-      jest
-        .spyOn(pedidosModule.pedidosService, 'presignComprobante')
-        .mockResolvedValue({ uploadUrl: 'http://url' } as any);
+      mockReq.body = { mimeType: 'image/png', filename: 'comprobante.png' };
       await pedidosController.presignComprobante(mockReq as Request, mockRes as Response);
-      expect(mockRes.json).toHaveBeenCalled();
+      expect(mockRes.status).toHaveBeenCalledWith(400);
+
+      mockReq.body = { mimeType: 'image/png', filename: 'comprobante.png', size: 2048 };
+      const presignSpy = jest
+        .spyOn(pedidosModule.pedidosService, 'presignComprobante')
+        .mockResolvedValue({ uploadUrl: 'http://url', key: 'comprobantes/1/1/comprobante.png' } as any);
+      await pedidosController.presignComprobante(mockReq as Request, mockRes as Response);
+      expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({ uploadUrl: 'http://url', idPedido: 1 }));
+      expect(presignSpy).toHaveBeenCalledWith(1, 1, 'image/png', 2048, 'comprobante.png');
 
       // Confirmar
       mockReq.params = { id: 'invalido' };
@@ -167,13 +130,16 @@ describe('PedidosController Comprehensive Suite', () => {
       await pedidosController.confirmarComprobante(mockReq as Request, mockRes as Response);
       expect(mockRes.status).toHaveBeenCalledWith(400);
 
-      mockReq.body = { key: 'comprobantes/foto.jpg' };
-      jest.spyOn(pedidosModule.pedidosService, 'confirmarComprobante').mockResolvedValue({ idPedido: 1 } as any);
+      mockReq.body = { key: 'comprobantes/1/1/foto.jpg', nombreOriginal: 'foto.jpg' };
+      const confirmSpy = jest
+        .spyOn(pedidosModule.pedidosService, 'confirmarComprobante')
+        .mockResolvedValue({ idPedido: 1 } as any);
       await pedidosController.confirmarComprobante(mockReq as Request, mockRes as Response);
       expect(mockRes.json).toHaveBeenCalledWith({ idPedido: 1 });
+      expect(confirmSpy).toHaveBeenCalledWith(1, 1, 'comprobantes/1/1/foto.jpg', 'foto.jpg');
     });
 
-    it('verComprobanteCliente (s3 y local)', async () => {
+    it('verComprobanteCliente (solo URL prefirmada, sin fallback local)', async () => {
       mockReq.params = { id: 'invalido' };
       await pedidosController.verComprobanteCliente(mockReq as Request, mockRes as Response);
       expect(mockRes.status).toHaveBeenCalledWith(400);
@@ -206,23 +172,16 @@ describe('PedidosController Comprehensive Suite', () => {
       await pedidosController.verComprobanteCliente(mockReq as Request, mockRes as Response);
       expect(mockRes.redirect).toHaveBeenCalled();
 
-      // Local encontrado y no encontrado
+      // Sin comprobanteUrl (registros legacy locales) responde 404, nunca sendFile
       jest.spyOn(pedidosModule.pedidosService, 'obtenerPedidoSeguro').mockResolvedValue({
-        tieneComprobante: true,
+        tieneComprobante: false,
         comprobanteUrl: null,
-        comprobante: {
-          url: 'local-file.jpg',
-          mime: 'image/jpeg',
-          nombre: 'local-file.jpg',
-        },
+        comprobante: null,
       } as any);
-      jest.spyOn(pedidosModule, 'resolverComprobantePrivado').mockReturnValueOnce(null);
+      mockReq.query = {};
       await pedidosController.verComprobanteCliente(mockReq as Request, mockRes as Response);
       expect(mockRes.status).toHaveBeenCalledWith(404);
-
-      jest.spyOn(pedidosModule, 'resolverComprobantePrivado').mockReturnValueOnce('/tmp/local-file.jpg');
-      await pedidosController.verComprobanteCliente(mockReq as Request, mockRes as Response);
-      expect(mockRes.sendFile).toHaveBeenCalledWith('/tmp/local-file.jpg');
+      expect(mockRes.sendFile).not.toHaveBeenCalled();
     });
   });
 
@@ -258,7 +217,7 @@ describe('PedidosController Comprehensive Suite', () => {
       expect(mockRes.json).toHaveBeenCalledWith({ idPedido: 1 });
     });
 
-    it('verComprobanteAdmin validaciones (s3 y local)', async () => {
+    it('verComprobanteAdmin (solo URL prefirmada, sin fallback local)', async () => {
       mockReq.params = { id: 'invalido' };
       await pedidosController.verComprobanteAdmin(mockReq as Request, mockRes as Response);
       expect(mockRes.status).toHaveBeenCalledWith(400);
@@ -290,23 +249,15 @@ describe('PedidosController Comprehensive Suite', () => {
       await pedidosController.verComprobanteAdmin(mockReq as Request, mockRes as Response);
       expect(mockRes.redirect).toHaveBeenCalled();
 
-      // Local
+      // Sin URL prefirmada (legacy local) => 404, nunca sendFile
       jest.spyOn(pedidosModule.pedidosService, 'obtenerPedidoAdmin').mockResolvedValue({
-        tieneComprobante: true,
+        tieneComprobante: false,
         comprobanteUrl: null,
-        comprobante: {
-          url: 'local-file.jpg',
-          mime: 'image/jpeg',
-          nombre: 'local-file.jpg',
-        },
+        comprobante: null,
       } as any);
-      jest.spyOn(pedidosModule, 'resolverComprobantePrivado').mockReturnValueOnce(null);
       await pedidosController.verComprobanteAdmin(mockReq as Request, mockRes as Response);
       expect(mockRes.status).toHaveBeenCalledWith(404);
-
-      jest.spyOn(pedidosModule, 'resolverComprobantePrivado').mockReturnValueOnce('/tmp/local-file.jpg');
-      await pedidosController.verComprobanteAdmin(mockReq as Request, mockRes as Response);
-      expect(mockRes.sendFile).toHaveBeenCalledWith('/tmp/local-file.jpg');
+      expect(mockRes.sendFile).not.toHaveBeenCalled();
     });
 
     it('rechazarPedidoAdmin, aprobarPedidoAdmin y cambios de estado', async () => {

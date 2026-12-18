@@ -1,23 +1,29 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { AdminShellComponent } from '../shared/admin-shell/admin-shell.component';
+import { UiSkeletonComponent } from '../shared/ui/skeleton.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { EstadoMerma, Merma, MermaResumen, TipoMerma } from '../models/merma';
 import { Producto } from '../models/productos';
 import { DialogService } from '../services/dialog.service';
 import { MermaService } from '../services/merma.service';
 import { ProductosService } from '../services/productos.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 @Component({
   selector: 'app-mermas',
   templateUrl: './mermas.page.html',
   styleUrls: ['./mermas.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, AdminShellComponent, UiSkeletonComponent],
 })
 export class MermasPage implements OnInit {
   private readonly mermaService = inject(MermaService);
   private readonly productosService = inject(ProductosService);
-  private readonly toastController = inject(ToastController);
+  private readonly toastController = inject(ToastService);
   private readonly dialog = inject(DialogService);
 
   mermas: Merma[] = [];

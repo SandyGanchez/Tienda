@@ -1,3 +1,4 @@
+import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, inject, Input, Output } from '@angular/core';
 import { ImagenesService } from '../../services/imagenes.service';
 
@@ -7,10 +8,24 @@ export type ProductCardMode = 'admin' | 'cajero' | 'catalogo';
   selector: 'app-product-card',
   templateUrl: './product-card.component.html',
   styleUrls: ['./product-card.component.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule],
 })
 export class ProductCardComponent {
-  @Input() producto: any;
+  private _producto: any;
+  imagenUrl: string | null = null;
+  imageError = false;
+  cargandoImagen = true;
+
+  @Input()
+  set producto(val: any) {
+    this._producto = val;
+    this.actualizarImagen();
+  }
+  get producto(): any {
+    return this._producto;
+  }
+
   @Input() mode: ProductCardMode = 'catalogo';
 
   @Output() cardClick = new EventEmitter<any>();
@@ -20,20 +35,20 @@ export class ProductCardComponent {
 
   private readonly imagenes = inject(ImagenesService);
 
-  imageError = false;
-  private prevImagen: string | null = null;
+  private actualizarImagen(): void {
+    const actual = this._producto?.imagen;
+    this.imageError = false;
+    this.imagenUrl = this.imagenes.resolver(actual);
+    this.cargandoImagen = Boolean(this.imagenUrl);
+  }
 
-  get imagenUrl(): string | null {
-    const actual = this.producto?.imagen;
-    if (actual !== this.prevImagen) {
-      this.prevImagen = actual;
-      this.imageError = false;
-    }
-    if (this.imageError) return null;
-    return this.imagenes.resolver(actual);
+  onImageLoad(): void {
+    this.cargandoImagen = false;
+    this.imageError = false;
   }
 
   onImageError(): void {
+    this.cargandoImagen = false;
     this.imageError = true;
   }
 

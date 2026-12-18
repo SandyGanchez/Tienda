@@ -1,31 +1,40 @@
 <app-cliente-shell>
   <div class="bg-surface min-h-screen pb-32">
     <main class="w-full max-w-4xl mx-auto pt-6 md:pt-10 px-4 md:px-6 space-y-6">
-
       <!-- Skeletons durante carga -->
       <div class="space-y-6 animate-pulse" *ngIf="cargando">
-        <div class="bg-surface-container-lowest rounded-[24px] p-6 shadow-sm border border-surface-variant/30 space-y-4">
+        <div
+          class="bg-surface-container-lowest rounded-[24px] p-6 shadow-sm border border-surface-variant/30 space-y-4"
+        >
           <div class="h-5 bg-surface-variant/50 rounded w-32"></div>
           <div class="h-8 bg-surface-variant/40 rounded w-64"></div>
           <div class="h-4 bg-surface-variant/30 rounded w-48"></div>
         </div>
-        <div class="bg-surface-container-lowest rounded-[24px] p-6 shadow-sm border border-surface-variant/30 h-64"></div>
+        <div
+          class="bg-surface-container-lowest rounded-[24px] p-6 shadow-sm border border-surface-variant/30 h-64"
+        ></div>
       </div>
 
       <ng-container *ngIf="!cargando && pedido as actual">
-        
         <!-- Botón de regreso -->
         <div>
-          <a routerLink="/mis-pedidos" class="inline-flex items-center gap-1.5 text-xs font-sans font-semibold text-primary hover:text-primary-container transition-colors py-1.5 px-3 rounded-full hover:bg-surface-container-high active:scale-95">
+          <a
+            routerLink="/mis-pedidos"
+            class="inline-flex items-center gap-1.5 text-xs font-sans font-semibold text-primary hover:text-primary-container transition-colors py-1.5 px-3 rounded-full hover:bg-surface-container-high active:scale-95"
+          >
             <span class="material-symbols-outlined text-[18px]">arrow_back</span>
             Mis pedidos
           </a>
         </div>
 
         <!-- Encabezado del Pedido -->
-        <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30">
+        <header
+          class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30"
+        >
           <div>
-            <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest block mb-1">Pedido en línea</span>
+            <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest block mb-1"
+              >Pedido en línea</span
+            >
             <h1 class="font-heading font-bold text-2xl md:text-3xl text-primary font-mono tracking-wide">
               #{{ actual.folio }}
             </h1>
@@ -36,19 +45,29 @@
           </div>
 
           <div class="flex flex-col sm:items-end gap-2">
-            <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold"
-                  [ngClass]="{
+            <span
+              class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold"
+              [ngClass]="{
                     'bg-amber-100 text-amber-800 border border-amber-300/40': actual.estado === 'PENDIENTE_PAGO',
                     'bg-primary-container/20 text-primary border border-primary/20': actual.estado === 'EN_REVISION',
                     'bg-tertiary-fixed text-tertiary border border-tertiary/20': actual.estado === 'PAGADO' || actual.estado === 'LISTO' || actual.estado === 'ENTREGADO',
                     'bg-error-container text-on-error-container border border-error/20': actual.estado === 'CANCELADO' || actual.estado === 'EXPIRADO' || actual.estado === 'RECHAZADO'
-                  }">
-              <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'PENDIENTE_PAGO'">schedule</span>
-              <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'EN_REVISION'">hourglass_empty</span>
+                  }"
+            >
+              <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'PENDIENTE_PAGO'"
+                >schedule</span
+              >
+              <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'EN_REVISION'"
+                >hourglass_empty</span
+              >
               <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'PAGADO'">check_circle</span>
               <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'LISTO'">storefront</span>
               <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'ENTREGADO'">check</span>
-              <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'CANCELADO' || actual.estado === 'RECHAZADO'">cancel</span>
+              <span
+                class="material-symbols-outlined text-[16px]"
+                *ngIf="actual.estado === 'CANCELADO' || actual.estado === 'RECHAZADO'"
+                >cancel</span
+              >
               <span class="material-symbols-outlined text-[16px]" *ngIf="actual.estado === 'EXPIRADO'">timer_off</span>
               {{ etiqueta(actual.estado) }}
             </span>
@@ -60,57 +79,88 @@
 
         <!-- Banners de Estado -->
         <!-- EN_REVISION -->
-        <section class="bg-primary-container/15 border border-primary/25 rounded-[24px] p-5 md:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4" *ngIf="actual.estado === 'EN_REVISION'">
+        <section
+          class="bg-primary-container/15 border border-primary/25 rounded-[24px] p-5 md:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          *ngIf="actual.estado === 'EN_REVISION'"
+        >
           <div class="flex items-start gap-3.5">
-            <div class="w-10 h-10 rounded-2xl bg-primary-container/30 text-primary flex items-center justify-center shrink-0">
+            <div
+              class="w-10 h-10 rounded-2xl bg-primary-container/30 text-primary flex items-center justify-center shrink-0"
+            >
               <span class="material-symbols-outlined text-2xl">hourglass_top</span>
             </div>
             <div>
               <h2 class="font-heading font-bold text-base text-on-surface">Estamos verificando tu comprobante</h2>
               <p class="font-sans text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-                Tu transferencia fue recibida y está en cola de validación por nuestro personal. Te avisaremos en cuanto sea aprobada.
+                Tu transferencia fue recibida y está en cola de validación por nuestro personal. Te avisaremos en cuanto
+                sea aprobada.
               </p>
             </div>
           </div>
-          <button
-            *ngIf="actual.tieneComprobante"
-            type="button"
-            (click)="verComprobante()"
-            class="shrink-0 inline-flex items-center gap-2 bg-surface-container-lowest hover:bg-surface-container text-on-surface font-sans font-semibold text-xs py-2.5 px-4 rounded-xl border border-surface-variant/30 transition-all active:scale-95 shadow-sm"
-          >
-            <span class="material-symbols-outlined text-[18px] text-primary">open_in_new</span>
-            Ver en otra pestaña
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              *ngIf="actual.tieneComprobante"
+              type="button"
+              (click)="verComprobante()"
+              class="inline-flex items-center gap-2 bg-surface-container-lowest hover:bg-surface-container text-on-surface font-sans font-semibold text-xs py-2.5 px-4 rounded-xl border border-surface-variant/30 transition-all active:scale-95 shadow-sm"
+            >
+              <span class="material-symbols-outlined text-[18px] text-primary">open_in_new</span>
+              Ver en otra pestaña
+            </button>
+            <button
+              type="button"
+              [disabled]="procesando"
+              (click)="confirmarCancelar()"
+              class="inline-flex items-center gap-1.5 text-xs font-sans font-semibold text-error hover:bg-error-container/20 py-2.5 px-3 rounded-xl border border-error/30 transition-colors active:scale-95"
+            >
+              <span class="material-symbols-outlined text-[16px]">cancel</span>
+              Cancelar pedido
+            </button>
+          </div>
         </section>
 
         <!-- PAGADO -->
-        <section class="bg-tertiary-fixed/30 border border-tertiary/20 rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5" *ngIf="actual.estado === 'PAGADO'">
+        <section
+          class="bg-tertiary-fixed/30 border border-tertiary/20 rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5"
+          *ngIf="actual.estado === 'PAGADO'"
+        >
           <div class="w-10 h-10 rounded-2xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
             <span class="material-symbols-outlined text-2xl">check_circle</span>
           </div>
           <div>
             <h2 class="font-heading font-bold text-base text-on-surface">¡Tu pago fue aprobado!</h2>
             <p class="font-sans text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-              Estamos preparando tu pedido en tienda. En cuanto esté empacado y listo para que pases por él, cambiaremos el estado a "Listo para recoger".
+              Estamos preparando tu pedido en tienda. En cuanto esté empacado y listo para que pases por él, cambiaremos
+              el estado a "Listo para recoger".
             </p>
           </div>
         </section>
 
         <!-- LISTO -->
-        <section class="bg-tertiary-fixed/40 border border-tertiary/30 rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5" *ngIf="actual.estado === 'LISTO'">
-          <div class="w-10 h-10 rounded-2xl bg-tertiary text-on-tertiary flex items-center justify-center shrink-0 shadow-sm">
+        <section
+          class="bg-tertiary-fixed/40 border border-tertiary/30 rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5"
+          *ngIf="actual.estado === 'LISTO'"
+        >
+          <div
+            class="w-10 h-10 rounded-2xl bg-tertiary text-on-tertiary flex items-center justify-center shrink-0 shadow-sm"
+          >
             <span class="material-symbols-outlined text-2xl">storefront</span>
           </div>
           <div>
             <h2 class="font-heading font-bold text-base text-on-surface">¡Tu pedido está listo para recoger!</h2>
             <p class="font-sans text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-              Ya puedes presentarte en la sucursal de la tienda. Presenta tu folio <strong class="font-mono text-primary font-bold">#{{ actual.folio }}</strong> en caja para entregarte tus productos.
+              Ya puedes presentarte en la sucursal de la tienda. Presenta tu folio
+              <strong class="font-mono text-primary font-bold">#{{ actual.folio }}</strong> en caja para entregarte tus
+              productos.
             </p>
           </div>
         </section>
 
         <!-- ENTREGADO -->
-        <section class="bg-tertiary-fixed/20 border border-tertiary/20 rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5" *ngIf="actual.estado === 'ENTREGADO'">
+        <section
+          class="bg-tertiary-fixed/20 border border-tertiary/20 rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5"
+          *ngIf="actual.estado === 'ENTREGADO'"
+        >
           <div class="w-10 h-10 rounded-2xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
             <span class="material-symbols-outlined text-2xl">task_alt</span>
           </div>
@@ -123,7 +173,10 @@
         </section>
 
         <!-- RECHAZADO -->
-        <section class="bg-error-container/30 border border-error-container rounded-[24px] p-5 md:p-6 shadow-sm space-y-2" *ngIf="actual.estado === 'RECHAZADO'">
+        <section
+          class="bg-error-container/30 border border-error-container rounded-[24px] p-5 md:p-6 shadow-sm space-y-2"
+          *ngIf="actual.estado === 'RECHAZADO'"
+        >
           <div class="flex items-start gap-3.5">
             <div class="w-10 h-10 rounded-2xl bg-error-container text-error flex items-center justify-center shrink-0">
               <span class="material-symbols-outlined text-2xl">cancel</span>
@@ -141,21 +194,32 @@
         </section>
 
         <!-- EXPIRADO -->
-        <section class="bg-surface-variant/40 border border-surface-variant rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5" *ngIf="actual.estado === 'EXPIRADO'">
-          <div class="w-10 h-10 rounded-2xl bg-surface-variant text-on-surface-variant flex items-center justify-center shrink-0">
+        <section
+          class="bg-surface-variant/40 border border-surface-variant rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5"
+          *ngIf="actual.estado === 'EXPIRADO'"
+        >
+          <div
+            class="w-10 h-10 rounded-2xl bg-surface-variant text-on-surface-variant flex items-center justify-center shrink-0"
+          >
             <span class="material-symbols-outlined text-2xl">timer_off</span>
           </div>
           <div>
             <h2 class="font-heading font-bold text-base text-on-surface">Tu reserva expiró</h2>
             <p class="font-sans text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-              El tiempo límite para realizar la transferencia venció y los productos reservados han regresado al inventario disponible.
+              El tiempo límite para realizar la transferencia venció y los productos reservados han regresado al
+              inventario disponible.
             </p>
           </div>
         </section>
 
         <!-- CANCELADO -->
-        <section class="bg-surface-variant/40 border border-surface-variant rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5" *ngIf="actual.estado === 'CANCELADO'">
-          <div class="w-10 h-10 rounded-2xl bg-surface-variant text-on-surface-variant flex items-center justify-center shrink-0">
+        <section
+          class="bg-surface-variant/40 border border-surface-variant rounded-[24px] p-5 md:p-6 shadow-sm flex items-start gap-3.5"
+          *ngIf="actual.estado === 'CANCELADO'"
+        >
+          <div
+            class="w-10 h-10 rounded-2xl bg-surface-variant text-on-surface-variant flex items-center justify-center shrink-0"
+          >
             <span class="material-symbols-outlined text-2xl">cancel</span>
           </div>
           <div>
@@ -168,23 +232,27 @@
 
         <!-- Layout Grid de Productos e Instrucciones -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
-
           <!-- Columna Izquierda: Artículos (2 cols) -->
           <div class="md:col-span-2 space-y-6">
-
             <!-- Tarjeta de Productos -->
-            <section class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 space-y-4">
+            <section
+              class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 space-y-4"
+            >
               <div class="flex items-center justify-between border-b border-surface-variant/20 pb-3">
                 <div class="flex items-center gap-2.5">
                   <div class="w-8 h-8 rounded-xl bg-primary-container/20 text-primary flex items-center justify-center">
                     <span class="material-symbols-outlined text-lg">inventory_2</span>
                   </div>
                   <div>
-                    <span class="font-sans font-semibold text-[11px] text-primary/70 uppercase tracking-wider block">Artículos</span>
+                    <span class="font-sans font-semibold text-[11px] text-primary/70 uppercase tracking-wider block"
+                      >Artículos</span
+                    >
                     <h2 class="font-heading font-bold text-base text-on-surface">Detalle de compra</h2>
                   </div>
                 </div>
-                <span class="font-sans text-xs text-on-surface-variant font-medium bg-surface-container px-3 py-1 rounded-full">
+                <span
+                  class="font-sans text-xs text-on-surface-variant font-medium bg-surface-container px-3 py-1 rounded-full"
+                >
                   {{ actual.items.length }} {{ actual.items.length === 1 ? 'artículo' : 'artículos' }}
                 </span>
               </div>
@@ -192,8 +260,15 @@
               <div class="divide-y divide-surface-variant/20">
                 <article *ngFor="let item of actual.items" class="py-3.5 first:pt-0 last:pb-0 flex items-center gap-4">
                   <!-- Imagen -->
-                  <div class="w-14 h-14 rounded-xl bg-surface-container-low border border-surface-variant/30 overflow-hidden flex items-center justify-center shrink-0 text-outline">
-                    <img *ngIf="imagen(item.imagen) as src; else noImage" [src]="src" [alt]="item.nombre" class="w-full h-full object-cover" />
+                  <div
+                    class="w-14 h-14 rounded-xl bg-surface-container-low border border-surface-variant/30 overflow-hidden flex items-center justify-center shrink-0 text-outline"
+                  >
+                    <img
+                      *ngIf="imagen(item.imagen) as src; else noImage"
+                      [src]="src"
+                      [alt]="item.nombre"
+                      class="w-full h-full object-cover"
+                    />
                     <ng-template #noImage>
                       <span class="material-symbols-outlined text-2xl">package_2</span>
                     </ng-template>
@@ -201,8 +276,12 @@
 
                   <!-- Info -->
                   <div class="flex-1 min-w-0">
-                    <strong class="font-sans font-semibold text-sm text-on-surface block truncate">{{ item.nombre }}</strong>
-                    <span class="font-sans text-xs text-outline block truncate" *ngIf="item.presentacion">{{ item.presentacion }}</span>
+                    <strong class="font-sans font-semibold text-sm text-on-surface block truncate"
+                      >{{ item.nombre }}</strong
+                    >
+                    <span class="font-sans text-xs text-outline block truncate" *ngIf="item.presentacion"
+                      >{{ item.presentacion }}</span
+                    >
                     <p class="font-sans text-xs text-on-surface-variant mt-0.5">
                       {{ item.cantidad }} × {{ item.precioUnitario | currency:'MXN':'symbol-narrow':'1.2-2' }}
                     </p>
@@ -249,16 +328,26 @@
               </div>
 
               <!-- Alerta informativa si el estado es RECHAZADO -->
-              <div *ngIf="actual.estado === 'RECHAZADO'" class="bg-error-container/20 border border-error-container/40 rounded-2xl p-4 flex items-start gap-3">
+              <div
+                *ngIf="actual.estado === 'RECHAZADO'"
+                class="bg-error-container/20 border border-error-container/40 rounded-2xl p-4 flex items-start gap-3"
+              >
                 <span class="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">info</span>
                 <p class="font-sans text-xs text-on-surface-variant leading-relaxed">
-                  Tu comprobante anterior fue rechazado<span *ngIf="actual.motivoRechazo">: <strong class="text-error">{{ actual.motivoRechazo }}</strong></span>. Adjunta un nuevo ticket o comprobante de pago abajo para enviarlo nuevamente a revisión.
+                  Tu comprobante anterior fue rechazado<span *ngIf="actual.motivoRechazo"
+                    >: <strong class="text-error">{{ actual.motivoRechazo }}</strong></span
+                  >. Adjunta un nuevo ticket o comprobante de pago abajo para enviarlo nuevamente a revisión.
                 </p>
               </div>
 
-              <div class="bg-surface-container/60 rounded-2xl p-4 border border-surface-variant/30 space-y-3" *ngIf="actual.configuracionTransferencia as banco">
+              <div
+                class="bg-surface-container/60 rounded-2xl p-4 border border-surface-variant/30 space-y-3"
+                *ngIf="actual.configuracionTransferencia as banco"
+              >
                 <p class="font-sans text-xs text-on-surface-variant">
-                  Transfiere el total exacto e ingresa tu folio <strong class="text-primary font-mono font-bold">#{{ actual.folio }}</strong> en el concepto o motivo del pago.
+                  Transfiere el total exacto e ingresa tu folio
+                  <strong class="text-primary font-mono font-bold">#{{ actual.folio }}</strong> en el concepto o motivo
+                  del pago.
                 </p>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-sans">
@@ -270,7 +359,10 @@
                     <span class="text-on-surface-variant block font-medium">Titular:</span>
                     <strong class="text-on-surface text-sm">{{ banco.titular }}</strong>
                   </div>
-                  <div *ngIf="banco.clabe" class="bg-surface-container-lowest p-3 rounded-xl border border-surface-variant/30 sm:col-span-2 flex items-center justify-between gap-2">
+                  <div
+                    *ngIf="banco.clabe"
+                    class="bg-surface-container-lowest p-3 rounded-xl border border-surface-variant/30 sm:col-span-2 flex items-center justify-between gap-2"
+                  >
                     <div>
                       <span class="text-on-surface-variant block font-medium">CLABE Interbancaria:</span>
                       <strong class="font-mono text-sm text-primary select-all">{{ banco.clabe }}</strong>
@@ -284,7 +376,10 @@
                       Copiar
                     </button>
                   </div>
-                  <div *ngIf="banco.numeroCuenta" class="bg-surface-container-lowest p-3 rounded-xl border border-surface-variant/30 sm:col-span-2">
+                  <div
+                    *ngIf="banco.numeroCuenta"
+                    class="bg-surface-container-lowest p-3 rounded-xl border border-surface-variant/30 sm:col-span-2"
+                  >
                     <span class="text-on-surface-variant block font-medium">Número de cuenta:</span>
                     <strong class="font-mono text-sm text-on-surface">{{ banco.numeroCuenta }}</strong>
                   </div>
@@ -297,14 +392,16 @@
 
               <!-- Carga de Comprobante -->
               <div class="space-y-3 pt-2">
-                <label class="font-sans font-bold text-xs text-on-surface block">
-                  Adjuntar comprobante de pago:
-                </label>
-                
+                <label class="font-sans font-bold text-xs text-on-surface block"> Adjuntar comprobante de pago: </label>
+
                 <div class="flex flex-col sm:flex-row items-center gap-3">
-                  <label class="w-full sm:w-auto flex-1 cursor-pointer flex items-center gap-2.5 px-4 py-3 rounded-xl bg-surface-container border border-dashed border-outline-variant/50 hover:border-primary text-xs font-sans text-on-surface-variant transition-colors">
+                  <label
+                    class="w-full sm:w-auto flex-1 cursor-pointer flex items-center gap-2.5 px-4 py-3 rounded-xl bg-surface-container border border-dashed border-outline-variant/50 hover:border-primary text-xs font-sans text-on-surface-variant transition-colors"
+                  >
                     <span class="material-symbols-outlined text-xl text-primary shrink-0">upload_file</span>
-                    <span class="truncate font-medium">{{ archivo?.name || 'Seleccionar imagen o PDF (máx 5MB)' }}</span>
+                    <span class="truncate font-medium"
+                      >{{ archivo?.name || 'Seleccionar imagen o PDF (máx 5MB)' }}</span
+                    >
                     <input
                       type="file"
                       class="hidden"
@@ -319,7 +416,7 @@
                     (click)="subir()"
                     class="w-full sm:w-auto bg-primary hover:bg-primary-container text-on-primary font-sans font-bold text-xs py-3 px-5 rounded-xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm shrink-0"
                   >
-                    <ion-spinner *ngIf="procesando" name="crescent" class="w-4 h-4"></ion-spinner>
+                    <app-ui-spinner *ngIf="procesando" name="crescent" class="w-4 h-4"></app-ui-spinner>
                     <span *ngIf="!procesando" class="material-symbols-outlined text-[18px]">send</span>
                     <span>{{ procesando ? 'Subiendo…' : 'Enviar comprobante' }}</span>
                   </button>
@@ -337,19 +434,21 @@
                 </div>
               </div>
             </section>
-
           </div>
 
           <!-- Columna Derecha: Tarjeta de Resumen (1 col) -->
           <div class="space-y-6">
-            
-            <aside class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 space-y-4">
+            <aside
+              class="bg-surface-container-lowest rounded-[24px] p-5 md:p-6 shadow-sm border border-surface-variant/30 space-y-4"
+            >
               <div class="flex items-center gap-2.5 border-b border-surface-variant/20 pb-3">
                 <div class="w-8 h-8 rounded-xl bg-primary-container/20 text-primary flex items-center justify-center">
                   <span class="material-symbols-outlined text-lg">receipt</span>
                 </div>
                 <div>
-                  <span class="font-sans font-semibold text-[11px] text-primary/70 uppercase tracking-wider block">Resumen</span>
+                  <span class="font-sans font-semibold text-[11px] text-primary/70 uppercase tracking-wider block"
+                    >Resumen</span
+                  >
                   <h2 class="font-heading font-bold text-base text-on-surface">Información general</h2>
                 </div>
               </div>
@@ -362,7 +461,10 @@
                   </strong>
                 </div>
 
-                <div *ngIf="actual.fechaLimitePago && actual.estado === 'PENDIENTE_PAGO'" class="pt-3 border-t border-surface-variant/20">
+                <div
+                  *ngIf="actual.fechaLimitePago && actual.estado === 'PENDIENTE_PAGO'"
+                  class="pt-3 border-t border-surface-variant/20"
+                >
                   <span class="block text-outline">Fecha límite para pagar:</span>
                   <strong class="text-amber-800 font-bold block mt-0.5">
                     {{ actual.fechaLimitePago | date:'medium' }}
@@ -387,11 +489,15 @@
                     <span class="material-symbols-outlined text-lg">receipt_long</span>
                   </div>
                   <div>
-                    <span class="font-sans font-semibold text-[11px] text-primary/70 uppercase tracking-wider block">Tu pago</span>
+                    <span class="font-sans font-semibold text-[11px] text-primary/70 uppercase tracking-wider block"
+                      >Tu pago</span
+                    >
                     <h2 class="font-heading font-bold text-base text-on-surface">Comprobante</h2>
                   </div>
                 </div>
-                <span class="text-[10px] font-sans font-bold uppercase px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container flex items-center gap-1">
+                <span
+                  class="text-[10px] font-sans font-bold uppercase px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container flex items-center gap-1"
+                >
                   <span class="material-symbols-outlined text-[13px]">check_circle</span>
                   Adjunto
                 </span>
@@ -427,17 +533,25 @@
 
               <!-- Preview alternativo si es PDF o no cargó la imagen -->
               <ng-template #previewAlternativo>
-                <div class="p-3.5 bg-surface-container rounded-2xl border border-surface-variant/30 flex items-center gap-3">
+                <div
+                  class="p-3.5 bg-surface-container rounded-2xl border border-surface-variant/30 flex items-center gap-3"
+                >
                   <div class="w-10 h-10 rounded-xl bg-error/10 text-error flex items-center justify-center shrink-0">
                     <span class="material-symbols-outlined text-2xl">
                       {{ actual.comprobante?.mime === 'application/pdf' ? 'picture_as_pdf' : 'image' }}
                     </span>
                   </div>
                   <div class="min-w-0 flex-1">
-                    <strong class="font-sans font-semibold text-xs text-on-surface block truncate" [title]="actual.comprobante?.nombre || 'Comprobante adjunto'">
+                    <strong
+                      class="font-sans font-semibold text-xs text-on-surface block truncate"
+                      [title]="actual.comprobante?.nombre || 'Comprobante adjunto'"
+                    >
                       {{ actual.comprobante?.nombre || 'Comprobante adjunto' }}
                     </strong>
-                    <span class="font-sans text-[11px] text-on-surface-variant block mt-0.5" *ngIf="actual.fechaComprobante">
+                    <span
+                      class="font-sans text-[11px] text-on-surface-variant block mt-0.5"
+                      *ngIf="actual.fechaComprobante"
+                    >
                       {{ actual.fechaComprobante | date:'short' }}
                     </span>
                   </div>
@@ -454,13 +568,9 @@
                 Abrir en otra pestaña
               </button>
             </section>
-
           </div>
-
         </div>
-
       </ng-container>
-
     </main>
   </div>
 </app-cliente-shell>

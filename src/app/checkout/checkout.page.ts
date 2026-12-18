@@ -1,7 +1,11 @@
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { ClienteShellComponent } from '../cliente-shared/cliente-shell/cliente-shell.component';
+import { UiSpinnerComponent } from '../shared/ui/spinner.component';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
-import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { ItemCarrito } from '../models/carrito';
@@ -9,6 +13,7 @@ import { PedidoCliente } from '../models/pedido-cliente';
 import { CarritoService } from '../services/carrito.service';
 import { ImagenesService } from '../services/imagenes.service';
 import { PedidosClienteService } from '../services/pedidos-cliente.service';
+import { ToastService } from '../shared/ui/toast.service';
 
 interface ProductoPublicoStock {
   id: string;
@@ -20,7 +25,8 @@ interface ProductoPublicoStock {
   selector: 'app-checkout',
   templateUrl: './checkout.page.html',
   styleUrls: ['./checkout.page.scss'],
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule, ClienteShellComponent, UiSpinnerComponent],
 })
 export class CheckoutPage implements OnInit {
   readonly carrito = inject(CarritoService);
@@ -34,7 +40,7 @@ export class CheckoutPage implements OnInit {
   private readonly pedidos = inject(PedidosClienteService);
   private readonly imagenes = inject(ImagenesService);
   private readonly http = inject(HttpClient);
-  private readonly toast = inject(ToastController);
+  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly imagenesConError = new Set<string>();
 

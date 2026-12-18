@@ -21,7 +21,6 @@ export const TOKENS = {
   ProductosService: 'IProductosService',
   PedidosService: 'IPedidosService',
   VentasService: 'IVentasService',
-  UploadsService: 'IUploadsService',
   CajaService: 'ICajaService',
   MermasService: 'IMermasService',
   FiadosService: 'IFiadosService',
@@ -35,8 +34,8 @@ export const TOKENS = {
  * - Permite crear scopes aislados para testing unitario sin necesidad de modificar el código de producción.
  */
 export class Container {
-  private instances = new Map<string, any>();
-  private factories = new Map<string, () => any>();
+  private instances = new Map<string, unknown>();
+  private factories = new Map<string, () => unknown>();
 
   register<T>(token: string, instance: T): this {
     this.instances.set(token, instance);
@@ -50,10 +49,10 @@ export class Container {
 
   resolve<T>(token: string): T {
     if (this.instances.has(token)) {
-      return this.instances.get(token);
+      return this.instances.get(token) as T;
     }
     if (this.factories.has(token)) {
-      const instance = this.factories.get(token)!();
+      const instance = this.factories.get(token)!() as T;
       this.instances.set(token, instance);
       return instance;
     }
@@ -102,10 +101,6 @@ appContainer.registerFactory(TOKENS.PedidosService, () => {
 appContainer.registerFactory(TOKENS.VentasService, () => {
   const { ventasService } = require('./modules/ventas/ventas.service');
   return ventasService;
-});
-appContainer.registerFactory(TOKENS.UploadsService, () => {
-  const { uploadsService } = require('./modules/uploads/uploads.service');
-  return uploadsService;
 });
 appContainer.registerFactory(TOKENS.CajaService, () => {
   const { cajaService } = require('./modules/caja/caja.service');

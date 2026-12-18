@@ -1,4 +1,4 @@
-<ion-content class="login-content">
+<div class="login-content">
   <main class="login-shell">
     <!-- =====================================================
          PANEL IZQUIERDO / ILUSTRACIÓN
@@ -48,7 +48,7 @@
           <span>cerca de ti.</span>
         </h1>
 
-        <p>{{ tienda?.descripcionSuc || 'Productos para tu día a día, en un solo lugar.' }}</p>
+        <p>{{ tienda?.descripcion || 'Productos para tu día a día, en un solo lugar.' }}</p>
       </div>
     </section>
 
@@ -68,57 +68,70 @@
 
         <!-- CORREO -->
         <div class="field-group">
-          <label> Correo electrónico </label>
+          <label for="login-correo"> Correo electrónico </label>
 
           <div class="field-control">
             <span class="material-symbols-outlined field-icon">person</span>
 
-            <ion-input
+            <input
+              id="login-correo"
               type="email"
               autocomplete="email"
               placeholder="Ingresa tu correo"
               [disabled]="autenticando"
               [(ngModel)]="correo"
-            ></ion-input>
+            />
           </div>
         </div>
 
         <!-- CONTRASEÑA -->
         <div class="field-group">
-          <label> Contraseña </label>
+          <label for="login-password"> Contraseña </label>
 
           <div class="field-control">
             <span class="material-symbols-outlined field-icon">lock</span>
 
-            <ion-input
+            <input
+              id="login-password"
               [type]="mostrarPassword ? 'text' : 'password'"
               autocomplete="current-password"
               placeholder="Ingresa tu contraseña"
               [disabled]="autenticando"
               [(ngModel)]="password"
-            ></ion-input>
+            />
 
-            <ion-button
-              class="password-toggle"
-              fill="clear"
+            <button
               type="button"
+              class="password-toggle"
               [disabled]="autenticando"
               (click)="mostrarPassword = !mostrarPassword"
               aria-label="Mostrar u ocultar contraseña"
             >
-              <span slot="icon-only" class="material-symbols-outlined text-xl leading-none">
+              <span class="material-symbols-outlined text-xl leading-none">
                 {{ mostrarPassword ? 'visibility_off' : 'visibility' }}
               </span>
-            </ion-button>
+            </button>
           </div>
         </div>
 
+        <!-- ACCESO BIOMÉTRICO (ANDROID) -->
+        <button
+          *ngIf="puedeUsarBiometria"
+          type="button"
+          class="biometric-button"
+          [disabled]="autenticando"
+          (click)="ingresarBiometrico()"
+        >
+          <span class="material-symbols-outlined biometric-icon">fingerprint</span>
+          <span>Desbloquear con datos biométricos</span>
+        </button>
+
         <!-- LOGIN -->
-        <ion-button expand="block" class="login-primary" [disabled]="autenticando" (click)="ingresar()">
+        <button type="button" class="login-primary" [disabled]="autenticando" (click)="ingresar()">
           <span> {{ autenticando ? 'Iniciando sesión...' : 'Iniciar sesión' }} </span>
 
-          <span *ngIf="!autenticando" slot="end" class="material-symbols-outlined text-lg leading-none">arrow_forward</span>
-        </ion-button>
+          <span *ngIf="!autenticando" class="material-symbols-outlined arrow-icon">arrow_forward</span>
+        </button>
 
         <!-- DIVISOR -->
         <div class="login-divider">
@@ -128,9 +141,8 @@
         <!-- GOOGLE -->
         <p class="client-copy">¿Eres cliente?</p>
 
-        <ion-button
-          expand="block"
-          fill="outline"
+        <button
+          type="button"
           class="google-button"
           [disabled]="autenticando || !googleConfigurado"
           (click)="ingresarGoogle()"
@@ -138,7 +150,7 @@
           <strong class="google-letter"> G </strong>
 
           Continuar con Google
-        </ion-button>
+        </button>
 
         <small class="google-warning" *ngIf="!googleConfigurado">
           Google estará disponible cuando se configuren las credenciales OAuth.
@@ -148,13 +160,13 @@
         <div class="catalog-link">
           <span> ¿Solo quieres comprar? </span>
 
-          <ion-button fill="clear" routerLink="/catalogo">
+          <button type="button" class="catalog-button" routerLink="/catalogo">
             Ver productos
 
-            <span slot="end" class="material-symbols-outlined text-lg leading-none">arrow_forward</span>
-          </ion-button>
+            <span class="material-symbols-outlined text-lg leading-none">arrow_forward</span>
+          </button>
         </div>
       </div>
     </section>
   </main>
-</ion-content>
+</div>

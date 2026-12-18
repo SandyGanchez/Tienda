@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { cajaService, ICajaService } from './caja.service';
-import { idValido } from '../../utils/formatters';
+import { idValido, texto } from '../../utils/formatters';
 
 export class CajaController {
   constructor(private service: ICajaService = cajaService) {}
@@ -13,7 +13,7 @@ export class CajaController {
     const caja = await this.service.abrirCaja(
       req.empleado.idEmp,
       req.empleado.idSuc,
-      req.body?.uuidSesionCaja,
+      texto(req.body?.uuidSesionCaja),
       req.body?.fondoInicial,
       req.empleado.nombre,
     );
@@ -25,7 +25,7 @@ export class CajaController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const caja = await this.service.obtenerCajaActual(req.empleado.idEmp);
+    const caja = await this.service.obtenerCajaActual(req.empleado.idEmp, req.empleado.idSuc);
     res.json({ caja });
   }
 
@@ -34,7 +34,7 @@ export class CajaController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const caja = await this.service.obtenerCajaActual(req.empleado.idEmp);
+    const caja = await this.service.obtenerCajaActual(req.empleado.idEmp, req.empleado.idSuc);
     if (!caja) {
       res.status(404).json({ message: 'No tienes una caja abierta.' });
       return;
@@ -50,9 +50,10 @@ export class CajaController {
     }
     const mov = await this.service.registrarMovimiento(
       req.empleado.idEmp,
-      req.body?.uuidMovimientoCaja,
-      req.body?.tipoMovimiento,
-      req.body?.concepto,
+      req.empleado.idSuc,
+      texto(req.body?.uuidMovimientoCaja),
+      texto(req.body?.tipoMovimiento),
+      texto(req.body?.concepto),
       req.body?.monto,
     );
     res.status(201).json(mov);
@@ -63,7 +64,7 @@ export class CajaController {
       res.status(401).json({ message: 'Sesión no válida' });
       return;
     }
-    const movimientos = await this.service.listarMovimientos(req.empleado.idEmp);
+    const movimientos = await this.service.listarMovimientos(req.empleado.idEmp, req.empleado.idSuc);
     res.json(movimientos);
   }
 
@@ -74,8 +75,9 @@ export class CajaController {
     }
     const cerrada = await this.service.cerrarCaja(
       req.empleado.idEmp,
+      req.empleado.idSuc,
       req.body?.efectivoContado,
-      req.body?.observaciones,
+      typeof req.body?.observaciones === 'string' ? req.body.observaciones : undefined,
     );
     res.json(cerrada);
   }
@@ -89,9 +91,9 @@ export class CajaController {
       {
         idEmp: req.empleado.idEmp,
         idSuc: req.empleado.idSuc,
-        cargo: req.empleado.cargo || 'CAJERO',
+        cargo: req.empleado.cargo,
       },
-      req.query,
+      req.query as Record<string, unknown>,
     );
     res.json(items);
   }
@@ -109,7 +111,7 @@ export class CajaController {
     const caja = await this.service.detalle(id, {
       idEmp: req.empleado.idEmp,
       idSuc: req.empleado.idSuc,
-      cargo: req.empleado.cargo || 'CAJERO',
+      cargo: req.empleado.cargo,
     });
     if (!caja) {
       res.status(404).json({ message: 'Caja no encontrada' });

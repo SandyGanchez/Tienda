@@ -45,6 +45,8 @@ describe('App End-to-End Integration Tests', () => {
       idCliente: 10,
       estadoCliente: true,
     } as any);
+
+    jest.spyOn(pedidoRepository, 'listPedidosExpirados').mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -88,6 +90,47 @@ describe('App End-to-End Integration Tests', () => {
       expect(res.status).toBe(200);
       expect(res.body[0].nombre).toBe('Jugo de Naranja');
       expect(res.body[0].marca?.nombre || res.body[0].marca).toBe('Del Valle');
+    });
+
+    it('GET /public/productos paginado devuelve items, cursor y filtros de catálogo', async () => {
+      jest.spyOn(productoRepository, 'listProductosPage').mockResolvedValue({
+        items: [
+          {
+            idPro: 1,
+            idSuc: 1,
+            nombrePro: 'Jugo de Naranja',
+            precioVentaPro: 18,
+            costoPro: 10,
+            existenciaPro: 10,
+            stockMinimoPro: 2,
+            idMarca: 1,
+            idCat: 1,
+            activoPro: true,
+          } as any,
+        ],
+        nextCursor: 'cursor-siguiente',
+        hasMore: true,
+      });
+      jest.spyOn(catalogoRepository, 'listMarcas').mockResolvedValue([{ idMarca: 1, nombreMarca: 'Del Valle' } as any]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 1, nombreCat: 'Bebidas' } as any]);
+
+      const res = await request(app).get('/public/productos?limit=1&idCat=1');
+
+      expect(res.status).toBe(200);
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0].nombre).toBe('Jugo de Naranja');
+      expect(res.body.items[0].marca?.nombre).toBe('Del Valle');
+      expect(res.body.items[0].categoria?.nombre).toBe('Bebidas');
+      expect(res.body.hasMore).toBe(true);
+      expect(res.body.nextCursor).toBe('cursor-siguiente');
+      expect(res.body.categorias[0].nombre).toBe('Bebidas');
+    });
+
+    it('GET /public/productos paginado valida límite, filtros y cursor', async () => {
+      expect((await request(app).get('/public/productos?limit=0')).status).toBe(400);
+      expect((await request(app).get('/public/productos?limit=51')).status).toBe(400);
+      expect((await request(app).get('/public/productos?idCat=no-es-id')).status).toBe(400);
+      expect((await request(app).get('/public/productos?limit=16&cursor=no-es-un-cursor')).status).toBe(400);
     });
   });
 
@@ -194,6 +237,47 @@ describe('App End-to-End Integration Tests', () => {
         .post('/admin/pedidos/1/entregar')
         .set('Authorization', `Bearer ${tokenAdmin}`);
       expect(rPedEntr.status).toBe(200);
+    });
+  });
+
+  describe('API same-origin prefijo /api y hardening HTTP', () => {
+    it('responde /api/health igual que /health y agrega X-Request-Id', async () => {
+      const directa = await request(app).get('/health');
+      expect(directa.status).toBe(200);
+      expect(directa.body.status).toBe('ok');
+      expect(typeof directa.body.version).toBe('string');
+      expect(directa.body.version.length).toBeGreaterThan(0);
+      expect(directa.body.version).not.toBe('640ef88-v2');
+
+      const conPrefijo = await request(app).get('/api/health').set('X-Request-Id', 'req-12345678');
+      expect(conPrefijo.status).toBe(200);
+      expect(conPrefijo.body.status).toBe('ok');
+      expect(conPrefijo.body.version).toBe(directa.body.version);
+      expect(conPrefijo.headers['x-request-id']).toBe('req-12345678');
+
+      const invalido = await request(app).get('/api/health').set('X-Request-Id', 'corto');
+      expect(invalido.status).toBe(200);
+      expect(invalido.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it('CORS acepta el origen exacto configurado y rechaza wildcard CloudFront', async () => {
+      const permitido = await request(app).get('/health').set('Origin', 'https://test.example.com');
+      expect(permitido.headers['access-control-allow-origin']).toBe('https://test.example.com');
+
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const rechazado = await request(app).get('/health').set('Origin', 'https://evil.cloudfront.net');
+      expect(rechazado.status).toBe(500);
+      expect(rechazado.headers['access-control-allow-origin']).toBeUndefined();
+      error.mockRestore();
+    });
+
+    it('rechaza cuerpos JSON mayores a 256kb con 413', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ usuario: 'demo', contrasena: 'x'.repeat(300 * 1024) });
+      expect(res.status).toBe(413);
+      error.mockRestore();
     });
   });
 

@@ -44,12 +44,11 @@ export class PedidosClienteService {
 
   subirComprobante(idPedido: string | number, archivo: File): Observable<PedidoCliente> {
     const mimeType = this.resolverMimeType(archivo);
-    const extension = '.' + (archivo.name.split('.').pop() || 'jpg').toLowerCase();
     return this.http
       .post<{ uploadUrl: string; key: string }>(`${this.url}/pedidos/${idPedido}/presign-comprobante`, {
         mimeType,
-        extension,
         filename: archivo.name,
+        size: archivo.size,
       })
       .pipe(
         switchMap(({ uploadUrl, key }) =>
@@ -61,7 +60,6 @@ export class PedidosClienteService {
               switchMap(() =>
                 this.http.post<PedidoCliente>(`${this.url}/pedidos/${idPedido}/confirmar-comprobante`, {
                   key,
-                  mimeType,
                   nombreOriginal: archivo.name,
                 }),
               ),

@@ -24,10 +24,7 @@ describe('Dependency Inversion Principle (DIP) - Injection Tokens', () => {
       const memoryDriver = new MemoryStorageDriver();
 
       TestBed.configureTestingModule({
-        providers: [
-          CartStorageService,
-          { provide: STORAGE_DRIVER, useValue: memoryDriver },
-        ],
+        providers: [CartStorageService, { provide: STORAGE_DRIVER, useValue: memoryDriver }],
       });
 
       const cartStorage = TestBed.inject(CartStorageService);
@@ -115,6 +112,7 @@ describe('Dependency Inversion Principle (DIP) - Injection Tokens', () => {
     it('AuthInterceptor debe inyectar el Bearer token provisto por la abstracción de sesión', () => {
       const mockAuth = new MockAuthStore();
       mockAuth.guardar({
+        modo: 'online',
         token: 'dip-bearer-token',
         empleado: {
           id: '1',
