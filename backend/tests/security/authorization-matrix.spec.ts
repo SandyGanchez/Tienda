@@ -112,6 +112,10 @@ describe('Matriz de autorización por endpoint y rol', () => {
 
   it('rutas públicas permanecen accesibles sin sesión', async () => {
     expect((await request(app).get('/public/productos')).status).toBe(200);
+    jest
+      .spyOn(productoRepository, 'listProductosPage')
+      .mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
+    expect((await request(app).get('/public/productos?limit=16')).status).toBe(200);
     expect((await request(app).get('/public/tienda')).status).toBe(200);
   });
 });

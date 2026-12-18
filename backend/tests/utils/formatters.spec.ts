@@ -23,6 +23,7 @@ describe('Formatters & Validation Utils', () => {
       expect(idValido(-5)).toBeNull();
       expect(idValido(3.14)).toBeNull();
       expect(idValido('abc')).toBeNull();
+      expect(idValido('no-es-id')).toBeNull();
       expect(idValido(null)).toBeNull();
       expect(idValido(undefined)).toBeNull();
       expect(idValido({})).toBeNull();

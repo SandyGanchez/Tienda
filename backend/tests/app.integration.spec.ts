@@ -91,6 +91,47 @@ describe('App End-to-End Integration Tests', () => {
       expect(res.body[0].nombre).toBe('Jugo de Naranja');
       expect(res.body[0].marca?.nombre || res.body[0].marca).toBe('Del Valle');
     });
+
+    it('GET /public/productos paginado devuelve items, cursor y filtros de catálogo', async () => {
+      jest.spyOn(productoRepository, 'listProductosPage').mockResolvedValue({
+        items: [
+          {
+            idPro: 1,
+            idSuc: 1,
+            nombrePro: 'Jugo de Naranja',
+            precioVentaPro: 18,
+            costoPro: 10,
+            existenciaPro: 10,
+            stockMinimoPro: 2,
+            idMarca: 1,
+            idCat: 1,
+            activoPro: true,
+          } as any,
+        ],
+        nextCursor: 'cursor-siguiente',
+        hasMore: true,
+      });
+      jest.spyOn(catalogoRepository, 'listMarcas').mockResolvedValue([{ idMarca: 1, nombreMarca: 'Del Valle' } as any]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 1, nombreCat: 'Bebidas' } as any]);
+
+      const res = await request(app).get('/public/productos?limit=1&idCat=1');
+
+      expect(res.status).toBe(200);
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0].nombre).toBe('Jugo de Naranja');
+      expect(res.body.items[0].marca?.nombre).toBe('Del Valle');
+      expect(res.body.items[0].categoria?.nombre).toBe('Bebidas');
+      expect(res.body.hasMore).toBe(true);
+      expect(res.body.nextCursor).toBe('cursor-siguiente');
+      expect(res.body.categorias[0].nombre).toBe('Bebidas');
+    });
+
+    it('GET /public/productos paginado valida límite, filtros y cursor', async () => {
+      expect((await request(app).get('/public/productos?limit=0')).status).toBe(400);
+      expect((await request(app).get('/public/productos?limit=51')).status).toBe(400);
+      expect((await request(app).get('/public/productos?idCat=no-es-id')).status).toBe(400);
+      expect((await request(app).get('/public/productos?limit=16&cursor=no-es-un-cursor')).status).toBe(400);
+    });
   });
 
   describe('Rutas de Rutas y Middleware', () => {

@@ -157,6 +157,128 @@ describe('ProductosService', () => {
       expect(pub.length).toBe(1);
     });
 
+    it('listarPublicoPaginado pagina en backend, resuelve catálogos y filtra búsqueda', async () => {
+      const pageSpy = jest.spyOn(productoRepository, 'listProductosPage').mockResolvedValueOnce({
+        items: [
+          {
+            idPro: 1,
+            idSuc: 1,
+            nombrePro: 'Jugo de Naranja',
+            precioVentaPro: 25,
+            costoPro: 10,
+            existenciaPro: 8,
+            stockMinimoPro: 2,
+            idMarca: 1,
+            idCat: 1,
+            activoPro: true,
+          },
+          {
+            idPro: 2,
+            idSuc: 1,
+            nombrePro: 'Jugo Inactivo',
+            precioVentaPro: 25,
+            costoPro: 10,
+            existenciaPro: 0,
+            stockMinimoPro: 2,
+            idMarca: 1,
+            idCat: 1,
+            activoPro: false,
+          },
+        ],
+        nextCursor: 'cursor-2',
+        hasMore: true,
+      });
+      jest.spyOn(catalogoRepository, 'listMarcas').mockResolvedValue([{ idMarca: 1, nombreMarca: 'Del Valle' } as any]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 1, nombreCat: 'Bebidas' } as any]);
+
+      const pagina = await productosService.listarPublicoPaginado({ limit: 1, q: '  NARANJA ' });
+
+      expect(pageSpy).toHaveBeenCalledWith(1, expect.objectContaining({ limit: 1, cursor: null, soloActivos: true }));
+      expect(pagina.items).toHaveLength(1);
+      expect(pagina.items[0]?.nombre).toBe('Jugo de Naranja');
+      expect(pagina.items[0]?.marca?.nombre).toBe('Del Valle');
+      expect(pagina.items[0]?.categoria?.nombre).toBe('Bebidas');
+      expect(pagina.nextCursor).toBe('cursor-2');
+      expect(pagina.hasMore).toBe(true);
+      expect(pagina.categorias?.[0]?.nombre).toBe('Bebidas');
+    });
+
+    it('listarPublicoPaginado continúa con el cursor hasta completar la página y respeta filtros', async () => {
+      const pageSpy = jest
+        .spyOn(productoRepository, 'listProductosPage')
+        .mockResolvedValueOnce({
+          items: [
+            {
+              idPro: 1,
+              idSuc: 1,
+              nombrePro: 'Sin coincidencia',
+              precioVentaPro: 10,
+              costoPro: 5,
+              existenciaPro: 2,
+              stockMinimoPro: 1,
+              idMarca: 2,
+              idCat: 1,
+              activoPro: true,
+            },
+          ],
+          nextCursor: 'cursor-2',
+          hasMore: true,
+        })
+        .mockResolvedValueOnce({
+          items: [
+            {
+              idPro: 2,
+              idSuc: 1,
+              nombrePro: 'Agua Natural',
+              precioVentaPro: 12,
+              costoPro: 5,
+              existenciaPro: 5,
+              stockMinimoPro: 1,
+              idMarca: 1,
+              idCat: 2,
+              activoPro: true,
+            },
+          ],
+          nextCursor: null,
+          hasMore: false,
+        });
+      jest
+        .spyOn(catalogoRepository, 'listMarcas')
+        .mockResolvedValue([
+          { idMarca: 1, nombreMarca: 'Bonafont' } as any,
+          { idMarca: 2, nombreMarca: 'Otra' } as any,
+        ]);
+      jest.spyOn(catalogoRepository, 'listCategorias').mockResolvedValue([{ idCat: 2, nombreCat: 'Bebidas' } as any]);
+
+      const pagina = await productosService.listarPublicoPaginado({
+        limit: 1,
+        cursor: null,
+        q: 'agua',
+        idCat: 2,
+        idMarca: 1,
+      });
+
+      expect(pageSpy).toHaveBeenNthCalledWith(
+        1,
+        1,
+        expect.objectContaining({ limit: 1, cursor: null, idCat: 2, idMarca: 1 }),
+      );
+      expect(pageSpy).toHaveBeenNthCalledWith(
+        2,
+        1,
+        expect.objectContaining({ limit: 1, cursor: 'cursor-2', idCat: 2, idMarca: 1 }),
+      );
+      expect(pagina.items).toHaveLength(1);
+      expect(pagina.items[0]?.nombre).toBe('Agua Natural');
+      expect(pagina.nextCursor).toBeNull();
+      expect(pagina.hasMore).toBe(false);
+    });
+
+    it('listarPublicoPaginado valida el límite máximo', async () => {
+      await expect(productosService.listarPublicoPaginado({ limit: 51 })).rejects.toMatchObject({ status: 400 });
+      await expect(productosService.listarPublicoPaginado({ limit: 0 })).rejects.toMatchObject({ status: 400 });
+    });
+
     it('buscarPorQR debe retornar el producto si existe', async () => {
       jest.spyOn(productoRepository, 'findByCodigoQR').mockResolvedValue({
         idPro: 2,

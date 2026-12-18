@@ -3,6 +3,7 @@ import type { Page, Route } from '@playwright/test';
 export interface MockRequest {
   method: string;
   path: string;
+  query: Record<string, string>;
   body: unknown;
   headers: Record<string, string>;
 }
@@ -33,6 +34,7 @@ export class ApiMock {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname.replace(/^\/api/, '') || '/';
+    const query = Object.fromEntries(url.searchParams.entries());
     const method = req.method().toUpperCase();
     const rawBody = req.postData();
     let body: unknown = null;
@@ -43,7 +45,7 @@ export class ApiMock {
         body = rawBody;
       }
     }
-    const mockReq: MockRequest = { method, path, body, headers: req.headers() };
+    const mockReq: MockRequest = { method, path, query, body, headers: req.headers() };
     this.requests.push(mockReq);
     const reply = this.handler ? await this.handler(mockReq) : undefined;
     if (reply) {
@@ -71,7 +73,8 @@ export class ApiMock {
       return;
     }
     if (method === 'GET' && path === '/public/productos') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      const body = mockReq.query.limit ? { items: [], nextCursor: null, hasMore: false, categorias: [] } : [];
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
       return;
     }
     await route.fulfill({

@@ -1,6 +1,12 @@
 import { Request, Response } from 'express';
-import { productosService, IProductosService } from './productos.service';
-import { idValido, texto } from '../../utils/formatters';
+import {
+  productosService,
+  IProductosService,
+  CATALOGO_PUBLICO_LIMITE_MAX,
+  type OpcionesCatalogoPublico,
+} from './productos.service';
+import { idValido, texto, errorFuncional } from '../../utils/formatters';
+import { decodificarCursor } from '../../db/base.repository';
 
 /**
  * ProductosController: Controlador HTTP desacoplado mediante el Principio de Inversión
@@ -19,9 +25,56 @@ export class ProductosController {
     res.json(productos);
   }
 
-  async listarPublico(_req: Request, res: Response): Promise<void> {
-    const productos = await this.service.listarPublico();
-    res.json(productos);
+  async listarPublico(req: Request, res: Response): Promise<void> {
+    const query = (req?.query || {}) as Record<string, unknown>;
+    const esPaginada = ['limit', 'cursor', 'q', 'idCat', 'idMarca'].some((clave) => query[clave] !== undefined);
+    if (!esPaginada) {
+      const productos = await this.service.listarPublico();
+      res.json(productos);
+      return;
+    }
+
+    const resultado = await this.service.listarPublicoPaginado(this.parsearOpcionesCatalogo(query));
+    res.json(resultado);
+  }
+
+  private parsearOpcionesCatalogo(query: Record<string, unknown>): OpcionesCatalogoPublico {
+    let limit: number | undefined;
+    if (query['limit'] !== undefined && query['limit'] !== '') {
+      limit = Number(query['limit']);
+      if (!Number.isInteger(limit) || limit < 1 || limit > CATALOGO_PUBLICO_LIMITE_MAX) {
+        throw errorFuncional(`El límite de productos debe ser un entero entre 1 y ${CATALOGO_PUBLICO_LIMITE_MAX}`, 400);
+      }
+    }
+
+    const cursor = texto(query['cursor']) || null;
+    if (cursor) {
+      if (cursor.length > 4096) throw errorFuncional('Cursor de paginación no válido', 400);
+      try {
+        decodificarCursor(cursor);
+      } catch {
+        throw errorFuncional('Cursor de paginación no válido', 400);
+      }
+    }
+
+    const q = texto(query['q']) || null;
+    if (q && q.length > 100) {
+      throw errorFuncional('La búsqueda no puede superar 100 caracteres', 400);
+    }
+
+    let idCat: number | null = null;
+    if (query['idCat'] !== undefined && query['idCat'] !== '') {
+      idCat = idValido(query['idCat']);
+      if (idCat === null) throw errorFuncional('La categoría indicada no es válida', 400);
+    }
+
+    let idMarca: number | null = null;
+    if (query['idMarca'] !== undefined && query['idMarca'] !== '') {
+      idMarca = idValido(query['idMarca']);
+      if (idMarca === null) throw errorFuncional('La marca indicada no es válida', 400);
+    }
+
+    return { limit, cursor, q, idCat, idMarca };
   }
 
   async buscarPorQR(req: Request, res: Response): Promise<void> {

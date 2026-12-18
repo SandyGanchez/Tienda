@@ -8,11 +8,13 @@ import {
   type ProductoListDto,
   type ProductoDtoInput,
 } from '../../dtos/producto.dto';
+import { toCategoriaDto, type CategoriaDto } from '../../dtos/catalogo.dto';
 import {
   productoRepository,
   IProductoRepository,
   type ProductoEntity,
 } from '../../db/repositories/producto.repository';
+import { MAX_PAGINAS_DEFENSIVO } from '../../db/base.repository';
 import { catalogoRepository, ICatalogoRepository } from '../../db/repositories/catalogo.repository';
 import { pedidoRepository, IPedidoRepository } from '../../db/repositories/pedido.repository';
 import { mermaRepository, IMermaRepository } from '../../db/repositories/merma.repository';
@@ -64,8 +66,32 @@ export function validarProducto(producto: Record<string, unknown>): string | nul
  * - IProductoAdminService: Operaciones de administración y gestión de inventario
  * - IProductoPosService: Operaciones de búsqueda por código y caja
  */
+export const CATALOGO_PUBLICO_LIMITE_DEFECTO = 16;
+export const CATALOGO_PUBLICO_LIMITE_MAX = 50;
+
+export interface OpcionesCatalogoPublico {
+  limit?: number;
+  cursor?: string | null;
+  q?: string | null;
+  idCat?: number | null;
+  idMarca?: number | null;
+}
+
+export interface PaginaCatalogoPublico {
+  items: Array<ProductoListDto | null>;
+  nextCursor: string | null;
+  hasMore: boolean;
+  categorias: Array<CategoriaDto | null>;
+}
+
+type ProductoCatalogoEnriquecido = ProductoEntity & {
+  nombreMarca: string | null;
+  nombreCat: string | null;
+};
+
 export interface IProductoPublicService {
   listarPublico(): Promise<Array<ProductoListDto | null>>;
+  listarPublicoPaginado(opciones?: OpcionesCatalogoPublico): Promise<PaginaCatalogoPublico>;
   consultarExterno(codigo: string): Promise<ExternalProductResult>;
 }
 
@@ -162,6 +188,90 @@ export class ProductosService implements IProductosService {
   async listarPublico(): Promise<Array<ProductoListDto | null>> {
     const prods = await this.repo.listProductos(SUCURSAL_POR_DEFECTO, { soloActivos: true });
     return prods.map((p) => toProductoListDto(p));
+  }
+
+  async listarPublicoPaginado(opciones: OpcionesCatalogoPublico = {}): Promise<PaginaCatalogoPublico> {
+    const limite = opciones.limit ?? CATALOGO_PUBLICO_LIMITE_DEFECTO;
+    if (!Number.isInteger(limite) || limite < 1 || limite > CATALOGO_PUBLICO_LIMITE_MAX) {
+      throw errorFuncional(`El límite de productos debe ser un entero entre 1 y ${CATALOGO_PUBLICO_LIMITE_MAX}`, 400);
+    }
+
+    const termino = (opciones.q || '').trim().toLocaleLowerCase('es-MX');
+    const idCat = opciones.idCat && opciones.idCat > 0 ? opciones.idCat : null;
+    const idMarca = opciones.idMarca && opciones.idMarca > 0 ? opciones.idMarca : null;
+
+    const [marcas, categorias] = await Promise.all([
+      this.catalogos.listMarcas(SUCURSAL_POR_DEFECTO, { soloActivas: true }),
+      this.catalogos.listCategorias(SUCURSAL_POR_DEFECTO, { soloActivas: true }),
+    ]);
+    const marcasMap = new Map(marcas.map((m) => [String(m.idMarca), m.nombreMarca]));
+    const categoriasMap = new Map(categorias.map((c) => [String(c.idCat), c.nombreCat]));
+
+    const items: ProductoCatalogoEnriquecido[] = [];
+    let cursor = opciones.cursor?.trim() || null;
+    let nextCursor: string | null = null;
+    let hasMore = false;
+    let paginas = 0;
+
+    while (items.length < limite) {
+      paginas += 1;
+      if (paginas > MAX_PAGINAS_DEFENSIVO) {
+        throw errorFuncional('La consulta del catálogo excede el límite defensivo de páginas', 500);
+      }
+
+      const pagina = await this.repo.listProductosPage(SUCURSAL_POR_DEFECTO, {
+        limit: limite - items.length,
+        cursor,
+        soloActivos: true,
+        idCat: idCat ?? undefined,
+        idMarca: idMarca ?? undefined,
+      });
+
+      for (const producto of pagina.items) {
+        const enriquecido: ProductoCatalogoEnriquecido = {
+          ...producto,
+          nombreMarca:
+            (producto.idMarca ? marcasMap.get(String(producto.idMarca)) : null) ?? producto.marcaNombre ?? null,
+          nombreCat:
+            (producto.idCat ? categoriasMap.get(String(producto.idCat)) : null) ?? producto.categoriaNombre ?? null,
+        };
+        if (enriquecido.activoPro === false) continue;
+        if (idCat !== null && Number(enriquecido.idCat) !== idCat) continue;
+        if (idMarca !== null && Number(enriquecido.idMarca) !== idMarca) continue;
+        if (termino && !this.coincideBusquedaCatalogo(enriquecido, termino)) continue;
+
+        items.push(enriquecido);
+        if (items.length >= limite) break;
+      }
+
+      nextCursor = pagina.nextCursor;
+      hasMore = pagina.hasMore;
+      if (items.length >= limite) break;
+      if (!pagina.hasMore || !pagina.nextCursor) {
+        nextCursor = null;
+        hasMore = false;
+        break;
+      }
+      cursor = pagina.nextCursor;
+    }
+
+    return {
+      items: items.map((producto) => toProductoListDto(producto)),
+      nextCursor: hasMore ? nextCursor : null,
+      hasMore: Boolean(hasMore && nextCursor),
+      categorias: categorias.map((categoria) => toCategoriaDto(categoria)),
+    };
+  }
+
+  private coincideBusquedaCatalogo(producto: ProductoCatalogoEnriquecido, termino: string): boolean {
+    const valores = [
+      producto.nombrePro,
+      producto.nombreMarca,
+      producto.nombreCat,
+      producto.marcaNombre,
+      producto.categoriaNombre,
+    ];
+    return valores.some((valor) => typeof valor === 'string' && valor.toLocaleLowerCase('es-MX').includes(termino));
   }
 
   async buscarPorQR(codigoQR: string): Promise<ProductoDto | null> {

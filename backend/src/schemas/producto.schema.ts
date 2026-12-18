@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { idValido } from '../utils/formatters';
 
 export const baseProductoSchema = z.object({
   nombre: z.string().trim().min(1, { message: 'El nombre del producto es obligatorio' }).max(150),
@@ -36,3 +37,24 @@ export const crearProductoSchema = baseProductoSchema.refine(
 );
 
 export const actualizarProductoSchema = baseProductoSchema.partial();
+
+const filtroIdPublicoSchema = z
+  .string()
+  .trim()
+  .min(1, { message: 'El identificador del filtro no es válido' })
+  .max(64, { message: 'El identificador del filtro no es válido' })
+  .refine((valor) => idValido(valor) !== null, { message: 'El identificador del filtro no es válido' });
+
+export const productosPublicosQuerySchema = z.object({
+  limit: z
+    .union([z.number(), z.string()])
+    .transform((valor) => Number(valor))
+    .refine((valor) => Number.isInteger(valor) && valor >= 1 && valor <= 50, {
+      message: 'El límite de productos debe ser un entero entre 1 y 50',
+    })
+    .optional(),
+  cursor: z.string().trim().max(4096, { message: 'Cursor de paginación no válido' }).optional(),
+  q: z.string().trim().max(100, { message: 'La búsqueda no puede superar 100 caracteres' }).optional(),
+  idCat: filtroIdPublicoSchema.optional(),
+  idMarca: filtroIdPublicoSchema.optional(),
+});
