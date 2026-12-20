@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -82,7 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -115,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -180,7 +180,7 @@ jobs:
           fi
           terraform validate
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: ${{ env.AWS_ACCESS_KEY_ID != '' && env.TF_VAR_jwt_secret != '' && env.TF_VAR_google_client_id != '' && env.TF_VAR_google_client_secret != '' && env.TF_VAR_hashids_salt != '' }}
         with:
           node-version: 24
