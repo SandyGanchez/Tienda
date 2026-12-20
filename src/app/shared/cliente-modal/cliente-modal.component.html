@@ -1,7 +1,7 @@
 <app-modal-shell
   [isOpen]="isOpen"
-  title="Registrar Nuevo Cliente"
-  subtitle="Completa los datos para su cuenta de fiado y contacto"
+  [title]="titulo"
+  [subtitle]="subtitulo"
   [size]="'md'"
   [backdropDismiss]="false"
   [showFooter]="true"
@@ -112,10 +112,13 @@
                 -webkit-user-select: text !important;
                 user-select: text !important;
               "
+              [class.border-error]="!!errorCorreo"
               [(ngModel)]="form.correoCliente"
+              (input)="errorCorreo = ''"
               (keydown.enter)="onSave()"
             />
           </div>
+          <p *ngIf="errorCorreo" class="text-xs text-error mt-1 ml-1 font-sans">{{ errorCorreo }}</p>
         </div>
       </div>
 
@@ -140,13 +143,16 @@
                 -webkit-user-select: text !important;
                 user-select: text !important;
               "
+              [class.border-error]="!!errorLimite"
               [(ngModel)]="form.limiteCredito"
+              (input)="errorLimite = ''"
               (keydown.enter)="onSave()"
             />
           </div>
+          <p *ngIf="errorLimite" class="text-xs text-error mt-1 ml-1 font-sans">{{ errorLimite }}</p>
         </div>
 
-        <div>
+        <div *ngIf="!esEdicion">
           <label
             class="block font-sans font-semibold text-xs text-tertiary font-bold mb-1 ml-1 flex items-center gap-1"
           >
@@ -167,12 +173,27 @@
                 -webkit-user-select: text !important;
                 user-select: text !important;
               "
+              [class.border-error]="!!errorDeuda"
               [(ngModel)]="form.deudaInicial"
+              (input)="errorDeuda = ''"
               (keydown.enter)="onSave()"
             />
           </div>
+          <p *ngIf="errorDeuda" class="text-xs text-error mt-1 ml-1 font-sans">{{ errorDeuda }}</p>
           <p class="text-[11px] text-on-surface-variant/80 mt-1 ml-1 font-sans">
             ¿Ya te debía antes de registrarlo? Se registrará como deuda inicial.
+          </p>
+        </div>
+
+        <div *ngIf="esEdicion" class="rounded-xl border border-surface-variant/30 bg-surface-container px-4 py-3">
+          <span class="block font-sans text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant"
+            >Saldo pendiente actual</span
+          >
+          <strong class="font-heading text-xl font-bold text-on-surface">
+            {{ moneda(clienteEditar?.saldoDeudor) }}
+          </strong>
+          <p class="font-sans text-[11px] text-on-surface-variant mt-1">
+            Los abonos y cargos se gestionan desde la Libreta de Fiados.
           </p>
         </div>
       </div>
@@ -230,7 +251,7 @@
       (click)="onSave()"
     >
       <app-ui-spinner *ngIf="saving" name="crescent" class="w-4 h-4"></app-ui-spinner>
-      {{ saving ? 'Guardando...' : 'Guardar y Seleccionar' }}
+      {{ textoGuardar }}
     </button>
   </div>
 </app-modal-shell>

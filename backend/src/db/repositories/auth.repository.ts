@@ -128,6 +128,7 @@ export class AuthRepository implements IAuthRepository {
     telefono?: string;
   }): Promise<ClienteEntity> {
     const idCliente = await getNextSequence('cliente', 4);
+    const now = new Date().toISOString();
     const item: ClienteEntity = {
       idCliente,
       nombreCliente: data.nombreCliente,
@@ -137,6 +138,8 @@ export class AuthRepository implements IAuthRepository {
       fotoPerfil: data.fotoPerfil || null,
       telefono: data.telefono || null,
       estadoCliente: true,
+      fechaRegistro: now,
+      ultimoAcceso: null,
     };
 
     const gsi2pk = item.googleSub ? `GOOGLE#${item.googleSub}` : `EMAIL#${item.correoCliente.toLowerCase()}`;

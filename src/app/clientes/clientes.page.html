@@ -1,0 +1,372 @@
+<app-admin-shell menuId="admin-clientes-menu" contentId="admin-clientes-content" activeSection="clientes">
+  <div class="max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6 pb-24">
+    <!-- Header de la sección -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <span class="font-sans font-semibold text-xs text-primary/70 uppercase tracking-widest block mb-1"
+          >Directorio</span
+        >
+        <h1 class="font-heading font-bold text-2xl md:text-3xl text-primary">Clientes</h1>
+        <p class="font-sans text-sm text-on-surface-variant">
+          Consulta y actualiza los datos de contacto, crédito y estado de los clientes de la tienda.
+        </p>
+      </div>
+      <button
+        type="button"
+        (click)="nuevo()"
+        class="flex items-center justify-center gap-2 bg-primary hover:bg-primary-container text-on-primary font-sans font-semibold text-sm px-5 py-2.5 rounded-full shadow-sm transition-all active:scale-95 self-start sm:self-auto"
+      >
+        <span class="material-symbols-outlined text-lg">person_add</span>
+        Nuevo cliente
+      </button>
+    </header>
+
+    <!-- Tarjetas de Resumen Interactivas -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4" *ngIf="!cargando && !errorCarga && clientes.length">
+      <!-- Todos -->
+      <article
+        (click)="seleccionarFiltro('todos')"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-4 shadow-sm border border-surface-variant/30 hover:border-primary/40 flex items-center gap-3.5"
+        [class.ring-2]="filtro === 'todos'"
+        [class.ring-primary]="filtro === 'todos'"
+      >
+        <div
+          class="w-11 h-11 rounded-2xl bg-primary-container/20 text-primary flex items-center justify-center shrink-0"
+        >
+          <span class="material-symbols-outlined text-2xl">group</span>
+        </div>
+        <div class="min-w-0">
+          <span class="font-sans text-xs text-on-surface-variant block truncate">Total clientes</span>
+          <strong class="font-heading font-bold text-xl md:text-2xl text-on-surface leading-tight"
+            >{{ totalClientes }}</strong
+          >
+        </div>
+      </article>
+
+      <!-- Activos -->
+      <article
+        (click)="seleccionarFiltro('activos')"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-4 shadow-sm border border-surface-variant/30 hover:border-tertiary flex items-center gap-3.5"
+        [class.ring-2]="filtro === 'activos'"
+        [class.ring-tertiary]="filtro === 'activos'"
+      >
+        <div class="w-11 h-11 rounded-2xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-2xl">check_circle</span>
+        </div>
+        <div class="min-w-0">
+          <span class="font-sans text-xs text-on-surface-variant block truncate">Activos</span>
+          <strong class="font-heading font-bold text-xl md:text-2xl text-tertiary leading-tight"
+            >{{ clientesActivos }}</strong
+          >
+        </div>
+      </article>
+
+      <!-- Inactivos -->
+      <article
+        (click)="seleccionarFiltro('inactivos')"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-4 shadow-sm border border-surface-variant/30 hover:border-error flex items-center gap-3.5"
+        [class.ring-2]="filtro === 'inactivos'"
+        [class.ring-error]="filtro === 'inactivos'"
+      >
+        <div class="w-11 h-11 rounded-2xl bg-error-container text-error flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-2xl">pause_circle</span>
+        </div>
+        <div class="min-w-0">
+          <span class="font-sans text-xs text-on-surface-variant block truncate">Inactivos</span>
+          <strong class="font-heading font-bold text-xl md:text-2xl text-error leading-tight"
+            >{{ clientesInactivos }}</strong
+          >
+        </div>
+      </article>
+
+      <!-- Con adeudo -->
+      <article
+        (click)="seleccionarFiltro('con-deuda')"
+        class="cursor-pointer transition-all active:scale-95 bg-surface-container-lowest rounded-[20px] p-4 shadow-sm border border-surface-variant/30 hover:border-amber-500 flex items-center gap-3.5"
+        [class.ring-2]="filtro === 'con-deuda'"
+        [class.ring-amber-500]="filtro === 'con-deuda'"
+      >
+        <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-2xl">account_balance_wallet</span>
+        </div>
+        <div class="min-w-0">
+          <span class="font-sans text-xs text-on-surface-variant block truncate">Con adeudo</span>
+          <strong class="font-heading font-bold text-xl md:text-2xl text-amber-700 leading-tight"
+            >{{ clientesConAdeudo }}</strong
+          >
+        </div>
+      </article>
+    </section>
+
+    <!-- Buscador y filtros -->
+    <section
+      class="bg-surface-container-lowest rounded-[20px] p-3.5 shadow-sm border border-surface-variant/30 flex items-center gap-3"
+    >
+      <div class="relative flex-1 w-full">
+        <span
+          class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-outline-variant text-[20px]"
+          >search</span
+        >
+        <input
+          type="text"
+          [(ngModel)]="busqueda"
+          placeholder="Buscar por nombre, teléfono, correo o dirección..."
+          class="w-full bg-surface-container border border-outline-variant/30 rounded-xl py-2.5 pl-10 pr-4 font-sans text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-outline-variant/70"
+        />
+      </div>
+      <button
+        *ngIf="filtrosActivos"
+        type="button"
+        (click)="limpiarFiltros()"
+        class="text-xs font-sans font-semibold text-primary hover:underline px-2 py-1 shrink-0"
+      >
+        Limpiar filtros
+      </button>
+    </section>
+
+    <!-- Skeletons durante carga -->
+    <div class="space-y-3" *ngIf="cargando">
+      <div
+        *ngFor="let i of [1, 2, 3, 4]"
+        class="bg-surface-container-lowest rounded-[22px] p-4 md:p-5 shadow-sm border border-surface-variant/30 animate-pulse flex items-center gap-4"
+      >
+        <div class="w-14 h-14 rounded-2xl bg-surface-variant/60 shrink-0"></div>
+        <div class="space-y-2 flex-1">
+          <div class="h-4 bg-surface-variant/60 rounded w-44"></div>
+          <div class="h-3 bg-surface-variant/60 rounded w-60"></div>
+        </div>
+        <div class="hidden sm:block w-32 h-10 bg-surface-variant/60 rounded-xl"></div>
+      </div>
+    </div>
+
+    <!-- Estado de error -->
+    <div
+      *ngIf="!cargando && errorCarga"
+      class="flex flex-col items-center justify-center py-16 text-on-surface-variant bg-surface-container-lowest rounded-2xl border border-error/30 text-center shadow-sm p-6"
+    >
+      <div class="w-14 h-14 rounded-2xl bg-error-container text-error flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-3xl">cloud_off</span>
+      </div>
+      <h3 class="font-heading text-lg font-bold text-on-surface">No pudimos cargar los clientes</h3>
+      <p class="font-sans text-sm mt-1 mb-4 text-on-surface-variant max-w-sm">
+        Revisa tu conexión e inténtalo de nuevo para consultar el directorio de clientes.
+      </p>
+      <button
+        type="button"
+        (click)="cargarClientes()"
+        class="bg-primary text-on-primary font-sans font-semibold text-sm px-6 py-2.5 rounded-full shadow-sm hover:bg-primary-container transition-all"
+      >
+        Reintentar
+      </button>
+    </div>
+
+    <!-- Estado Vacío: Sin clientes registrados -->
+    <div
+      *ngIf="!cargando && !errorCarga && !clientes.length"
+      class="flex flex-col items-center justify-center py-16 text-on-surface-variant bg-surface-container-lowest rounded-2xl border border-outline-variant/30 text-center shadow-sm p-6"
+    >
+      <div class="w-14 h-14 rounded-2xl bg-primary-container/20 text-primary flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-3xl">groups</span>
+      </div>
+      <h3 class="font-heading text-lg font-bold text-on-surface">No hay clientes registrados</h3>
+      <p class="font-sans text-sm mt-1 mb-4 text-on-surface-variant max-w-sm">
+        Registra a tu primer cliente para llevar el control de sus datos de contacto y crédito.
+      </p>
+      <button
+        type="button"
+        (click)="nuevo()"
+        class="bg-primary text-on-primary font-sans font-semibold text-sm px-6 py-2.5 rounded-full shadow-sm hover:bg-primary-container transition-all"
+      >
+        Registrar cliente
+      </button>
+    </div>
+
+    <!-- Estado Vacío: Filtros sin coincidencias -->
+    <div
+      *ngIf="!cargando && !errorCarga && clientes.length && !filtrados.length"
+      class="flex flex-col items-center justify-center py-16 text-on-surface-variant bg-surface-container-lowest rounded-2xl border border-outline-variant/30 text-center shadow-sm p-6"
+    >
+      <div
+        class="w-14 h-14 rounded-2xl bg-surface-container text-outline-variant flex items-center justify-center mb-3"
+      >
+        <span class="material-symbols-outlined text-3xl">search_off</span>
+      </div>
+      <h3 class="font-heading text-lg font-bold text-on-surface">Sin resultados</h3>
+      <p class="font-sans text-sm mt-1 text-on-surface-variant max-w-sm">
+        No encontramos clientes que coincidan con la búsqueda o los filtros seleccionados.
+      </p>
+      <button
+        type="button"
+        (click)="limpiarFiltros()"
+        class="mt-4 text-xs font-sans font-semibold text-primary hover:underline"
+      >
+        Mostrar todos los clientes
+      </button>
+    </div>
+
+    <!-- Lista de Clientes -->
+    <section class="space-y-4" *ngIf="!cargando && !errorCarga && filtrados.length">
+      <div class="flex items-center justify-between">
+        <span class="font-sans font-semibold text-xs text-outline uppercase tracking-wider">Clientes</span>
+        <span class="font-sans text-xs text-on-surface-variant"
+          >{{ filtrados.length }} de {{ totalClientes }} {{ totalClientes === 1 ? 'cliente' : 'clientes' }}</span
+        >
+      </div>
+
+      <div class="space-y-3">
+        <article
+          *ngFor="let c of filtrados; trackBy: trackById"
+          class="bg-surface-container-lowest rounded-[22px] p-4 md:p-5 shadow-sm border border-surface-variant/30 hover:shadow-md hover:border-primary/30 transition-all duration-200"
+        >
+          <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+            <!-- Avatar + Información -->
+            <div class="flex items-start gap-4 min-w-0 flex-1">
+              <div
+                class="w-14 h-14 rounded-2xl bg-primary-container/20 border border-primary/20 overflow-hidden flex items-center justify-center shrink-0 shadow-xs"
+              >
+                <img
+                  *ngIf="resolverFoto(c.fotoPerfil) as foto; else avatarFallback"
+                  [src]="foto"
+                  (error)="onFotoError(c.fotoPerfil)"
+                  referrerpolicy="no-referrer"
+                  [alt]="c.nombreCompleto"
+                  class="w-full h-full object-cover"
+                />
+                <ng-template #avatarFallback>
+                  <span class="font-heading font-bold text-lg text-primary">{{ iniciales(c) }}</span>
+                </ng-template>
+              </div>
+
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="font-heading font-bold text-base text-on-surface break-words">{{ c.nombreCompleto }}</h2>
+
+                  <!-- Badge Activo / Inactivo -->
+                  <span
+                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                    [ngClass]="
+                      c.estado
+                        ? 'bg-tertiary-fixed text-tertiary border border-tertiary/20'
+                        : 'bg-error-container text-error border border-error/20'
+                    "
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full" [ngClass]="c.estado ? 'bg-tertiary' : 'bg-error'"></span>
+                    <span>{{ c.estado ? 'Activo' : 'Inactivo' }}</span>
+                  </span>
+
+                  <!-- Badge Cliente de App -->
+                  <span
+                    *ngIf="c.esClienteApp"
+                    class="inline-flex items-center gap-1 text-[11px] font-sans font-bold px-2.5 py-0.5 rounded-full bg-primary-container/20 text-primary border border-primary/20"
+                  >
+                    <span class="material-symbols-outlined text-[13px]">smartphone</span>
+                    Cliente de App
+                  </span>
+                </div>
+
+                <!-- Contacto -->
+                <div
+                  class="flex items-center gap-x-4 gap-y-1 text-xs font-sans text-on-surface-variant flex-wrap pt-0.5"
+                >
+                  <span *ngIf="c.telefono" class="flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[15px] text-outline">call</span>
+                    <a [href]="'tel:' + c.telefono" class="hover:underline hover:text-primary">{{ c.telefono }}</a>
+                  </span>
+
+                  <span *ngIf="c.correo" class="flex items-center gap-1 min-w-0">
+                    <span class="material-symbols-outlined text-[15px] text-outline">mail</span>
+                    <a [href]="'mailto:' + c.correo" class="hover:underline hover:text-primary truncate max-w-[220px]"
+                      >{{ c.correo }}</a
+                    >
+                  </span>
+
+                  <span *ngIf="c.direccion" class="flex items-center gap-1 min-w-0">
+                    <span class="material-symbols-outlined text-[15px] text-outline">home</span>
+                    <span class="truncate max-w-[260px]">{{ c.direccion }}</span>
+                  </span>
+                </div>
+
+                <!-- Metadata -->
+                <div class="flex items-center gap-x-4 gap-y-1 text-[11px] font-sans text-outline flex-wrap">
+                  <span *ngIf="c.fechaRegistro" class="flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[14px]">event</span>
+                    Registrado: {{ c.fechaRegistro | date: 'mediumDate' }}
+                  </span>
+
+                  <span *ngIf="c.notas" class="flex items-center gap-1 min-w-0">
+                    <span class="material-symbols-outlined text-[14px]">sticky_note_2</span>
+                    <span class="truncate max-w-[300px]">{{ c.notas }}</span>
+                  </span>
+
+                  <span *ngIf="c.esClienteApp && c.ultimoAcceso" class="flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[14px]">login</span>
+                    Último acceso: {{ c.ultimoAcceso | date: 'mediumDate' }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Saldo y acciones -->
+            <div class="flex flex-col items-stretch md:items-end gap-3 shrink-0 w-full md:w-auto">
+              <div
+                class="rounded-2xl border border-surface-variant/30 bg-surface-container px-4 py-3 flex flex-col items-end gap-0.5 w-full md:w-auto md:min-w-[200px]"
+              >
+                <span class="font-sans text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant"
+                  >Saldo pendiente</span
+                >
+                <strong
+                  class="font-heading font-bold text-lg leading-tight"
+                  [ngClass]="c.saldoDeudor > 0 ? 'text-error' : 'text-tertiary'"
+                  >{{ moneda(c.saldoDeudor) }}</strong
+                >
+                <span class="font-sans text-[11px] text-on-surface-variant"
+                  >Límite: {{ c.limiteCredito !== null ? moneda(c.limiteCredito) : 'Sin límite' }}</span
+                >
+              </div>
+
+              <div class="flex items-center gap-2 justify-end">
+                <button
+                  type="button"
+                  (click)="editar(c)"
+                  class="border border-outline-variant/40 hover:bg-surface-container text-on-surface font-sans font-semibold text-xs py-2 px-3.5 rounded-xl transition-all active:scale-95 flex items-center gap-1.5 shadow-xs"
+                >
+                  <span class="material-symbols-outlined text-base text-primary">edit</span>
+                  Editar
+                </button>
+
+                <button
+                  type="button"
+                  (click)="cambiarEstado(c)"
+                  [disabled]="cambiandoEstadoId === c.id"
+                  class="font-sans font-semibold text-xs py-2 px-3.5 rounded-xl transition-all active:scale-95 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  [ngClass]="
+                    c.estado
+                      ? 'text-error hover:bg-error-container/20 border border-error/30'
+                      : 'text-tertiary hover:bg-tertiary-fixed/30 border border-tertiary/30'
+                  "
+                >
+                  <span class="material-symbols-outlined text-base"
+                    >{{ c.estado ? 'pause_circle' : 'check_circle' }}</span
+                  >
+                  {{ c.estado ? 'Desactivar' : 'Activar' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+</app-admin-shell>
+
+<!-- =========================================================
+     MODAL NUEVO / EDITAR CLIENTE
+========================================================== -->
+<app-cliente-modal
+  [isOpen]="modal"
+  [saving]="guardando"
+  [clienteEditar]="editando"
+  [submitLabel]="editando ? 'Guardar cambios' : 'Registrar cliente'"
+  (saved)="guardar($event)"
+  (cancelled)="cerrarModal()"
+></app-cliente-modal>
