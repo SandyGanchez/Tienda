@@ -43,7 +43,26 @@ const DEFAULT_FILES = [
   'terraform/terraform.tfstate',
   'terraform/terraform.tfstate.backup',
   'backend/src/config/fcm-credentials.json',
+  'backups/keys/ota-private.pem',
+  'backups/keys/tienda-release.p12',
+  'backups/keys/keystore-credentials.txt',
+  'android/keystore/tienda-release.p12',
+  'android/keystore.properties',
+  'android/app/google-services.json',
 ];
+
+// En el respaldo por defecto estos archivos son obligatorios: sin ellos no se
+// pueden firmar APK/OTA, autenticar Google/FCM ni reconstruir la infraestructura.
+const CRITICAL_FILES = new Set([
+  'terraform/terraform.tfvars',
+  'backend/src/config/fcm-credentials.json',
+  'backups/keys/ota-private.pem',
+  'backups/keys/tienda-release.p12',
+  'backups/keys/keystore-credentials.txt',
+  'android/keystore/tienda-release.p12',
+  'android/keystore.properties',
+  'android/app/google-services.json',
+]);
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -56,16 +75,31 @@ async function main() {
   const credentials = profile ? fromIni({ profile }) : undefined;
   const s3 = new S3Client({ region, ...(credentials ? { credentials } : {}) });
 
-  const filesArg =
-    typeof args.files === 'string'
-      ? args.files
-          .split(',')
-          .map((f) => f.trim())
-          .filter(Boolean)
-      : DEFAULT_FILES;
+  const usandoDefault = typeof args.files !== 'string';
+  const filesArg = usandoDefault
+    ? DEFAULT_FILES
+    : args.files
+        .split(',')
+        .map((f) => f.trim())
+        .filter(Boolean);
   const entries = [];
 
   console.log(`[backup-config] Bucket=s3://${backupBucket}/config/${timestamp}/ Perfil=${profile}`);
+
+  for (const relPath of filesArg) {
+    const absPath = path.resolve(repoRoot, relPath);
+    if (!absPath.startsWith(repoRoot + path.sep)) {
+      throw new Error(`Ruta fuera del repo rechazada: ${relPath}`);
+    }
+    if (usandoDefault && CRITICAL_FILES.has(relPath)) {
+      if (!fs.existsSync(absPath)) {
+        throw new Error(`[backup-config] Falta archivo crítico obligatorio: ${relPath}`);
+      }
+      if (fs.statSync(absPath).size === 0) {
+        throw new Error(`[backup-config] Archivo crítico vacío: ${relPath}`);
+      }
+    }
+  }
 
   for (const relPath of filesArg) {
     const absPath = path.resolve(repoRoot, relPath);
@@ -91,6 +125,7 @@ async function main() {
         Key: key,
         Body: data,
         ContentType: 'application/octet-stream',
+        ServerSideEncryption: 'AES256',
         Metadata: { sha256 },
       }),
     );

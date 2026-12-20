@@ -4,13 +4,15 @@
 
 Todos estos archivos están ignorados por git (`backups/`, `android/keystore/`, `*.pem`, `*.p12`, `keystore.properties`). **Respáldalos en tu gestor de contraseñas y no los compartas por chat/correo.**
 
-| Archivo local | Uso | Respaldo |
-|---|---|---|
-| `android/keystore/tienda-release.p12` | Firma del APK release | Obligatorio (sin él no se pueden publicar actualizaciones de la app) |
-| `android/keystore.properties` | Contraseña/alias del keystore | Obligatorio |
-| `backups/keys/keystore-credentials.txt` | Copia de credenciales de firma | Mover a gestor de contraseñas |
-| `backups/keys/ota-private.pem` | Firma de manifiestos OTA | Obligatorio (o usar `OTA_PRIVATE_KEY_PATH`) |
-| `src/environments/ota-public-key.ts` | Clave pública OTA embebida en la app (se versiona) | Se regenera solo con la privada |
+`backend/scripts/backup-config.js` (invocado por `scripts/backup-all.ps1`) ya incluye en el respaldo cifrado de S3 estos archivos junto con `.env`, `terraform.tfvars`, `fcm-credentials.json` y `android/app/google-services.json`; el respaldo por defecto falla si falta alguno crítico.
+
+| Archivo local                           | Uso                                                | Respaldo                                                             |
+| --------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
+| `android/keystore/tienda-release.p12`   | Firma del APK release                              | Obligatorio (sin él no se pueden publicar actualizaciones de la app) |
+| `android/keystore.properties`           | Contraseña/alias del keystore                      | Obligatorio                                                          |
+| `backups/keys/keystore-credentials.txt` | Copia de credenciales de firma                     | Mover a gestor de contraseñas                                        |
+| `backups/keys/ota-private.pem`          | Firma de manifiestos OTA                           | Obligatorio (o usar `OTA_PRIVATE_KEY_PATH`)                          |
+| `src/environments/ota-public-key.ts`    | Clave pública OTA embebida en la app (se versiona) | Se regenera solo con la privada                                      |
 
 Comandos:
 

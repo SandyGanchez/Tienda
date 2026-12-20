@@ -155,6 +155,11 @@ jobs:
       TF_VAR_google_client_id: ${{ secrets.TF_VAR_GOOGLE_CLIENT_ID }}
       TF_VAR_google_client_secret: ${{ secrets.TF_VAR_GOOGLE_CLIENT_SECRET }}
       TF_VAR_hashids_salt: ${{ secrets.TF_VAR_HASHIDS_SALT }}
+      TF_VAR_frontend_domain_name: ${{ secrets.TF_VAR_FRONTEND_DOMAIN_NAME || 'd1a6rub2w65qdc.cloudfront.net' }}
+      TF_VAR_bucket_name: ${{ secrets.TF_VAR_BUCKET_NAME || 'tienda-donapaty-frontend' }}
+      TF_VAR_uploads_bucket_name: ${{ secrets.TF_VAR_UPLOADS_BUCKET_NAME || 'tienda-donapaty-uploads' }}
+      TF_VAR_ops_profile: ${{ secrets.TF_VAR_OPS_PROFILE || 'free' }}
+      TF_VAR_alert_email: ${{ secrets.TF_VAR_ALERT_EMAIL || 'admin@tienda.com' }}
     steps:
       - uses: actions/checkout@v4
 
