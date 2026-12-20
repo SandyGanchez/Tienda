@@ -21,6 +21,7 @@ import { adminConfiguracionRoutes, clienteConfiguracionRoutes } from './modules/
 import notificacionesRoutes from './modules/notificaciones/notificaciones.routes';
 import { mermasRoutes } from './modules/mermas/mermas.routes';
 import { fiadosRoutes } from './modules/fiados/fiados.routes';
+import { clientesRoutes } from './modules/clientes/clientes.routes';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -90,6 +91,7 @@ app.use('/cliente', clienteConfiguracionRoutes);
 app.use('/notificaciones', notificacionesRoutes);
 app.use('/mermas', mermasRoutes);
 app.use('/fiados', fiadosRoutes);
+app.use('/clientes', clientesRoutes);
 
 // Manejadores de 404 y errores globales
 app.use(notFoundHandler);

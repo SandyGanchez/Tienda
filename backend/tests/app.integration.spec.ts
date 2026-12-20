@@ -12,6 +12,7 @@ import { empleadoRepository } from '../src/db/repositories/empleado.repository';
 import { configuracionRepository } from '../src/db/repositories/configuracion.repository';
 import { pedidoRepository } from '../src/db/repositories/pedido.repository';
 import { codificarCursor } from '../src/db/base.repository';
+import { clienteRepository } from '../src/db/repositories/cliente.repository';
 
 describe('App End-to-End Integration Tests', () => {
   const tokenAdmin = emitirSesionEmpleado({ idEmp: 1 });
@@ -164,6 +165,128 @@ describe('App End-to-End Integration Tests', () => {
       expect((await request(app).get('/public/productos?limit=51')).status).toBe(400);
       expect((await request(app).get('/public/productos?idCat=no-es-id')).status).toBe(400);
       expect((await request(app).get('/public/productos?limit=16&cursor=no-es-un-cursor')).status).toBe(400);
+    });
+  });
+
+  describe('Rutas de Clientes (admin)', () => {
+    const clienteEntity = {
+      idCliente: 10,
+      nombreCliente: 'Martha',
+      apellidoPatCliente: 'González',
+      apellidoMatCliente: 'Ruiz',
+      correoCliente: 'martha@ejemplo.com',
+      telefono: '7771234567',
+      direccion: 'Av. Reforma 123',
+      notas: 'Vecina',
+      saldoDeudor: 820,
+      limiteCredito: 1500,
+      estadoCliente: true,
+      fechaRegistro: '2026-01-10T10:00:00.000Z',
+    };
+
+    it('GET /clientes lista y filtra clientes para admin', async () => {
+      const spy = jest.spyOn(clienteRepository, 'listarClientes').mockResolvedValue([clienteEntity as any]);
+
+      const res = await request(app)
+        .get('/clientes?q=martha&estado=activos&deuda=con-deuda')
+        .set('Authorization', `Bearer ${tokenAdmin}`);
+
+      expect(res.status).toBe(200);
+      expect(spy).toHaveBeenCalled();
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0]).toMatchObject({
+        nombreCompleto: 'Martha González Ruiz',
+        correo: 'martha@ejemplo.com',
+        telefono: '7771234567',
+        saldoDeudor: 820,
+        limiteCredito: 1500,
+        estado: true,
+      });
+      expect(res.body[0].id).toBeDefined();
+      expect(res.body[0].idCliente).toBeUndefined();
+    });
+
+    it('GET /clientes valida filtros y permisos', async () => {
+      expect(
+        (await request(app).get('/clientes?estado=invalido').set('Authorization', `Bearer ${tokenAdmin}`)).status,
+      ).toBe(400);
+      expect((await request(app).get('/clientes')).status).toBe(401);
+      expect((await request(app).get('/clientes').set('Authorization', `Bearer ${tokenCajero}`)).status).toBe(403);
+    });
+
+    it('POST /clientes crea un cliente con datos normalizados', async () => {
+      const spy = jest.spyOn(clienteRepository, 'crearCliente').mockResolvedValue({
+        ...clienteEntity,
+        idCliente: 25,
+      } as any);
+
+      const res = await request(app).post('/clientes').set('Authorization', `Bearer ${tokenAdmin}`).send({
+        nombreCliente: 'Martha',
+        apellidoPatCliente: 'González',
+        telefono: '777 123 4567',
+        correoCliente: 'MARTHA@Ejemplo.com',
+        limiteCredito: 1500,
+        deudaInicial: 100,
+        direccion: 'Av. Reforma 123',
+      });
+
+      expect(res.status).toBe(201);
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          nombreCliente: 'Martha',
+          telefono: '7771234567',
+          correoCliente: 'martha@ejemplo.com',
+          deudaInicial: 100,
+          limiteCredito: 1500,
+          idEmp: 1,
+          idSuc: 1,
+        }),
+      );
+      expect(res.body.id).toBeDefined();
+    });
+
+    it('POST /clientes rechaza payload inválido', async () => {
+      const res = await request(app)
+        .post('/clientes')
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ nombreCliente: 'A', telefono: '123', correoCliente: 'no-es-correo' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBeDefined();
+    });
+
+    it('PUT /clientes/:id actualiza y PATCH /clientes/:id/estado cambia el estado', async () => {
+      const actualizarSpy = jest
+        .spyOn(clienteRepository, 'actualizarCliente')
+        .mockResolvedValue({ ...clienteEntity, nombreCliente: 'Martha Elena', limiteCredito: 2000 } as any);
+      const estadoSpy = jest
+        .spyOn(clienteRepository, 'cambiarEstadoCliente')
+        .mockResolvedValue({ ...clienteEntity, estadoCliente: false } as any);
+
+      const updateRes = await request(app)
+        .put('/clientes/10')
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ nombreCliente: 'Martha Elena', telefono: '7771234567', limiteCredito: 2000 });
+      expect(updateRes.status).toBe(200);
+      expect(actualizarSpy).toHaveBeenCalledWith(
+        10,
+        expect.objectContaining({ nombreCliente: 'Martha Elena', telefono: '7771234567', limiteCredito: 2000 }),
+      );
+      expect(updateRes.body.nombre).toBe('Martha Elena');
+
+      const estadoRes = await request(app)
+        .patch('/clientes/10/estado')
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ estado: false });
+      expect(estadoRes.status).toBe(200);
+      expect(estadoSpy).toHaveBeenCalledWith(10, false);
+      expect(estadoRes.body.estado).toBe(false);
+
+      const estadoInvalido = await request(app)
+        .patch('/clientes/10/estado')
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ estado: 'no' });
+      expect(estadoInvalido.status).toBe(400);
     });
   });
 
