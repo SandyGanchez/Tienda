@@ -7,6 +7,7 @@ import { configuracionRepository } from './db/repositories/configuracion.reposit
 import { authRepository } from './db/repositories/auth.repository';
 import { mermaRepository } from './db/repositories/merma.repository';
 import { fiadoRepository } from './db/repositories/fiado.repository';
+import { clienteRepository, IClienteRepository } from './db/repositories/cliente.repository';
 
 export const TOKENS = {
   StorageService: 'IStorageService',
@@ -18,12 +19,14 @@ export const TOKENS = {
   AuthRepository: 'IAuthRepository',
   MermaRepository: 'IMermaRepository',
   FiadoRepository: 'IFiadoRepository',
+  ClienteRepository: 'IClienteRepository',
   ProductosService: 'IProductosService',
   PedidosService: 'IPedidosService',
   VentasService: 'IVentasService',
   CajaService: 'ICajaService',
   MermasService: 'IMermasService',
   FiadosService: 'IFiadosService',
+  ClientesService: 'IClientesService',
 } as const;
 
 /**
@@ -88,6 +91,7 @@ appContainer.register(TOKENS.ConfiguracionRepository, configuracionRepository);
 appContainer.register(TOKENS.AuthRepository, authRepository);
 appContainer.register(TOKENS.MermaRepository, mermaRepository);
 appContainer.register(TOKENS.FiadoRepository, fiadoRepository);
+appContainer.register<IClienteRepository>(TOKENS.ClienteRepository, clienteRepository);
 
 // Inicializar servicios en el contenedor mediante factories perezosas
 appContainer.registerFactory(TOKENS.ProductosService, () => {
@@ -113,4 +117,8 @@ appContainer.registerFactory(TOKENS.MermasService, () => {
 appContainer.registerFactory(TOKENS.FiadosService, () => {
   const { fiadosService } = require('./modules/fiados/fiados.service');
   return fiadosService;
+});
+appContainer.registerFactory(TOKENS.ClientesService, () => {
+  const { clientesService } = require('./modules/clientes/clientes.service');
+  return clientesService;
 });

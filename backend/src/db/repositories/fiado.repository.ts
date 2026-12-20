@@ -10,6 +10,7 @@ import {
 import { idempotencyRepository } from './idempotency.repository';
 import { errorFuncional } from '../../utils/formatters';
 import { aCentavos, deCentavos } from '../../utils/money';
+import { clienteRepository, type ClienteRegistroEntity } from './cliente.repository';
 
 export interface MovimientoCuentaEntity {
   idMov: number;
@@ -33,22 +34,7 @@ export interface MovimientoCuentaEntity {
   createdAt: string;
 }
 
-export interface ClienteCuentaEntity {
-  idCliente: number;
-  nombreCliente: string;
-  apellidoPatCliente?: string | null;
-  apellidoMatCliente?: string | null;
-  telefono?: string | null;
-  correoCliente?: string | null;
-  direccion?: string | null;
-  notas?: string | null;
-  saldoDeudor?: number;
-  limiteCredito?: number | null;
-  ultimoCargo?: string | null;
-  ultimoAbono?: string | null;
-  estadoCliente?: boolean;
-  createdAt?: string;
-}
+export type ClienteCuentaEntity = ClienteRegistroEntity;
 
 export interface IFiadoRepository {
   listClientesDeudores(idSuc: number): Promise<ClienteCuentaEntity[]>;
@@ -399,86 +385,20 @@ export class FiadoRepository extends BaseDynamoRepository<ClienteCuentaEntity> i
     idEmp: number;
     empleadoNombre?: string;
   }): Promise<ClienteCuentaEntity> {
-    const idCliente = await getNextSequence('cliente', 4);
-    const now = new Date().toISOString();
-    const telLimpio = (data.telefono || '').replace(/[^0-9]/g, '');
-    const deudaIniCentavos = Math.max(0, aCentavos(data.deudaInicial ?? 0) ?? 0);
-    const deudaIni = deCentavos(deudaIniCentavos);
-
-    const item: ClienteCuentaEntity = {
-      idCliente,
-      nombreCliente: data.nombreCliente.trim(),
-      apellidoPatCliente: data.apellidoPatCliente?.trim() || '',
-      apellidoMatCliente: data.apellidoMatCliente?.trim() || '',
-      correoCliente: data.correoCliente?.trim() || `vecino_${idCliente}@tienda.local`,
-      telefono: telLimpio,
-      direccion: data.direccion?.trim() || null,
-      notas: data.notas?.trim() || null,
-      saldoDeudor: deudaIni,
-      limiteCredito: data.limiteCredito ? Number(data.limiteCredito) : null,
-      ultimoCargo: deudaIni > 0 ? now : null,
-      estadoCliente: true,
-      createdAt: now,
-    };
-
-    const transactItems: ItemTransaccion[] = [
-      {
-        Put: {
-          TableName: TABLE_NAME,
-          Item: {
-            ...Keys.cliente(idCliente),
-            GSI1PK: 'CLIENTES',
-            GSI1SK: [item.nombreCliente, item.apellidoPatCliente, item.apellidoMatCliente].filter(Boolean).join(' '),
-            GSI2PK: `TEL#${telLimpio}`,
-            GSI2SK: `CLI#${idCliente}`,
-            ...item,
-          },
-          ConditionExpression: 'attribute_not_exists(PK)',
-        },
-      },
-    ];
-
-    if (deudaIniCentavos > 0) {
-      const idMov = await getNextSequence('movimientoCuenta', 1);
-      const nombreCompleto = [item.nombreCliente, item.apellidoPatCliente, item.apellidoMatCliente]
-        .filter(Boolean)
-        .join(' ');
-      const movInicial: MovimientoCuentaEntity = {
-        idMov,
-        idCliente,
-        clienteNombre: nombreCompleto,
-        clienteTelefono: telLimpio || null,
-        idSuc: data.idSuc,
-        idEmp: data.idEmp,
-        empleadoNombre: data.empleadoNombre || 'Sistema',
-        tipo: 'CARGO',
-        monto: deudaIni,
-        saldoAnterior: 0,
-        saldoNuevo: deudaIni,
-        idVenta: null,
-        concepto: 'Saldo inicial / Deuda previa registrada',
-        fechaHora: now,
-        fecha: now.slice(0, 10),
-        createdAt: now,
-      };
-
-      transactItems.push({
-        Put: {
-          TableName: TABLE_NAME,
-          Item: {
-            ...Keys.movimientoCuenta(idCliente, idMov),
-            GSI1PK: `SUC#${data.idSuc}#FIADOS`,
-            GSI1SK: `${now}#MOV#${idMov}`,
-            ...movInicial,
-          },
-          ConditionExpression: 'attribute_not_exists(PK)',
-        },
-      });
-    }
-
-    validarLimiteTransaccion(transactItems);
-    await docClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    return item;
+    return clienteRepository.crearCliente({
+      nombreCliente: data.nombreCliente,
+      apellidoPatCliente: data.apellidoPatCliente,
+      apellidoMatCliente: data.apellidoMatCliente,
+      telefono: data.telefono,
+      correoCliente: data.correoCliente,
+      limiteCredito: data.limiteCredito,
+      deudaInicial: data.deudaInicial,
+      direccion: data.direccion,
+      notas: data.notas,
+      idSuc: data.idSuc,
+      idEmp: data.idEmp,
+      empleadoNombre: data.empleadoNombre,
+    });
   }
 }
 

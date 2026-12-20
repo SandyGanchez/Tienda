@@ -13,6 +13,7 @@ export type AdminSection =
   | 'productos'
   | 'mermas'
   | 'fiados'
+  | 'clientes'
   | 'categorias'
   | 'marcas'
   | 'empleados'

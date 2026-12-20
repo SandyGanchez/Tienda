@@ -46,6 +46,12 @@ export const routes: Routes = [
     loadComponent: () => import('./empleados/empleados.page').then((m) => m.EmpleadosPage),
   },
   {
+    path: 'clientes',
+    canActivate: [RoleGuard],
+    data: { roles: ['ADMINISTRADOR'] },
+    loadComponent: () => import('./clientes/clientes.page').then((m) => m.ClientesPage),
+  },
+  {
     path: 'cajero',
     canActivate: [RoleGuard],
     data: { roles: ['ADMINISTRADOR', 'CAJERO'] },

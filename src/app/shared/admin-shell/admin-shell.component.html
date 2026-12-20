@@ -95,6 +95,21 @@
           Libreta de Fiados
         </a>
         <a
+          routerLink="/clientes"
+          [class]="
+            activeSection === 'clientes'
+              ? 'flex items-center gap-3 bg-secondary-container text-on-secondary-container rounded-full px-4 py-2.5 font-sans font-semibold text-sm transition-all shadow-xs'
+              : 'flex items-center gap-3 text-on-surface-variant hover:bg-surface-container-highest rounded-full px-4 py-2.5 font-sans font-semibold text-sm transition-all'
+          "
+        >
+          <span
+            class="material-symbols-outlined text-[20px]"
+            [style.font-variation-settings]="activeSection === 'clientes' ? '\'FILL\' 1' : '\'FILL\' 0'"
+            >groups</span
+          >
+          Clientes
+        </a>
+        <a
           routerLink="/categorias"
           [class]="
             activeSection === 'categorias'
@@ -408,6 +423,22 @@
             >menu_book</span
           >
           Libreta de Fiados
+        </a>
+        <a
+          routerLink="/clientes"
+          (click)="cerrarSidebar()"
+          [class]="
+            activeSection === 'clientes'
+              ? 'flex items-center gap-3 bg-secondary-container text-on-secondary-container rounded-full px-4 py-2.5 font-sans font-semibold text-sm transition-all'
+              : 'flex items-center gap-3 text-on-surface-variant hover:bg-surface-container-highest rounded-full px-4 py-2.5 font-sans font-semibold text-sm transition-all'
+          "
+        >
+          <span
+            class="material-symbols-outlined text-[20px]"
+            [style.font-variation-settings]="activeSection === 'clientes' ? '\'FILL\' 1' : '\'FILL\' 0'"
+            >groups</span
+          >
+          Clientes
         </a>
         <a
           routerLink="/categorias"

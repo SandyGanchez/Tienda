@@ -11,6 +11,7 @@ import { pedidoRepository } from '../../src/db/repositories/pedido.repository';
 import { ventaRepository } from '../../src/db/repositories/venta.repository';
 import { cajaRepository } from '../../src/db/repositories/caja.repository';
 import { fiadoRepository } from '../../src/db/repositories/fiado.repository';
+import { clienteRepository } from '../../src/db/repositories/cliente.repository';
 import { mermaRepository } from '../../src/db/repositories/merma.repository';
 
 const tokenAdmin = emitirSesionEmpleado({ idEmp: 1 });
@@ -62,6 +63,7 @@ describe('Matriz de autorización por endpoint y rol', () => {
     jest.spyOn(ventaRepository, 'listVentas').mockResolvedValue([]);
     jest.spyOn(cajaRepository, 'getSesionAbierta').mockResolvedValue(null);
     jest.spyOn(fiadoRepository, 'listClientesDeudores').mockResolvedValue([]);
+    jest.spyOn(clienteRepository, 'listarClientes').mockResolvedValue([]);
     jest.spyOn(mermaRepository, 'listMermas').mockResolvedValue([]);
   });
 
@@ -76,6 +78,7 @@ describe('Matriz de autorización por endpoint y rol', () => {
     '/sucursal',
     '/cargos',
     '/empleados',
+    '/clientes',
     '/configuracion/transferencia',
     '/admin/pedidos',
   ];

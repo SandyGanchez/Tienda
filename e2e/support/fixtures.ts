@@ -92,6 +92,30 @@ export function productoPublico(overrides: Record<string, unknown> = {}): Record
   };
 }
 
+export function clienteAdmin(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: '10',
+    nombreCompleto: 'Martha González Ruiz',
+    nombre: 'Martha',
+    apellidoPat: 'González',
+    apellidoMat: 'Ruiz',
+    correo: 'martha@ejemplo.com',
+    telefono: '7771234567',
+    direccion: 'Av. Reforma 123',
+    notas: null,
+    saldoDeudor: 820,
+    limiteCredito: 1500,
+    ultimoAbono: null,
+    ultimoCargo: '2026-12-16T10:00:00.000Z',
+    estado: true,
+    fechaRegistro: '2026-01-10T10:00:00.000Z',
+    ultimoAcceso: null,
+    esClienteApp: false,
+    fotoPerfil: null,
+    ...overrides,
+  };
+}
+
 export function productoAdmin(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: '1',
