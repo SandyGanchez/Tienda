@@ -1,5 +1,7 @@
 # Runbook — Migración de Tienda Doña Paty a otra cuenta de AWS
 
+> Para onboarding, stack, herramientas y consolas ver [`docs/stack-proyecto.md`](stack-proyecto.md) y [`docs/plan-traspaso-proyecto.md`](plan-traspaso-proyecto.md).
+
 - **Estado:** Plan revisado y listo para ejecutar (no ejecutado). Revisión 2026-12-19: incluye purga de destinos, respaldo total de llaves/secretos, bloqueo de API vieja, eliminación de cuenta anterior tras verificación y variables CI.
 - **Base desplegada de referencia:** commit `f172c0a` · Lambda `1.0.0+488dd67` · frontend/OTA `20261220.022952` · APK v1.1.3 build 5 (incluye módulo `/clientes`).
 - **Cuenta origen:** `293626296338` · Región `us-east-1`.
