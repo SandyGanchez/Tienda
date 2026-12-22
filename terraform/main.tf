@@ -3,9 +3,9 @@ terraform {
 
   # Estado remoto cifrado (SSE-S3 en bucket privado) con lock en DynamoDB.
   backend "s3" {
-    bucket         = "tienda-donapaty-tfstate-293626296338"
+    bucket         = "tienda-donapaty-tfstate-724002331268"
     key            = "tienda-donapaty/terraform.tfstate"
-    region         = "us-east-1"
+    region         = "us-east-2"
     encrypt        = true
     dynamodb_table = "tienda-donapaty-tfstate-lock"
   }
