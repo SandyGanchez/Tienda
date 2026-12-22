@@ -61,7 +61,7 @@ export class LiveUpdateService {
   private intervalId: any = null;
   private readonly NOTIF_UPDATE_ID = 9999;
   private readonly PENDING_OTA_KEY = 'tienda.ota.pending';
-  private readonly CLOUDFRONT_BASE = (environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net').replace(
+  private readonly CLOUDFRONT_BASE = (environment.CLOUDFRONT_URL || 'https://d2vz6pdktjo40t.cloudfront.net').replace(
     /\/+$/,
     '',
   );
@@ -268,8 +268,8 @@ export class LiveUpdateService {
             ],
             apkUrl:
               manifest.apkUrl ||
-              `${environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net'}/downloads/tienda-donapaty.apk`,
-            apkWebUrl: manifest.apkWebUrl || `${environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net'}`,
+              `${environment.CLOUDFRONT_URL || 'https://d2vz6pdktjo40t.cloudfront.net'}/downloads/tienda-donapaty.apk`,
+            apkWebUrl: manifest.apkWebUrl || `${environment.CLOUDFRONT_URL || 'https://d2vz6pdktjo40t.cloudfront.net'}`,
             apkVersion: manifest.apkVersion || '1.0',
             descartado: false,
           });
@@ -523,14 +523,14 @@ export class LiveUpdateService {
   descargarNuevoApk(): void {
     const url =
       this.estadoActual.apkUrl ||
-      `${environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net'}/downloads/tienda-donapaty.apk`;
+      `${environment.CLOUDFRONT_URL || 'https://d2vz6pdktjo40t.cloudfront.net'}/downloads/tienda-donapaty.apk`;
     if (typeof window !== 'undefined') {
       window.open(url, '_system');
     }
   }
 
   abrirWeb(): void {
-    const url = this.estadoActual.apkWebUrl || environment.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net';
+    const url = this.estadoActual.apkWebUrl || environment.CLOUDFRONT_URL || 'https://d2vz6pdktjo40t.cloudfront.net';
     if (typeof window !== 'undefined') {
       window.open(url, '_system');
     }

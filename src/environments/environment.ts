@@ -5,9 +5,9 @@
 export const environment = {
   production: false,
   API_BASE_URL: 'http://192.168.1.4:3000',
-  CLOUDFRONT_URL: 'https://d1a6rub2w65qdc.cloudfront.net',
+  CLOUDFRONT_URL: 'https://d2vz6pdktjo40t.cloudfront.net',
   DEFAULT_SUCURSAL_ID: 1,
-  UPLOADS_CDN_URL: 'https://d1a6rub2w65qdc.cloudfront.net',
+  UPLOADS_CDN_URL: 'https://d2vz6pdktjo40t.cloudfront.net',
   GOOGLE_WEB_CLIENT_ID: '1021600656444-237n4efb7sifec7rnj80rk2ndro66t6d.apps.googleusercontent.com',
   FIREBASE_CONFIG: {
     apiKey: 'AIzaSyBLbxuoY0cR_MiFuxE82mV0QeLklpjLBj0',

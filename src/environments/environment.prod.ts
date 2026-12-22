@@ -8,14 +8,14 @@ import { Capacitor } from '@capacitor/core';
  *   incluido en la allowlist CORS de API Gateway/Lambda y S3.
  * En desarrollo se mantiene el backend local de la red.
  */
-const API_BASE_URL = Capacitor.isNativePlatform() ? 'https://d1a6rub2w65qdc.cloudfront.net/api' : '/api';
+const API_BASE_URL = Capacitor.isNativePlatform() ? 'https://d2vz6pdktjo40t.cloudfront.net/api' : '/api';
 
 export const environment = {
   production: true,
   API_BASE_URL,
-  CLOUDFRONT_URL: 'https://d1a6rub2w65qdc.cloudfront.net',
+  CLOUDFRONT_URL: 'https://d2vz6pdktjo40t.cloudfront.net',
   DEFAULT_SUCURSAL_ID: 1,
-  UPLOADS_CDN_URL: 'https://d1a6rub2w65qdc.cloudfront.net',
+  UPLOADS_CDN_URL: 'https://d2vz6pdktjo40t.cloudfront.net',
   GOOGLE_WEB_CLIENT_ID: '1021600656444-237n4efb7sifec7rnj80rk2ndro66t6d.apps.googleusercontent.com',
   FIREBASE_CONFIG: {
     apiKey: 'AIzaSyBLbxuoY0cR_MiFuxE82mV0QeLklpjLBj0',

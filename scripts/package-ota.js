@@ -61,7 +61,7 @@ async function packageOTA() {
     process.exit(1);
   }
 
-  const cloudFrontUrl = (process.env.CLOUDFRONT_URL || 'https://d1a6rub2w65qdc.cloudfront.net').replace(/\/+$/, '');
+  const cloudFrontUrl = (process.env.CLOUDFRONT_URL || 'https://d2vz6pdktjo40t.cloudfront.net').replace(/\/+$/, '');
   let baseUrl;
   try {
     baseUrl = new URL(cloudFrontUrl);
@@ -81,8 +81,7 @@ async function packageOTA() {
     process.exit(1);
   }
 
-  const privateKeyPath =
-    process.env.OTA_PRIVATE_KEY_PATH || path.join(rootDir, 'backups', 'keys', 'ota-private.pem');
+  const privateKeyPath = process.env.OTA_PRIVATE_KEY_PATH || path.join(rootDir, 'backups', 'keys', 'ota-private.pem');
   if (!fs.existsSync(privateKeyPath)) {
     console.error(
       `[OTA Packager] Error: no se encontró la llave privada OTA en ${privateKeyPath}.\n` +
